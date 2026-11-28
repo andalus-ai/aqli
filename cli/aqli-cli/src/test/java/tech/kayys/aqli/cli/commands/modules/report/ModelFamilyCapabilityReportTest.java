@@ -54,7 +54,7 @@ class ModelFamilyCapabilityReportTest {
         assertEquals(List.of("unknown-family"), coverage.get("undiscoveredFamilyIds"));
         assertEquals(Map.of("pending-family", "awaiting tokenizer metadata",
                 "unknown-family", "external plugin pending"), coverage.get("pendingReasons"));
-        assertEquals(Map.of("hf-bpe", 1), coverage.get("tokenizerKindCounts"));
+        assertEquals(Map.of("hugging_face_bpe", 1), coverage.get("tokenizerKindCounts"));
     }
 
     @Test
