@@ -9,6 +9,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -181,4 +185,53 @@ class ImageMetadataSidecarStoreTest {
 
         assertEquals(original, Files.readString(sidecar));
     }
+
+    @Test
+    void concurrentWritesLeaveOneCompleteConsistentSidecar() throws Exception {
+        Path image = tempDir.resolve("concurrent.png");
+        Path sidecar = tempDir.resolve("concurrent-metadata.json");
+        Files.writeString(image, "shared-image-output");
+        int writers = 12;
+        CountDownLatch ready = new CountDownLatch(writers);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(writers)) {
+            List<Future<ImageMetadataSidecarStore.WriteResult>> writes = new java.util.ArrayList<>();
+            for (int i = 0; i < writers; i++) {
+                int writer = i;
+                writes.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    String value = "writer-" + writer;
+                    return ImageMetadataSidecarStore.write(new ImageMetadataSidecarStore.WriteRequest(
+                            image, sidecar, value, "provider-" + writer, "standalone",
+                            value, "png", value, 20 + writer, 5.0 + writer, 256 + writer,
+                            128 + writer, List.of(value), value, Map.of("writer", writer)));
+                }));
+            }
+
+            ready.await();
+            start.countDown();
+            for (Future<ImageMetadataSidecarStore.WriteResult> write : writes) {
+                write.get();
+            }
+        }
+
+        JsonNode payload = mapper.readTree(sidecar.toFile());
+        String model = payload.path("model").asText();
+        assertTrue(model.matches("writer-[0-9]+"));
+        int writer = Integer.parseInt(model.substring("writer-".length()));
+        assertEquals("provider-" + writer, payload.path("provider").asText());
+        assertEquals(model, payload.path("prompt").asText());
+        assertEquals(model, payload.path("seed").asText());
+        assertEquals(20 + writer, payload.path("steps").asInt());
+        assertEquals(5.0 + writer, payload.path("guidance_scale").asDouble());
+        assertEquals(256 + writer, payload.path("width").asInt());
+        assertEquals(128 + writer, payload.path("height").asInt());
+        assertEquals(model, payload.path("replay_args").get(0).asText());
+        assertEquals(writer, payload.path("metadata").path("writer").asInt());
+        assertEquals(Files.size(image), payload.path("output_size_bytes").asLong());
+        assertEquals(MediaFileIntegrity.sha256Hex(image), payload.path("output_sha256").asText());
+    }
+
 }
