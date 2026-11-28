@@ -13,6 +13,7 @@ import tech.kayys.aqli.cli.util.ExternalPluginClasspath;
 import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
+import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldKindCatalog;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator.ScaffoldDefinition;
@@ -3331,64 +3332,14 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureBackupRecord createFeatureBackup(Path featureDir, Path jarPath, String reason) throws java.io.IOException {
-        Path rootDir = normalize(featureDir);
-        Path source = normalize(jarPath);
-        ensureInside(rootDir, source);
-        if (!Files.isRegularFile(source)) {
-            throw new java.io.IOException("Extension jar not found for backup: " + source);
-        }
-        String filename = source.getFileName() == null ? source.toString() : source.getFileName().toString();
-        Path backupDir = backupDirectory(rootDir, filename);
-        Files.createDirectories(backupDir);
-        Instant createdAt = Instant.now();
-        Path backupPath = uniqueBackupPath(backupDir, backupTimestamp(createdAt), filename);
-        Files.copy(source, backupPath);
-        FeatureJarReport report = inspectJar(backupPath);
-        Map<String, Object> jar = report.toMap();
+        FeatureBackupStore.Artifact artifact = FeatureBackupStore.copy(featureDir, jarPath, reason);
+        FeatureJarReport report = inspectJar(artifact.path());
         FeatureBackupRecord record = new FeatureBackupRecord(
-                rootDir.toString(),
-                source.toString(),
-                backupPath.toString(),
-                backupPath.resolveSibling(backupPath.getFileName().toString() + ".json").toString(),
-                filename,
-                createdAt.toString(),
-                firstNonBlank(reason, "backup"),
-                jar);
-        writeFeatureBackupMetadata(record);
+                artifact.root().toString(), artifact.sourcePath().toString(), artifact.path().toString(),
+                artifact.metadataPath().toString(), artifact.filename(), artifact.createdAt().toString(),
+                artifact.reason(), report.toMap());
+        FeatureBackupStore.writeMetadata(artifact, record.toMap());
         return record;
-    }
-
-    private static void writeFeatureBackupMetadata(FeatureBackupRecord record) throws java.io.IOException {
-        Files.writeString(
-                normalize(Path.of(record.metadataPath())),
-                new ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(record.toMap()) + System.lineSeparator(),
-                StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE,
-                StandardOpenOption.TRUNCATE_EXISTING);
-    }
-
-    private static Path backupDirectory(Path featureDir, String filename) {
-        Path rootDir = normalize(featureDir);
-        Path dir = normalize(rootDir.resolve(FEATURE_BACKUP_DIR).resolve(filename));
-        ensureInside(rootDir, dir);
-        return dir;
-    }
-
-    private static Path uniqueBackupPath(Path backupDir, String timestamp, String filename) {
-        Path candidate = normalize(backupDir.resolve(timestamp + "--" + filename));
-        int counter = 1;
-        while (Files.exists(candidate)) {
-            candidate = normalize(backupDir.resolve(timestamp + "-" + counter + "--" + filename));
-            counter++;
-        }
-        return candidate;
-    }
-
-    private static String backupTimestamp(Instant instant) {
-        return instant.toString()
-                .replace("-", "")
-                .replace(":", "")
-                .replace(".", "");
     }
 
     private static Path resolveRollbackTarget(Path root, String rawTarget) throws java.io.IOException {
@@ -3481,7 +3432,7 @@ public class FeaturesCommand implements Runnable {
 
     private static FeatureBackupReport inspectFeatureBackup(Path root, Path backupPath) {
         Path backup = normalize(backupPath);
-        Map<String, Object> metadata = readFeatureBackupMetadata(backup);
+        Map<String, Object> metadata = FeatureBackupStore.readMetadata(backup);
         FeatureJarReport jar = inspectJar(backup);
         String filename = firstNonBlank(
                 stringValue(metadata.get("filename")),
@@ -3519,19 +3470,6 @@ public class FeaturesCommand implements Runnable {
                 error);
     }
 
-    private static Map<String, Object> readFeatureBackupMetadata(Path backupPath) {
-        Path metadata = backupPath.resolveSibling(backupPath.getFileName().toString() + ".json");
-        if (!Files.isRegularFile(metadata)) {
-            return Map.of();
-        }
-        try (var input = Files.newInputStream(metadata)) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> value = new ObjectMapper().readValue(input, Map.class);
-            return value == null ? Map.of() : new LinkedHashMap<>(value);
-        } catch (Exception ignored) {
-            return Map.of();
-        }
-    }
 
     private static FeatureBackupPruneReport pruneFeatureBackups(
             List<FeatureBackupReport> backups,
@@ -3567,8 +3505,7 @@ public class FeaturesCommand implements Runnable {
                     continue;
                 }
                 try {
-                    Files.deleteIfExists(Path.of(backup.path()));
-                    Files.deleteIfExists(Path.of(backup.metadataPath()));
+                    FeatureBackupStore.delete(Path.of(backup.path()));
                     operations.add(new FeatureBackupPruneOperation(
                             backup.path(),
                             backup.metadataPath(),
@@ -3702,22 +3639,7 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static List<Path> featureBackupFiles(Path root, String filename) throws java.io.IOException {
-        List<Path> backups = new ArrayList<>();
-        for (Path backupRoot : backupRoots(root)) {
-            Path dir = normalize(backupRoot.resolve(filename));
-            ensureInside(normalize(root), dir);
-            if (!Files.isDirectory(dir)) {
-                continue;
-            }
-            try (var stream = Files.list(dir)) {
-                stream.filter(path -> Files.isRegularFile(path) && isJar(path))
-                        .map(FeaturesCommand::normalize)
-                        .forEach(backups::add);
-            }
-        }
-        return backups.stream()
-                .sorted((left, right) -> right.getFileName().toString().compareTo(left.getFileName().toString()))
-                .toList();
+        return FeatureBackupStore.filesFor(root, filename);
     }
 
     private static String backupTargetFilename(Path backupPath) {
@@ -3735,38 +3657,19 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static List<Path> allFeatureBackupFiles(Path root) throws java.io.IOException {
-        List<Path> backups = new ArrayList<>();
-        for (Path backupRoot : backupRoots(root)) {
-            if (!Files.isDirectory(backupRoot)) {
-                continue;
-            }
-            try (var stream = Files.walk(backupRoot, 3)) {
-                stream.filter(path -> Files.isRegularFile(path) && isJar(path))
-                        .map(FeaturesCommand::normalize)
-                        .forEach(backups::add);
-            }
-        }
-        return backups.stream()
-                .sorted((left, right) -> right.getFileName().toString().compareTo(left.getFileName().toString()))
-                .toList();
+        return FeatureBackupStore.allFiles(root);
     }
 
     private static Path backupRoot(Path featureDir) {
-        Path rootDir = normalize(featureDir);
-        Path backupRoot = normalize(rootDir.resolve(FEATURE_BACKUP_DIR));
-        ensureInside(rootDir, backupRoot);
-        return backupRoot;
+        return FeatureBackupStore.backupRoot(featureDir);
     }
 
     private static Path legacyBackupRoot(Path featureDir) {
-        Path rootDir = normalize(featureDir);
-        Path backupRoot = normalize(rootDir.resolve(LEGACY_FEATURE_BACKUP_DIR));
-        ensureInside(rootDir, backupRoot);
-        return backupRoot;
+        return FeatureBackupStore.legacyBackupRoot(featureDir);
     }
 
     private static List<Path> backupRoots(Path featureDir) {
-        return List.of(backupRoot(featureDir), legacyBackupRoot(featureDir));
+        return FeatureBackupStore.roots(featureDir);
     }
 
     private static boolean isInsideAnyBackupRoot(Path featureDir, Path backupPath) {
