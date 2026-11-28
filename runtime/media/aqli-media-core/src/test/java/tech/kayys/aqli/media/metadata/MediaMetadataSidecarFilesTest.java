@@ -270,6 +270,27 @@ class MediaMetadataSidecarFilesTest {
     }
 
     @Test
+    void sidecarLockRejectsSymbolicLinkLockFile() throws Exception {
+        Path sidecar = tempDir.resolve("metadata.json");
+        Path externalFile = tempDir.resolve("external-target");
+        Path lockFile = tempDir.resolve(".metadata.json.lock");
+        Files.writeString(externalFile, "must-not-be-opened-for-locking");
+        boolean symlinkCreated;
+        try {
+            Files.createSymbolicLink(lockFile, externalFile);
+            symlinkCreated = true;
+        } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
+            symlinkCreated = false;
+        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(symlinkCreated,
+                "symbolic links are unavailable on this filesystem");
+
+        assertThrows(IOException.class,
+                () -> MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> "unreachable"));
+        assertEquals("must-not-be-opened-for-locking", Files.readString(externalFile));
+    }
+
+    @Test
     void sidecarLockResolvesSymbolicLinkParentToCanonicalLockFile() throws Exception {
         Path realDirectory = Files.createDirectory(tempDir.resolve("real"));
         Path aliasDirectory = tempDir.resolve("alias");
