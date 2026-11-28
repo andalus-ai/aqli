@@ -12,6 +12,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -201,4 +205,48 @@ class AudioMetadataSidecarStoreTest {
 
         assertEquals(original, Files.readString(sidecar));
     }
+
+    @Test
+    void concurrentWritesLeaveOneCompleteConsistentSidecar() throws Exception {
+        Path audio = tempDir.resolve("concurrent.wav");
+        Path sidecar = tempDir.resolve("concurrent-metadata.json");
+        Files.writeString(audio, "shared-audio-output");
+        int writers = 12;
+        CountDownLatch ready = new CountDownLatch(writers);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(writers)) {
+            List<Future<AudioMetadataSidecarStore.WriteResult>> writes = new java.util.ArrayList<>();
+            for (int i = 0; i < writers; i++) {
+                int writer = i;
+                writes.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    String value = "writer-" + writer;
+                    return AudioMetadataSidecarStore.write(new AudioMetadataSidecarStore.WriteRequest(
+                            audio, sidecar, value, "provider-" + writer, "standalone",
+                            value, "voice-" + writer, "wav", List.of(value), value, Map.of("writer", writer)));
+                }));
+            }
+
+            ready.await();
+            start.countDown();
+            for (Future<AudioMetadataSidecarStore.WriteResult> write : writes) {
+                write.get();
+            }
+        }
+
+        JsonNode payload = mapper.readTree(sidecar.toFile());
+        String model = payload.path("model").asText();
+        assertTrue(model.matches("writer-[0-9]+"));
+        String suffix = model.substring("writer-".length());
+        assertEquals("provider-" + suffix, payload.path("provider").asText());
+        assertEquals(model, payload.path("prompt").asText());
+        assertEquals("voice-" + suffix, payload.path("voice_selector").asText());
+        assertEquals(model, payload.path("replay_args").get(0).asText());
+        assertEquals(Integer.parseInt(suffix), payload.path("metadata").path("writer").asInt());
+        assertEquals(Files.size(audio), payload.path("output_size_bytes").asLong());
+        assertEquals(MediaFileIntegrity.sha256Hex(audio), payload.path("output_sha256").asText());
+    }
+
 }
