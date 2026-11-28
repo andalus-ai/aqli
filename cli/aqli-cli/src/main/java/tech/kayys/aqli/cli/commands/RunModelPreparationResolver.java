@@ -149,6 +149,9 @@ final class RunModelPreparationResolver {
                     format = fallback.format();
                     notices.add("Model ready at: " + displayPath(localPath));
                 }
+            } catch (Exception fallbackFailure) {
+                return result(modelId, localPath, false, providerId, format, true,
+                        "Failed to prepare model: " + fallbackFailure.getMessage(), notices);
             }
             if (!localModelResolved) {
                 return result(modelId, localPath, false, providerId, format, true,
