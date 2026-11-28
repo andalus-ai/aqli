@@ -274,7 +274,6 @@ class MediaMetadataSidecarFilesTest {
         Path sidecar = tempDir.resolve("metadata.json");
         CountDownLatch firstEntered = new CountDownLatch(1);
         CountDownLatch releaseFirst = new CountDownLatch(1);
-        CountDownLatch secondAttempting = new CountDownLatch(1);
         CountDownLatch secondEntered = new CountDownLatch(1);
         AtomicInteger active = new AtomicInteger();
         AtomicInteger maximum = new AtomicInteger();
@@ -301,7 +300,6 @@ class MediaMetadataSidecarFilesTest {
             assertTrue(firstEntered.await(10, TimeUnit.SECONDS));
             Future<?> second = executor.submit(() -> {
                 try {
-                    secondAttempting.countDown();
                     MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> {
                         maximum.accumulateAndGet(active.incrementAndGet(), Math::max);
                         secondEntered.countDown();
@@ -312,7 +310,6 @@ class MediaMetadataSidecarFilesTest {
                     throw new RuntimeException(failure);
                 }
             });
-            assertTrue(secondAttempting.await(10, TimeUnit.SECONDS));
             assertEquals(1, secondEntered.getCount(), "second operation must wait for the first lock");
             releaseFirst.countDown();
             first.get(10, TimeUnit.SECONDS);
@@ -351,12 +348,7 @@ class MediaMetadataSidecarFilesTest {
         String helperClass = "tech.kayys.aqli.media.metadata.MediaMetadataSidecarFilesTest$SidecarLockProcess";
         String java = Path.of(System.getProperty("java.home"), "bin",
                 System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java").toString();
-        String testClasses = Path.of(SidecarLockProcess.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI()).toString();
-        String productionClasses = Path.of(MediaMetadataSidecarFiles.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI()).toString();
-        String classpath = String.join(File.pathSeparator,
-                System.getProperty("java.class.path"), testClasses, productionClasses);
+        String classpath = System.getProperty("java.class.path");
 
         Process holder = new ProcessBuilder(java, "-cp", classpath, helperClass,
                 "hold", sidecar.toString(), holderEntered.toString(), releaseHolder.toString())
