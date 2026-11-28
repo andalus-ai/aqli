@@ -860,20 +860,6 @@ public class ExtensionsCommand implements Runnable {
         return value;
     }
 
-    private Map<String, Object> modelFamilyCapabilityTotals(List<ModelFamilyCapabilityMatrixEntry> matrix) {
-        Map<String, Object> totals = new LinkedHashMap<>();
-        totals.put("families", matrix.size());
-        totals.put("tokenizer", count(matrix, ModelFamilyCapabilityMatrixEntry::tokenizer));
-        totals.put("multimodal", count(matrix, ModelFamilyCapabilityMatrixEntry::multimodal));
-        totals.put("causalLm", count(matrix, ModelFamilyCapabilityMatrixEntry::causalLm));
-        totals.put("systemPrompt", count(matrix, ModelFamilyCapabilityMatrixEntry::systemPrompt));
-        totals.put("moe", count(matrix, ModelFamilyCapabilityMatrixEntry::moe));
-        totals.put("architectureAdapterFamilies",
-                count(matrix, ModelFamilyCapabilityMatrixEntry::architectureAdapterPresent));
-        totals.put("directSafetensorReady", count(matrix, ModelFamilyCapabilityMatrixEntry::directSafetensorReady));
-        return totals;
-    }
-
     private Map<String, Object> dynamicPluginSectionReport() {
         Map<String, Object> section = new LinkedHashMap<>();
         try {
