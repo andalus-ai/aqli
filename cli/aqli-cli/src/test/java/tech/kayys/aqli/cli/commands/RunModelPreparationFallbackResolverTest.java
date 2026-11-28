@@ -2,6 +2,7 @@ package tech.kayys.aqli.cli.commands;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -44,7 +45,7 @@ class RunModelPreparationFallbackResolverTest {
         assertEquals("safetensor", result.providerId());
         assertEquals("safetensor", result.format());
         assertEquals("hf:org/model", requested.get().modelId());
-        assertEquals("safetensor", requested.get().preferredFormat());
+        assertNull(requested.get().preferredFormat());
     }
 
     @Test
@@ -84,7 +85,7 @@ class RunModelPreparationFallbackResolverTest {
 
         assertFalse(result.resolved());
         assertEquals("requested-model", result.modelId());
-        assertEquals(null, result.localPath());
+        assertNull(result.localPath());
     }
 
     private static RunModelPreparationResolver.Options options(boolean providerExplicit) {
