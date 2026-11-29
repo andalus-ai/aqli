@@ -115,6 +115,8 @@ This is a reporting/projection concern, not one cohesive command operation.
 ### Target organization
 **Completed first bundle-report slice:** `ModelFamilyBundleReport` now owns the CLI projections for bundle fixture/availability, production safety, catalog readiness, gates, presets, preset conformance, policy status/violations, and aliases. The command continues to load the manifest, collect plugins/registries, and evaluate availability/gate policy through the existing owners. This keeps the extracted class a projection layer rather than a second policy engine.
 
+**Completed capability-report slice:** `ModelFamilyCapabilityReport` now owns the CLI projection for capability-matrix rows/totals and tokenizer metadata coverage. It consumes `ModelFamilyCapabilityMatrixEntry` values and discovered plugin snapshots supplied by the command; discovery, registry ownership, and runtime capability semantics remain in their existing owners. The same projection is reused by JSON, plugin-doctor, and terminal summary paths, preserving existing field names and coverage classifications.
+
 
 Keep `ExtensionsCommand` as the Picocli adapter. Extract focused report builders that consume existing registries and immutable snapshots:
 
