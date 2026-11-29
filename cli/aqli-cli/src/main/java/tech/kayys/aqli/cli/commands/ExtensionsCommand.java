@@ -384,8 +384,8 @@ public class ExtensionsCommand implements Runnable {
 
         Map<String, Object> extensionSummary = new LinkedHashMap<>();
         extensionSummary.put("registryScope", pluginScope.registryScope());
-        extensionSummary.put("totals", extensionAvailabilityTotals(snapshot.extensions()));
-        extensionSummary.put("ids", extensionIds(snapshot.extensions()));
+        extensionSummary.put("totals", ExtensionAvailabilityReport.totals(snapshot.extensions()));
+        extensionSummary.put("ids", ExtensionAvailabilityReport.ids(snapshot.extensions()));
         extensionSummary.put("contractViolations", snapshot.extensionRegistry().contractReport().summaries());
         report.put("extensions", extensionSummary);
 
@@ -1763,7 +1763,7 @@ public class ExtensionsCommand implements Runnable {
 
     private void printPluginDoctor(ExternalPluginClasspathScope pluginScope) {
         PluginDoctorSnapshot snapshot = pluginDoctorSnapshot(pluginScope);
-        Map<String, Object> extensionTotals = extensionAvailabilityTotals(snapshot.extensions());
+        Map<String, Object> extensionTotals = ExtensionAvailabilityReport.totals(snapshot.extensions());
         ModelFamilyRuntimeCompatibilitySummary directSummary = snapshot.directSafetensorSummary();
 
         System.out.println(BOLD + "=== Plugin Doctor ===" + RESET);
@@ -1794,7 +1794,7 @@ public class ExtensionsCommand implements Runnable {
                 extensionTotals.get("attached"),
                 extensionTotals.get("healthy"),
                 extensionTotals.get("productionReady"));
-        System.out.printf("  Extension ids: %s%n", joinedLimited(extensionIds(snapshot.extensions()), 12));
+        System.out.printf("  Extension ids: %s%n", joinedLimited(ExtensionAvailabilityReport.ids(snapshot.extensions()), 12));
         System.out.printf("  Unified runtimes: discovered=%d productionReady=%s conflicts=%d%n",
                 snapshot.unifiedRuntimeRegistry().reports().size(),
                 snapshot.unifiedRuntimeRegistry().reports().stream()
