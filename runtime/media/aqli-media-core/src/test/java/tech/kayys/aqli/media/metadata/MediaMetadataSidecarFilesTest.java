@@ -379,7 +379,7 @@ class MediaMetadataSidecarFilesTest {
         try {
             Files.createSymbolicLink(aliasDirectory, realDirectory);
         } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort("symbolic links are unavailable on this filesystem");
+            assumeTrue(false, "symbolic links are unavailable on this filesystem");
         }
 
         MediaMetadataSidecarFiles.withSidecarLock(aliasDirectory.resolve("metadata.json"), () -> "locked");
@@ -425,13 +425,26 @@ class MediaMetadataSidecarFilesTest {
             assertEquals(0, contender.exitValue());
             assertTrue(Files.exists(contenderEntered));
         } finally {
-            Files.writeString(releaseHolder, "release");
-            if (holder.isAlive()) {
-                holder.destroyForcibly();
+            try {
+                Files.writeString(releaseHolder, "release");
+            } finally {
+                terminate(holder);
+                terminate(contender);
             }
-            if (contender != null && contender.isAlive()) {
-                contender.destroyForcibly();
-            }
+        }
+    }
+
+    private static void terminate(Process process) {
+        if (process == null) {
+            return;
+        }
+        if (process.isAlive()) {
+            process.destroyForcibly();
+        }
+        try {
+            process.waitFor(5, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
