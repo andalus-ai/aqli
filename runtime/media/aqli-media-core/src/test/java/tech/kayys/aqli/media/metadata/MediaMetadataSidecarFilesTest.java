@@ -443,6 +443,19 @@ class MediaMetadataSidecarFilesTest {
         assertTrue(Files.exists(marker), message);
     }
 
+    private static void pause(long millis, String message) throws IOException {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException(message, interrupted);
+        }
+    }
+
+    private static String codeSource(Class<?> type) throws Exception {
+        return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
+    }
+
     public static final class SidecarLockProcess {
         private SidecarLockProcess() {
         }
