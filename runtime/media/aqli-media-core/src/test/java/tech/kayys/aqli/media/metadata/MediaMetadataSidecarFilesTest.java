@@ -339,6 +339,55 @@ class MediaMetadataSidecarFilesTest {
 
 
     @Test
+    void sidecarLockIsReleasedWhenAtomicReplacementFails() throws Exception {
+        Path destinationDirectory = Files.createDirectory(tempDir.resolve("blocked-sidecar.json"));
+
+        assertThrows(IOException.class, () -> MediaMetadataSidecarFiles.withSidecarLock(
+                destinationDirectory,
+                () -> {
+                    MediaMetadataSidecarFiles.writeWithAtomicMoveFallback(destinationDirectory, "content");
+                    return null;
+                }));
+
+        assertEquals("released",
+                MediaMetadataSidecarFiles.withSidecarLock(destinationDirectory, () -> "released"));
+        assertTrue(Files.isDirectory(destinationDirectory));
+    }
+
+    @Test
+    void sidecarLockRejectsSymbolicLinkLockFile() throws Exception {
+        Path sidecar = tempDir.resolve("metadata.json");
+        Path externalFile = tempDir.resolve("external-target");
+        Path lockFile = tempDir.resolve(".metadata.json.lock");
+        Files.writeString(externalFile, "must-not-be-opened-for-locking");
+        try {
+            Files.createSymbolicLink(lockFile, externalFile);
+        } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
+            org.junit.jupiter.api.Assumptions.abort("symbolic links are unavailable on this filesystem");
+        }
+
+        assertThrows(IOException.class,
+                () -> MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> "unreachable"));
+        assertEquals("must-not-be-opened-for-locking", Files.readString(externalFile));
+    }
+
+    @Test
+    void sidecarLockResolvesSymbolicLinkParentToCanonicalLockFile() throws Exception {
+        Path realDirectory = Files.createDirectory(tempDir.resolve("real"));
+        Path aliasDirectory = tempDir.resolve("alias");
+        try {
+            Files.createSymbolicLink(aliasDirectory, realDirectory);
+        } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
+            org.junit.jupiter.api.Assumptions.abort("symbolic links are unavailable on this filesystem");
+        }
+
+        MediaMetadataSidecarFiles.withSidecarLock(aliasDirectory.resolve("metadata.json"), () -> "locked");
+
+        assertTrue(Files.exists(realDirectory.resolve(".metadata.json.lock")));
+        assertFalse(Files.exists(aliasDirectory.resolve(".metadata.json.lock")));
+    }
+
+    @Test
     void sidecarLockSerializesOperationsAcrossProcesses() throws Exception {
         Path sidecar = tempDir.resolve("cross-process.json");
         Path holderEntered = tempDir.resolve("holder-entered");
