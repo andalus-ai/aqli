@@ -81,6 +81,8 @@ This is a target grouping, not a requirement to create every file immediately. K
 
 **Install-lock persistence slice:** `features.install.FeatureInstallLockStore` owns canonical/legacy lockfile path resolution, JSON compatibility fields, inventory reads/writes, and entry upsert/removal. Callers supply runtime compatibility metadata and already-inspected artifact entries; the store does not inspect packages, discover providers, or interpret capability kinds. Install/remove/rollback orchestration and backup transaction policy remain with their existing use-case flows until extracted independently.
 
+**Backup storage slice:** `features.backup.FeatureBackupStore` owns backup artifact copying, sidecar metadata I/O, canonical/legacy backup-root discovery, backup-file listing, and paired artifact/metadata deletion. It does not decide which capability backup to restore, interpret jar manifests, choose retention policy, or orchestrate rollback.
+
 
 1. **Command boundaries first.** Move nested Picocli command classes into top-level package-private/public command classes while preserving names, aliases, options, exit codes and help output.
 2. **Scaffolding second.** Template generation and filesystem writing are now separated into `ScaffoldContentGenerator` and `ScaffoldFileWriter`. Continue by extracting the remaining input normalization/validation from `Init` into a focused scaffold request factory/validator only where it removes real duplication; do not add another facade around the generator.
