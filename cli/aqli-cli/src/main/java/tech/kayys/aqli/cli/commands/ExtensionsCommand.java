@@ -372,7 +372,7 @@ public class ExtensionsCommand implements Runnable {
         report.put("classpath", classpath);
 
         report.put("pluginGates", pluginGatesReport(snapshot.pluginGates()));
-        report.put("extensionGate", extensionAvailabilityGateReport(snapshot.extensionGate()));
+        report.put("extensionGate", ExtensionAvailabilityReport.gateReport(snapshot.extensionGate(), failOnExtensionGate));
         report.put("modelFamilyGate", ModelFamilyBundleReport.gate(snapshot.modelFamilyGate(), failOnModelFamilyGate));
         report.put("pluginDirectoryReadiness", PluginDirectoryReadinessReports.report(
                 snapshot.pluginDirectoryInspection()));
@@ -1021,156 +1021,12 @@ public class ExtensionsCommand implements Runnable {
             ExtensionAvailabilityRegistry registry,
             String registryScope) {
         List<ExtensionAvailability> extensions = registry.availabilityReports();
-        Map<String, Object> byId = new LinkedHashMap<>();
-        Map<String, List<Map<String, Object>>> byKind = new LinkedHashMap<>();
-        List<Map<String, Object>> reports = extensions.stream()
-                .map(this::extensionAvailabilityReport)
-                .peek(report -> {
-                    byId.put(report.get("id").toString(), report);
-                    String kind = report.get("kind").toString();
-                    byKind.computeIfAbsent(kind, ignored -> new java.util.ArrayList<>()).add(report);
-                })
-                .toList();
-
-        Map<String, Object> section = new LinkedHashMap<>();
-        section.put("extensionRegistryScope", registryScope);
-        section.put("extensions", reports);
-        section.put("byId", byId);
-        section.put("byKind", byKind);
-        section.put("totals", extensionAvailabilityTotals(extensions));
         ExtensionAvailabilityPolicy.Result policy = ExtensionAvailabilityPolicy.fromRuntimeConfiguration()
                 .evaluate(extensions);
-        section.put("policy", extensionAvailabilityPolicyReport(policy));
         ExtensionAvailabilityContractReport contract = registry.contractReport();
-        section.put("contract", extensionAvailabilityContractReport(contract));
-        section.put("contractViolations", contract.violations().stream()
-                .map(this::extensionAvailabilityContractViolationReport)
-                .toList());
-        section.put("gate", extensionAvailabilityGateReport(ExtensionAvailabilityGate.evaluate(policy, contract)));
-        return section;
-    }
-
-    private Map<String, Object> extensionAvailabilityGateReport(ExtensionAvailabilityGate gate) {
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("passed", gate.passed());
-        report.put("failed", !gate.passed());
-        report.put("status", gate.status());
-        report.put("violationCount", gate.violationCount());
-        report.put("violations", gate.violations());
-        report.put("failOnExtensionGate", failOnExtensionGate);
-        return report;
-    }
-
-    private Map<String, Object> extensionAvailabilityContractReport(ExtensionAvailabilityContractReport contract) {
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("passed", contract.passed());
-        report.put("failed", contract.failed());
-        report.put("status", contract.status());
-        report.put("violationCount", contract.violationCount());
-        report.put("summaries", contract.summaries());
-        report.put("byExtensionId", contract.byExtensionId().entrySet().stream()
-                .collect(LinkedHashMap::new,
-                        (map, entry) -> map.put(entry.getKey(), entry.getValue().stream()
-                                .map(this::extensionAvailabilityContractViolationReport)
-                                .toList()),
-                        LinkedHashMap::putAll));
-        return report;
-    }
-
-    private Map<String, Object> extensionAvailabilityContractViolationReport(
-            ExtensionAvailabilityContractViolation violation) {
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("extensionId", violation.extensionId());
-        report.put("code", violation.code());
-        report.put("message", violation.message());
-        report.put("summary", violation.summary());
-        return report;
-    }
-
-    private Map<String, Object> extensionAvailabilityPolicyReport(ExtensionAvailabilityPolicy.Result result) {
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("configured", result.configured());
-        report.put("passed", result.passed());
-        report.put("status", result.status());
-        report.put("violations", result.violations());
-        report.put("requiredExtensions", result.requiredExtensions());
-        report.put("requiredProductionExtensions", result.requiredProductionExtensions());
-        report.put("forbiddenExtensions", result.forbiddenExtensions());
-        report.put("configuration", extensionAvailabilityPolicyConfigurationReport());
-        return report;
-    }
-
-    private Map<String, Object> extensionAvailabilityPolicyConfigurationReport() {
-        Map<String, Object> configuration = new LinkedHashMap<>();
-        configuration.put("requiredExtensions", extensionAvailabilityPolicyConfigurationEntry(
-                ExtensionAvailabilityPolicy.REQUIRED_PROPERTY,
-                ExtensionAvailabilityPolicy.REQUIRED_ENV));
-        configuration.put("requiredProductionExtensions", extensionAvailabilityPolicyConfigurationEntry(
-                ExtensionAvailabilityPolicy.REQUIRED_PRODUCTION_PROPERTY,
-                ExtensionAvailabilityPolicy.REQUIRED_PRODUCTION_ENV));
-        configuration.put("forbiddenExtensions", extensionAvailabilityPolicyConfigurationEntry(
-                ExtensionAvailabilityPolicy.FORBIDDEN_PROPERTY,
-                ExtensionAvailabilityPolicy.FORBIDDEN_ENV));
-        return configuration;
-    }
-
-    private Map<String, Object> extensionAvailabilityPolicyConfigurationEntry(
-            String propertyName,
-            String environmentName) {
-        Map<String, Object> entry = new LinkedHashMap<>();
-        entry.put("propertyName", propertyName);
-        entry.put("environmentName", environmentName);
-        entry.put("source", extensionAvailabilityPolicyConfigurationSource(propertyName, environmentName));
-        return entry;
-    }
-
-    private String extensionAvailabilityPolicyConfigurationSource(String propertyName, String environmentName) {
-        if (hasText(System.getProperty(propertyName))) {
-            return "system_property";
-        }
-        if (hasText(System.getenv(environmentName))) {
-            return "environment";
-        }
-        return "unset";
-    }
-
-    private Map<String, Object> extensionAvailabilityTotals(List<ExtensionAvailability> extensions) {
-        Map<String, Object> totals = new LinkedHashMap<>();
-        totals.put("extensions", extensions.size());
-        totals.put("attached", countExtensionAvailability(extensions, ExtensionAvailability::attached));
-        totals.put("detached", countExtensionAvailability(extensions, ExtensionAvailability::detached));
-        totals.put("healthy", countExtensionAvailability(extensions, ExtensionAvailability::healthy));
-        totals.put("unhealthy", countExtensionAvailability(extensions, availability -> !availability.healthy()));
-        totals.put("productionReady", countExtensionAvailability(extensions, ExtensionAvailability::productionReady));
-        totals.put("notProductionReady",
-                countExtensionAvailability(extensions, availability -> !availability.productionReady()));
-        totals.put("byStatus", extensionAvailabilityStatusTotals(extensions));
-        totals.put("byKind", extensionAvailabilityKindTotals(extensions));
-        return totals;
-    }
-
-    private Map<String, Long> extensionAvailabilityStatusTotals(List<ExtensionAvailability> extensions) {
-        Map<String, Long> totals = new LinkedHashMap<>();
-        extensions.stream()
-                .map(ExtensionAvailability::status)
-                .sorted()
-                .forEach(status -> totals.merge(status, 1L, Long::sum));
-        return totals;
-    }
-
-    private Map<String, Long> extensionAvailabilityKindTotals(List<ExtensionAvailability> extensions) {
-        Map<String, Long> totals = new LinkedHashMap<>();
-        extensions.stream()
-                .map(ExtensionAvailability::kind)
-                .sorted()
-                .forEach(kind -> totals.merge(kind, 1L, Long::sum));
-        return totals;
-    }
-
-    private long countExtensionAvailability(
-            List<ExtensionAvailability> extensions,
-            Predicate<ExtensionAvailability> test) {
-        return extensions.stream().filter(test).count();
+        ExtensionAvailabilityGate gate = ExtensionAvailabilityGate.evaluate(policy, contract);
+        return ExtensionAvailabilityReport.sectionReport(
+                extensions, registryScope, policy, contract, gate, failOnExtensionGate);
     }
 
     private Map<String, Object> audioExtensionSectionReport(ExtensionAvailabilityRegistry registry) {
@@ -1186,29 +1042,10 @@ public class ExtensionsCommand implements Runnable {
 
     private Map<String, Object> audioExtensionAvailabilityReport(
             PluginAvailabilityChecker.AudioExtensionAvailability availability) {
-        Map<String, Object> report = extensionAvailabilityReport(availability.extensionAvailability());
+        Map<String, Object> report = ExtensionAvailabilityReport.extensionReport(availability.extensionAvailability());
         report.put("flacAvailable", availability.flacAvailable());
         report.put("flacVersion", availability.flacVersion());
         report.put("mp3EncodingAvailable", availability.mp3EncodingAvailable());
-        return report;
-    }
-
-    private Map<String, Object> extensionAvailabilityReport(ExtensionAvailability availability) {
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("id", availability.id());
-        report.put("name", availability.name());
-        report.put("kind", availability.kind());
-        report.put("attached", availability.attached());
-        report.put("detached", availability.detached());
-        report.put("healthy", availability.healthy());
-        report.put("productionReady", availability.productionReady());
-        report.put("status", availability.status());
-        report.put("summary", availability.compactSummary());
-        report.put("capabilities", availability.capabilities());
-        report.put("formats", availability.formats());
-        report.put("attributes", availability.attributes());
-        report.put("diagnostics", availability.diagnostics());
-        report.put("remediationHints", availability.remediationHints());
         return report;
     }
 
@@ -2296,14 +2133,6 @@ public class ExtensionsCommand implements Runnable {
                 .count();
     }
 
-    private static List<String> extensionIds(List<ExtensionAvailability> extensions) {
-        return extensions.stream()
-                .map(ExtensionAvailability::id)
-                .filter(ExtensionsCommand::hasText)
-                .sorted()
-                .toList();
-    }
-
     private static String joinedLimited(List<String> values, int limit) {
         if (values == null || values.isEmpty()) {
             return "none";
@@ -2332,7 +2161,7 @@ public class ExtensionsCommand implements Runnable {
             return;
         }
 
-        Map<String, Object> totals = extensionAvailabilityTotals(extensions);
+        Map<String, Object> totals = ExtensionAvailabilityReport.totals(extensions);
         System.out.printf("  Summary: extensions=%s attached=%s detached=%s healthy=%s productionReady=%s%n",
                 totals.get("extensions"),
                 totals.get("attached"),
