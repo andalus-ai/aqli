@@ -113,6 +113,8 @@ This is a reporting/projection concern, not one cohesive command operation.
 ### Target organization
 **Completed first bundle-report slice:** `ModelFamilyBundleReport` now owns the CLI projections for bundle fixture/availability, production safety, catalog readiness, gates, presets, preset conformance, policy status/violations, and aliases. The command continues to load the manifest, collect plugins/registries, and evaluate availability/gate policy through the existing owners. This keeps the extracted class a projection layer rather than a second policy engine.
 
+**Completed extension-availability report slice:** `ExtensionAvailabilityReport` now owns the JSON projection for extension rows, aggregates, policy results/configuration diagnostics, provider-contract reports/violations, and release-gate presentation. `ExtensionsCommand` still obtains the registry snapshot and evaluates `ExtensionAvailabilityPolicy` and `ExtensionAvailabilityGate`; no provider discovery or policy decision was moved into the report layer. The projection is reused by the modules report, plugin-doctor gate, audio extension metadata, and terminal totals.
+
 
 Keep `ExtensionsCommand` as the Picocli adapter. Extract focused report builders that consume existing registries and immutable snapshots:
 
