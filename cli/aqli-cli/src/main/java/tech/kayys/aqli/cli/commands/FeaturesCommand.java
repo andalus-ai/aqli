@@ -3475,53 +3475,36 @@ public class FeaturesCommand implements Runnable {
             List<FeatureBackupReport> backups,
             int keep,
             boolean dryRun) {
-        Map<String, List<FeatureBackupReport>> byFilename = new LinkedHashMap<>();
-        for (FeatureBackupReport backup : backups) {
-            byFilename.computeIfAbsent(backup.filename(), ignored -> new ArrayList<>()).add(backup);
-        }
+        List<FeatureBackupRetentionPolicy.Decision> decisions = FeatureBackupRetentionPolicy.plan(
+                backups.stream()
+                        .map(backup -> new FeatureBackupRetentionPolicy.Backup(
+                                backup.path(), backup.metadataPath(), backup.filename(), backup.createdAt()))
+                        .toList(),
+                keep);
         List<FeatureBackupPruneOperation> operations = new ArrayList<>();
-        for (List<FeatureBackupReport> group : byFilename.values()) {
-            group.sort(FeaturesCommand::compareBackupReportsNewestFirst);
-            for (int index = 0; index < group.size(); index++) {
-                FeatureBackupReport backup = group.get(index);
-                if (index < keep) {
-                    operations.add(new FeatureBackupPruneOperation(
-                            backup.path(),
-                            backup.metadataPath(),
-                            backup.filename(),
-                            "keep",
-                            "unchanged",
-                            "Kept by --keep=" + keep));
-                    continue;
-                }
-                if (dryRun) {
-                    operations.add(new FeatureBackupPruneOperation(
-                            backup.path(),
-                            backup.metadataPath(),
-                            backup.filename(),
-                            "prune",
-                            "would_delete",
-                            "Older than kept backup window"));
-                    continue;
-                }
-                try {
-                    FeatureBackupStore.delete(Path.of(backup.path()));
-                    operations.add(new FeatureBackupPruneOperation(
-                            backup.path(),
-                            backup.metadataPath(),
-                            backup.filename(),
-                            "prune",
-                            "deleted",
-                            "Older than kept backup window"));
-                } catch (Exception e) {
-                    operations.add(new FeatureBackupPruneOperation(
-                            backup.path(),
-                            backup.metadataPath(),
-                            backup.filename(),
-                            "prune",
-                            "error",
-                            e.getMessage()));
-                }
+        for (FeatureBackupRetentionPolicy.Decision decision : decisions) {
+            FeatureBackupRetentionPolicy.Backup backup = decision.backup();
+            if (decision.keep()) {
+                operations.add(new FeatureBackupPruneOperation(
+                        backup.path(), backup.metadataPath(), backup.filename(),
+                        "keep", "unchanged", "Kept by --keep=" + keep));
+                continue;
+            }
+            if (dryRun) {
+                operations.add(new FeatureBackupPruneOperation(
+                        backup.path(), backup.metadataPath(), backup.filename(),
+                        "prune", "would_delete", "Older than kept backup window"));
+                continue;
+            }
+            try {
+                FeatureBackupStore.delete(Path.of(backup.path()));
+                operations.add(new FeatureBackupPruneOperation(
+                        backup.path(), backup.metadataPath(), backup.filename(),
+                        "prune", "deleted", "Older than kept backup window"));
+            } catch (Exception e) {
+                operations.add(new FeatureBackupPruneOperation(
+                        backup.path(), backup.metadataPath(), backup.filename(),
+                        "prune", "error", e.getMessage()));
             }
         }
         return new FeatureBackupPruneReport(dryRun, keep, operations);
