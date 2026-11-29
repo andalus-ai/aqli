@@ -87,7 +87,8 @@ public final class FeatureBackupStore {
         Path backup = normalize(backupPath);
         Path parent = backup.getParent();
         Path backupRoot = parent == null ? null : parent.getParent();
-        if (backupRoot == null || roots(backupRoot.getParent()).stream().noneMatch(backupRoot::equals)) {
+        Path installRoot = backupRoot == null ? null : backupRoot.getParent();
+        if (installRoot == null || roots(installRoot).stream().noneMatch(backupRoot::equals)) {
             throw new IOException("Refusing to delete a path outside extension backup storage: " + backup);
         }
         Files.deleteIfExists(backup);
