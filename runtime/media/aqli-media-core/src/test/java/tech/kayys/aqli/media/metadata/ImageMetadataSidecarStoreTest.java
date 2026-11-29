@@ -75,6 +75,22 @@ class ImageMetadataSidecarStoreTest {
     }
 
     @Test
+    void releasesSidecarTransactionWhenAtomicWriteFails() throws Exception {
+        Path image = tempDir.resolve("generated.png");
+        Path sidecarDirectory = Files.createDirectory(tempDir.resolve("metadata.json"));
+        Files.writeString(image, "image-bytes");
+
+        assertThrows(java.io.IOException.class, () -> ImageMetadataSidecarStore.write(
+                new ImageMetadataSidecarStore.WriteRequest(
+                        image, sidecarDirectory, "demo", "java", "standalone", "prompt", "png",
+                        null, null, null, null, null, List.of(), "aqli run --model demo", Map.of())));
+
+        assertEquals("released",
+                MediaMetadataSidecarFiles.withSidecarLock(sidecarDirectory, () -> "released"));
+        assertTrue(Files.isDirectory(sidecarDirectory));
+    }
+
+    @Test
     void createsParentDirectoriesAndOmitsBlankOptionalParameters() throws Exception {
         Path image = tempDir.resolve("generated.png");
         Path sidecar = tempDir.resolve("nested/deeper/metadata.json");
