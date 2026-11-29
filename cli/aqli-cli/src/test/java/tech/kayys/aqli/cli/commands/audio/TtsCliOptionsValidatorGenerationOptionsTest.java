@@ -11,7 +11,7 @@ class TtsCliOptionsValidatorGenerationOptionsTest {
     void acceptsValidAudioGenerationOptions() {
         AudioRunOptions options = options(
                 "wav", "balanced", 128, "stereo", "streaming",
-                120, 30.0, 256, 64, 250.0, -3.0, -1.0, 100.0, 0.0, 100.0, 6);
+                120, 30.0, 256, 64, 250.0, -3.0, 100.0, -1.0, 0.0, 6);
 
         assertTrue(TtsCliOptionsValidator.validateGenerationOptions(options));
     }
@@ -20,7 +20,7 @@ class TtsCliOptionsValidatorGenerationOptionsTest {
     void rejectsOutOfRangeAudioGenerationOptions() {
         AudioRunOptions options = options(
                 "wav", "balanced", 7, "stereo", "streaming",
-                0, 301.0, 2, 0, 10_001.0, -121.0, 1.0, -1.0, 1.0, 5_001.0, 9);
+                0, 301.0, 2, 0, 10_001.0, -121.0, 5_001.0, 1.0, 100.0, 9);
 
         assertFalse(TtsCliOptionsValidator.validateGenerationOptions(options));
     }
