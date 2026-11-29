@@ -1,6 +1,7 @@
 package tech.kayys.aqli.cli.commands;
 
 import tech.kayys.aqli.cli.commands.modules.report.UnifiedRuntimeReadinessReport;
+import tech.kayys.aqli.cli.commands.modules.report.PluginDirectoryScopeReport;
 
 import tech.kayys.aqli.cli.util.RouteBenchmarkCacheReportContract;
 import tech.kayys.aqli.sdk.route.*;
@@ -433,24 +434,9 @@ public class ExtensionsCommand implements Runnable {
     private Map<String, Object> pluginDirectoryReport() {
         ExternalPluginClasspath.PluginDirectoryReport directories = ExternalPluginClasspath
                 .pluginDirectoryReport(externalPluginDirectories);
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("commandDirectories", ExternalPluginClasspath.display(directories.commandDirectories()));
-        report.put("configuredDirectories", ExternalPluginClasspath.display(directories.configuredDirectories()));
-        report.put("activeDirectories", ExternalPluginClasspath.display(directories.activeDirectories()));
-        report.put("defaultDirectory", directories.defaultDirectory().toString());
-        report.put("defaultDirectoryExists", directories.defaultDirectoryExists());
-        report.put("defaultDirectoryAutoloadEnabled", directories.defaultDirectoryAutoloadEnabled());
-        report.put("defaultDirectoryActive", directories.defaultDirectoryActive());
-        report.put("jarReadiness", PluginDirectoryReadinessReports.report(
-                ExternalPluginClasspath.inspectPluginDirectories(externalPluginDirectories)));
-        if (directories.defaultDirectoryExists() && !directories.defaultDirectoryAutoloadEnabled()
-                && directories.commandDirectories().isEmpty()) {
-            report.put("hint", "Pass --plugin-dir " + directories.defaultDirectory()
-                    + " or set AQLI_PLUGIN_AUTOLOAD_DEFAULT_DIR=true to load the default plugin directory.");
-        } else {
-            report.put("hint", null);
-        }
-        return report;
+        return PluginDirectoryScopeReport.report(
+                directories,
+                ExternalPluginClasspath.inspectPluginDirectories(externalPluginDirectories));
     }
 
     

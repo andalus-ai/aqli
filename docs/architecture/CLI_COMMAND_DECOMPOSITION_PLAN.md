@@ -100,6 +100,8 @@ This is a target grouping, not a requirement to create every file immediately. K
 
 **Completed first reporting slice:** `UnifiedRuntimeReadinessReport` now owns the unified-runtime JSON projection (`runtimes`, conflicts, contract violations, and model-family requirement rows). It consumes the registry and compatibility rows supplied by the command; plugin discovery and compatibility/policy evaluation remain with their existing owners. Focused tests cover empty registries and null input normalization. The Picocli command and JSON section keys remain unchanged.
 
+**Completed plugin-directory scope reporting slice:** `PluginDirectoryScopeReport` now owns the CLI projection for command/configured/active directories, default-directory state, JAR-readiness section composition, and the existing default-directory remediation hint. It consumes the directory snapshot and inspection result; `ExternalPluginClasspath` remains the owner of directory resolution and archive/JAR inspection, while `PluginDirectoryReadinessReports` remains the owner of per-JAR readiness projection. Focused tests cover ordered path projection, inspection warnings, hint conditions, and invalid input. JSON keys and values are preserved.
+
 
 Source: `cli/aqli-cli/src/main/java/tech/kayys/aqli/cli/commands/ExtensionsCommand.java`
 
