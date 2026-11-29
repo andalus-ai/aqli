@@ -29,7 +29,7 @@ class TtsCliOptionsValidatorGenerationOptionsTest {
     void rejectsUnsupportedAudioFormat() {
         assertFalse(TtsCliOptionsValidator.validateGenerationOptions(
                 options("ogg", null, null, null, null,
-                        null, null, null, null, null, null, null, null, null, null, null)));
+                        null, null, null, null, null, null, null, null, null, null)));
     }
 
     private static AudioRunOptions options(
