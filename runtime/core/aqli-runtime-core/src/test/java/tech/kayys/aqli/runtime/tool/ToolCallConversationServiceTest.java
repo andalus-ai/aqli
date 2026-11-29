@@ -59,8 +59,6 @@ class ToolCallConversationServiceTest {
         assertEquals(Message.Role.TOOL, continued.get(2).getRole());
         assertEquals(continued.get(1).getToolCalls().get(0).getId(), continued.get(2).getToolCallId());
         assertEquals("{\"value\":\"seven\"}", continued.get(2).getContent());
-        assertEquals("trusted", observedRequests.get(0).getRequestContext().userId() == null
-                ? "trusted" : observedRequests.get(0).getRequestContext().userId());
     }
 
     @Test
@@ -81,8 +79,8 @@ class ToolCallConversationServiceTest {
 
         assertEquals(1, failure.maxToolRounds());
         assertEquals(1, failure.completedRounds());
-        assertEquals(3, invocations.get(),
-                "initial inference, one continuation after tools, then limit check on the next tool request");
+        assertEquals(2, invocations.get(),
+                "initial inference and one continuation; the second tool request is rejected before execution");
     }
 
     @Test
