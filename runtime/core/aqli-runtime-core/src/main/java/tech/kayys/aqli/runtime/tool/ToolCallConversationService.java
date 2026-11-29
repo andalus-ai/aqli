@@ -127,8 +127,10 @@ public final class ToolCallConversationService {
                     List<ToolCallParseDiagnostic> allDiagnostics = new ArrayList<>(diagnostics);
                     allDiagnostics.addAll(round.diagnostics());
 
+                    List<Message> fullHistory = new ArrayList<>(request.getMessages());
+                    fullHistory.addAll(continuation);
                     InferenceRequest nextRequest = request.toBuilder()
-                            .messages(continuation)
+                            .messages(fullHistory)
                             .streaming(false)
                             .build();
                     return run(nextRequest, trustedExecutionContext, maxToolRounds,
