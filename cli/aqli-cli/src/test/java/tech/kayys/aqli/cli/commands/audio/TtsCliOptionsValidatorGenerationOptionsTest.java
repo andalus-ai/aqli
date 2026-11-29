@@ -47,7 +47,6 @@ class TtsCliOptionsValidatorGenerationOptionsTest {
             Double trimPaddingMs,
             Double peakDb,
             Double gainDb,
-            Double unused,
             Integer flacCompression) {
         return new AudioRunOptions(
                 null, null, null, null, false,
