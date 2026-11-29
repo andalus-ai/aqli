@@ -23,7 +23,7 @@ Aqli        (inference runtime: runners, repos, SDK, optimization plugins)
      │                ModelRepository → HF, Kaggle, local, Panache DB
      │                AljabrPlugin → kv-cache, paged-attn, ...
      ▼
-Wayang        (agent orchestration: RAG, MCP tools, providers, plugins)
+Andalus      (agent orchestration: planning, tools, model routing, budgets, workflows)
 ```
 
 > **SPI Elevation Rule**: When a Aqli SPI is general enough that *any* inference engine
