@@ -3018,7 +3018,9 @@ public class FeaturesCommand implements Runnable {
             ensureInside(targetRoot, target);
             boolean targetExists = Files.exists(target);
             boolean sameContent = targetExists && sameSha256(sourceJar, target);
-            if (sameContent) {
+            FeatureMigrationDecisionPolicy.Decision decision =
+                    FeatureMigrationDecisionPolicy.decide(targetExists, sameContent, force, noBackup);
+            if (decision.action() == FeatureMigrationDecisionPolicy.Action.KEEP) {
                 if (!dryRun) {
                     writeInstallLockEntry(targetRoot, target, inspectJar(target));
                 }
@@ -3029,7 +3031,7 @@ public class FeaturesCommand implements Runnable {
                         "Target already contains the same extension jar",
                         sourceReport);
             }
-            if (targetExists && !force) {
+            if (decision.action() == FeatureMigrationDecisionPolicy.Action.SKIP_CONFLICT) {
                 return FeatureMigrationOperation.skipped(
                         sourceJar,
                         target,
@@ -3039,7 +3041,7 @@ public class FeaturesCommand implements Runnable {
             }
 
             FeatureBackupRecord backup = null;
-            boolean wouldBackup = targetExists && force && !noBackup;
+            boolean wouldBackup = decision.wouldBackup();
             if (!dryRun) {
                 Files.createDirectories(targetRoot);
                 if (wouldBackup) {
