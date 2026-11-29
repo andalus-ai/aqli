@@ -38,7 +38,6 @@ import tech.kayys.aqli.cli.util.UnifiedRuntimeRequirementReports;
 import tech.kayys.aqli.cli.util.UnifiedRuntimeRequirementResolver;
 import tech.kayys.aqli.plugin.core.ExtensionAvailability;
 import tech.kayys.aqli.plugin.core.ExtensionAvailabilityContractReport;
-import tech.kayys.aqli.plugin.core.ExtensionAvailabilityContractViolation;
 import tech.kayys.aqli.plugin.core.ExtensionAvailabilityRegistry;
 import tech.kayys.aqli.plugin.kernel.KernelPlatform;
 import tech.kayys.aqli.plugin.kernel.KernelPlatformDetector;
