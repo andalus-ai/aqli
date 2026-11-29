@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Runs a bounded, non-streaming tool-call conversation.
@@ -110,13 +111,14 @@ public final class ToolCallConversationService {
 
                     List<tech.kayys.aqli.spi.tool.ToolCall> assistantCalls = round.parsing().calls().stream()
                             .map(call -> new tech.kayys.aqli.spi.tool.ToolCall(
-                                    call.id(), call.name(), call.arguments(), "function"))
+                                    "call_" + UUID.randomUUID(), call.name(), call.arguments(), "function"))
                             .toList();
                     List<Message> continuation = new ArrayList<>();
                     continuation.add(Message.assistantWithToolCalls(response.getContent(), assistantCalls));
-                    for (ToolCallExecutionService.ToolCallExecution item : round.executions()) {
+                    for (int index = 0; index < round.executions().size(); index++) {
+                        ToolCallExecutionService.ToolCallExecution item = round.executions().get(index);
                         continuation.add(Message.tool(
-                                item.call().id(), encodeToolResult(item.result())));
+                                assistantCalls.get(index).getId(), encodeToolResult(item.result())));
                     }
 
                     List<ToolCallExecutionService.ToolCallExecution> allExecutions =
