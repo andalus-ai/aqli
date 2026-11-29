@@ -6,24 +6,25 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.io.File;
 import java.io.IOException;
-import java.util.concurrent.TimeUnit;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import tech.kayys.aqli.media.metadata.MediaMetadataSidecarFiles;
 import tech.kayys.aqli.media.integrity.MediaFileIntegrity;
 
@@ -267,7 +268,6 @@ class ImageMetadataSidecarStoreTest {
         String classpath = String.join(File.pathSeparator, System.getProperty("java.class.path"),
                 testClasses, storeClasses, lockClasses, integrityClasses, jacksonClasses);
 
-        Process writer;
         try {
             MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> {
                 Process child = new ProcessBuilder(java, "-cp", classpath,
