@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.File;
 import java.io.IOException;
@@ -363,7 +364,7 @@ class MediaMetadataSidecarFilesTest {
         try {
             Files.createSymbolicLink(lockFile, externalFile);
         } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort("symbolic links are unavailable on this filesystem");
+            assumeTrue(false, "symbolic links are unavailable on this filesystem");
         }
 
         assertThrows(IOException.class,
@@ -384,7 +385,9 @@ class MediaMetadataSidecarFilesTest {
         MediaMetadataSidecarFiles.withSidecarLock(aliasDirectory.resolve("metadata.json"), () -> "locked");
 
         assertTrue(Files.exists(realDirectory.resolve(".metadata.json.lock")));
-        assertFalse(Files.exists(aliasDirectory.resolve(".metadata.json.lock")));
+        try (Stream<Path> files = Files.list(realDirectory)) {
+            assertEquals(1, files.count(), "only the canonical lock file should be created");
+        }
     }
 
     @Test
@@ -397,7 +400,8 @@ class MediaMetadataSidecarFilesTest {
         String helperClass = "tech.kayys.aqli.media.metadata.MediaMetadataSidecarFilesTest$SidecarLockProcess";
         String java = Path.of(System.getProperty("java.home"), "bin",
                 System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java").toString();
-        String classpath = System.getProperty("java.class.path");
+        String classpath = String.join(File.pathSeparator, System.getProperty("java.class.path"),
+                codeSource(SidecarLockProcess.class), codeSource(MediaMetadataSidecarFiles.class));
 
         Process holder = new ProcessBuilder(java, "-cp", classpath, helperClass,
                 "hold", sidecar.toString(), holderEntered.toString(), releaseHolder.toString())
@@ -410,7 +414,7 @@ class MediaMetadataSidecarFilesTest {
                     .redirectErrorStream(true).start();
 
             awaitFile(contenderAttempting, contender, "contender process should attempt the lock");
-            Thread.sleep(150);
+            pause(150, "interrupted while checking cross-process lock contention");
             assertFalse(Files.exists(contenderEntered),
                     "a second JVM must wait while the first JVM holds the sidecar lock");
 
@@ -434,7 +438,7 @@ class MediaMetadataSidecarFilesTest {
     private static void awaitFile(Path marker, Process process, String message) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (!Files.exists(marker) && System.nanoTime() < deadline && process.isAlive()) {
-            Thread.sleep(20);
+            pause(20, "interrupted while waiting for process marker");
         }
         assertTrue(Files.exists(marker), message);
     }
