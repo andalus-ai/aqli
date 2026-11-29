@@ -12,6 +12,7 @@ import picocli.CommandLine.Parameters;
 import tech.kayys.aqli.cli.util.ExternalPluginClasspath;
 import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldKindCatalog;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator;
@@ -3234,42 +3235,19 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private static FeatureJarMatch bestPreferredMatch(FeatureJarReport source, List<FeatureJarReport> preferredJars) {
+    private static FeatureJarMatch bestPreferredMatch(
+            FeatureJarReport source,
+            List<FeatureJarReport> preferredJars) {
         if (source == null || preferredJars == null || preferredJars.isEmpty()) {
             return null;
         }
-        Set<String> sourceClaims = extensionIdentityClaims(source);
-        FeatureJarMatch best = null;
-        for (FeatureJarReport preferred : preferredJars) {
-            Set<String> preferredClaims = extensionIdentityClaims(preferred);
-            List<String> reasons = new ArrayList<>();
-            for (String claim : sourceClaims) {
-                if (preferredClaims.contains(claim)) {
-                    reasons.add(claim);
-                }
-            }
-            if (reasons.isEmpty() || !hasStrongPruneReason(reasons)) {
-                continue;
-            }
-            reasons.sort(String::compareTo);
-            FeatureJarMatch match = new FeatureJarMatch(preferred, List.copyOf(reasons));
-            if (best == null || match.reasons().size() > best.reasons().size()) {
-                best = match;
-            }
-        }
-        return best;
-    }
-
-    private static boolean hasStrongPruneReason(List<String> reasons) {
-        for (String reason : reasons) {
-            if (reason == null || reason.isBlank()) {
-                continue;
-            }
-            if (reason.startsWith("sha256:") || !reason.startsWith("filename:")) {
-                return true;
-            }
-        }
-        return false;
+        List<FeatureIdentityMatcher.Candidate<FeatureJarReport>> candidates = preferredJars.stream()
+                .filter(java.util.Objects::nonNull)
+                .map(jar -> new FeatureIdentityMatcher.Candidate<>(jar, extensionIdentityClaims(jar)))
+                .toList();
+        return FeatureIdentityMatcher.bestMatch(extensionIdentityClaims(source), candidates)
+                .map(match -> new FeatureJarMatch(match.value(), match.reasons()))
+                .orElse(null);
     }
 
     private static Set<String> extensionIdentityClaims(FeatureJarReport jar) {
