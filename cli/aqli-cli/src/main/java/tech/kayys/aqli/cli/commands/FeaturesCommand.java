@@ -15,6 +15,7 @@ import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
+import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldKindCatalog;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator.ScaffoldDefinition;
@@ -3390,29 +3391,11 @@ public class FeaturesCommand implements Runnable {
 
     private static Path selectFeatureBackup(Path root, String filename, String requested) throws java.io.IOException {
         List<Path> backups = featureBackupFiles(root, filename);
-        if (backups.isEmpty()) {
-            throw new IllegalArgumentException("No rollback backups found for: " + filename);
-        }
-        String value = requested == null ? "" : requested.trim();
-        if (value.isBlank() || "latest".equalsIgnoreCase(value)) {
-            return backups.get(0);
-        }
-        for (Path backup : backups) {
-            String backupName = backup.getFileName() == null ? "" : backup.getFileName().toString();
-            String stem = backupName.endsWith(".jar") ? backupName.substring(0, backupName.length() - 4) : backupName;
-            if (value.equals(backupName) || value.equals(stem)) {
-                return backup;
-            }
-        }
-        try {
-            Path backupPath = normalize(Path.of(value));
-            if (Files.isRegularFile(backupPath) && isJar(backupPath) && isInsideAnyBackupRoot(root, backupPath)) {
-                return backupPath;
-            }
-        } catch (InvalidPathException ignored) {
-            // Fall through to a clear error.
-        }
-        throw new IllegalArgumentException("No rollback backup matched: " + value);
+        return FeatureRollbackSelector.selectByFilename(
+                filename,
+                requested,
+                backups,
+                candidate -> Files.isRegularFile(candidate) && isJar(candidate) && isInsideAnyBackupRoot(root, candidate));
     }
 
     private static List<FeatureBackupReport> inspectFeatureBackups(Path root, String rawTarget) throws java.io.IOException {
@@ -3547,36 +3530,24 @@ public class FeaturesCommand implements Runnable {
             Path root,
             String rawTarget,
             String requested) throws java.io.IOException {
-        List<Path> backups = allFeatureBackupFiles(root);
-        if (backups.isEmpty()) {
-            return null;
-        }
-        String requestedValue = requested == null ? "" : requested.trim();
-        List<Path> matches = new ArrayList<>();
-        for (Path backup : backups) {
-            if (!requestedValue.isBlank() && !"latest".equalsIgnoreCase(requestedValue) && !matchesBackupName(backup, requestedValue)) {
+        List<FeatureRollbackSelector.BackupCandidate> matches = new ArrayList<>();
+        for (Path backup : allFeatureBackupFiles(root)) {
+            FeatureJarReport report = inspectJar(backup);
+            if (!matchesTarget(root, report, rawTarget)) {
                 continue;
             }
-            FeatureJarReport report = inspectJar(backup);
-            if (matchesTarget(root, report, rawTarget)) {
-                matches.add(backup);
+            Path parent = backup.getParent();
+            String filename = parent == null || parent.getFileName() == null ? "" : parent.getFileName().toString();
+            if (filename.isBlank()) {
+                continue;
             }
+            Path targetPath = normalize(root.resolve(filename));
+            ensureInside(root, targetPath);
+            matches.add(new FeatureRollbackSelector.BackupCandidate(targetPath, backup));
         }
-        if (matches.isEmpty()) {
-            return null;
-        }
-        Path backup = matches.stream()
-                .sorted((left, right) -> right.getFileName().toString().compareTo(left.getFileName().toString()))
-                .findFirst()
-                .orElseThrow();
-        Path parent = backup.getParent();
-        String filename = parent == null || parent.getFileName() == null ? "" : parent.getFileName().toString();
-        if (filename.isBlank()) {
-            return null;
-        }
-        Path targetPath = normalize(root.resolve(filename));
-        ensureInside(root, targetPath);
-        return new FeatureBackupSelection(targetPath, backup);
+        return FeatureRollbackSelector.selectByMetadata(matches, requested)
+                .map(selection -> new FeatureBackupSelection(selection.targetPath(), selection.backupPath()))
+                .orElse(null);
     }
 
     private static int compareBackupReportsNewestFirst(FeatureBackupReport left, FeatureBackupReport right) {
@@ -3605,22 +3576,7 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private static boolean matchesBackupName(Path backup, String requested) {
-        String value = requested == null ? "" : requested.trim();
-        if (value.isBlank()) {
-            return true;
-        }
-        String backupName = backup.getFileName() == null ? "" : backup.getFileName().toString();
-        String stem = backupName.endsWith(".jar") ? backupName.substring(0, backupName.length() - 4) : backupName;
-        if (value.equals(backupName) || value.equals(stem)) {
-            return true;
-        }
-        try {
-            return normalize(Path.of(value)).equals(backup);
-        } catch (InvalidPathException ignored) {
-            return false;
-        }
-    }
+
 
     private static List<Path> featureBackupFiles(Path root, String filename) throws java.io.IOException {
         return FeatureBackupStore.filesFor(root, filename);
