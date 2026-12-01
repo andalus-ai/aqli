@@ -17,6 +17,7 @@ import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
+import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackExecutor;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldKindCatalog;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator.ScaffoldDefinition;
@@ -1246,15 +1247,16 @@ public class FeaturesCommand implements Runnable {
                     throw new IllegalArgumentException("Backup extension jar is not readable: " + backupReport.error());
                 }
 
-                FeatureBackupRecord currentBackup = null;
-                if (!dryRun) {
-                    Files.createDirectories(root);
-                    if (Files.exists(targetPath)) {
-                        currentBackup = createFeatureBackup(root, targetPath, "rollback-current");
-                    }
-                    Files.copy(backupPath, targetPath, StandardCopyOption.REPLACE_EXISTING);
-                    writeInstallLockEntry(root, targetPath, inspectJar(targetPath));
-                }
+                FeatureRollbackExecutor.Result<FeatureBackupRecord> execution = FeatureRollbackExecutor.execute(
+                        root,
+                        targetPath,
+                        backupPath,
+                        dryRun,
+                        (rollbackRoot, installedJar) -> createFeatureBackup(
+                                rollbackRoot, installedJar, "rollback-current"),
+                        (rollbackRoot, restoredJar) -> writeInstallLockEntry(
+                                rollbackRoot, restoredJar, inspectJar(restoredJar)));
+                FeatureBackupRecord currentBackup = execution.currentBackup();
 
                 Map<String, Object> result = new LinkedHashMap<>();
                 result.put("action", "rollback");
