@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import tech.kayys.aljabr.spi.inference.ToolCallProtocolDescriptor;
 
 /** Transport-neutral text generation request. */
 public record TextGenerationRequest(
@@ -19,7 +20,8 @@ public record TextGenerationRequest(
         String sessionId,
         String traceId,
         String apiKey,
-        TextGenerationContext context) {
+        TextGenerationContext context,
+        ToolCallProtocolDescriptor toolCallProtocol) {
 
     public TextGenerationRequest {
         if (model == null || model.isBlank()) {
@@ -49,7 +51,7 @@ public record TextGenerationRequest(
             List<TextGenerationMessage> messages,
             TextGenerationParameters parameters,
             List<TextGenerationToolDefinition> tools) {
-        this(model, messages, parameters, tools, null, Map.of(), null, null, null, null, null, null);
+        this(model, messages, parameters, tools, null, Map.of(), null, null, null, null, null, null, null);
     }
 
     /** Source-compatible constructor for the original agentic-context request shape. */
@@ -65,7 +67,7 @@ public record TextGenerationRequest(
             String sessionId,
             String traceId) {
         this(model, messages, parameters, tools, toolChoice, metadata,
-                requestId, userId, sessionId, traceId, null, null);
+                requestId, userId, sessionId, traceId, null, null, null);
     }
 
     /** Source-compatible constructor including the API key field. */
@@ -74,7 +76,17 @@ public record TextGenerationRequest(
             List<TextGenerationToolDefinition> tools, Object toolChoice, Map<String, Object> metadata,
             String requestId, String userId, String sessionId, String traceId, String apiKey) {
         this(model, messages, parameters, tools, toolChoice, metadata,
-                requestId, userId, sessionId, traceId, apiKey, null);
+                requestId, userId, sessionId, traceId, apiKey, null, null);
+    }
+
+    /** Source-compatible constructor including retrieval context but no tool protocol. */
+    public TextGenerationRequest(
+            String model, List<TextGenerationMessage> messages, TextGenerationParameters parameters,
+            List<TextGenerationToolDefinition> tools, Object toolChoice, Map<String, Object> metadata,
+            String requestId, String userId, String sessionId, String traceId, String apiKey,
+            TextGenerationContext context) {
+        this(model, messages, parameters, tools, toolChoice, metadata,
+                requestId, userId, sessionId, traceId, apiKey, context, null);
     }
 
     public TextGenerationRequest(String model, List<TextGenerationMessage> messages, TextGenerationParameters parameters) {
@@ -99,7 +111,14 @@ public record TextGenerationRequest(
     public TextGenerationRequest withToolChoice(TextGenerationToolChoice choice) {
         return new TextGenerationRequest(
                 model, messages, parameters, tools, choice, metadata,
-                requestId, userId, sessionId, traceId, apiKey, context);
+                requestId, userId, sessionId, traceId, apiKey, context, toolCallProtocol);
+    }
+
+    /** Returns a copy carrying the explicit model-output tool-call protocol. */
+    public TextGenerationRequest withToolCallProtocol(ToolCallProtocolDescriptor protocol) {
+        return new TextGenerationRequest(
+                model, messages, parameters, tools, toolChoice, metadata,
+                requestId, userId, sessionId, traceId, apiKey, context, protocol);
     }
 
     public static TextGenerationRequest of(String model, String prompt) {

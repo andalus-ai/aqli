@@ -7,6 +7,8 @@ import tech.kayys.aljabr.core.tool.ToolCallParseDiagnostic;
 import tech.kayys.aljabr.core.tool.ToolCallParseResult;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -76,7 +78,7 @@ public final class ToolCallExecutionService {
         public ToolCallExecution {
             Objects.requireNonNull(call, "call");
             Objects.requireNonNull(result, "result");
-            result = Map.copyOf(result);
+            result = Collections.unmodifiableMap(new LinkedHashMap<>(result));
         }
     }
 
