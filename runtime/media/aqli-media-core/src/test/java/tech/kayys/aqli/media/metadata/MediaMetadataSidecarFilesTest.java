@@ -25,6 +25,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class MediaMetadataSidecarFilesTest {
 
     @TempDir
@@ -426,4 +427,54 @@ class MediaMetadataSidecarFilesTest {
 
         assertEquals(content, Files.readString(sidecar));
     }
+
+void sidecarLockIsReleasedWhenAtomicReplacementFails() throws Exception {
+        Path destinationDirectory = Files.createDirectory(tempDir.resolve("blocked-sidecar.json"));
+
+        assertThrows(IOException.class, () -> MediaMetadataSidecarFiles.withSidecarLock(
+                destinationDirectory, () -> {
+                    MediaMetadataSidecarFiles.writeWithAtomicMoveFallback(destinationDirectory, "content");
+                    return null;
+                }));
+
+        assertEquals("released",
+                MediaMetadataSidecarFiles.withSidecarLock(destinationDirectory, () -> "released"));
+        assertTrue(Files.isDirectory(destinationDirectory));
+    }
+
+
+void sidecarLockRejectsSymbolicLinkLockFile() throws Exception {
+        Path sidecar = tempDir.resolve("metadata.json");
+        Path externalFile = tempDir.resolve("external-target");
+        Path lockFile = tempDir.resolve(".metadata.json.lock");
+        Files.writeString(externalFile, "must-not-be-opened-for-locking");
+        try {
+            Files.createSymbolicLink(lockFile, externalFile);
+        } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
+            assumeTrue(false, "symbolic links are unavailable on this filesystem");
+        }
+
+        assertThrows(IOException.class,
+                () -> MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> "unreachable"));
+        assertEquals("must-not-be-opened-for-locking", Files.readString(externalFile));
+    }
+
+
+void sidecarLockResolvesSymbolicLinkParentToCanonicalLockFile() throws Exception {
+        Path realDirectory = Files.createDirectory(tempDir.resolve("real"));
+        Path aliasDirectory = tempDir.resolve("alias");
+        try {
+            Files.createSymbolicLink(aliasDirectory, realDirectory);
+        } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
+            assumeTrue(false, "symbolic links are unavailable on this filesystem");
+        }
+
+        MediaMetadataSidecarFiles.withSidecarLock(aliasDirectory.resolve("metadata.json"), () -> "locked");
+
+        assertTrue(Files.exists(realDirectory.resolve(".metadata.json.lock")));
+        try (java.util.stream.Stream<Path> files = Files.list(realDirectory)) {
+            assertEquals(1, files.count(), "only the canonical lock file should be created");
+        }
+    }
+
 }
