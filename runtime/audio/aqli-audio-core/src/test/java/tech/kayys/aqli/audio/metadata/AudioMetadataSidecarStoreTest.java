@@ -1,7 +1,6 @@
 package tech.kayys.aqli.audio.metadata;
 
 import tech.kayys.aqli.media.integrity.MediaFileIntegrity;
-import tech.kayys.aqli.media.metadata.MediaMetadataSidecarFiles;
 
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,16 +18,17 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.io.File;
-import java.io.IOException;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.core.JsonFactory;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Future;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.CountDownLatch;
+import java.io.IOException;
+import java.io.File;
+import tech.kayys.aqli.media.metadata.MediaMetadataSidecarFiles;
 class AudioMetadataSidecarStoreTest {
 
     @TempDir
@@ -259,142 +259,9 @@ class AudioMetadataSidecarStoreTest {
     void audioStoreWaitsForAnotherProcessesSidecarTransaction() throws Exception {
         Path output = tempDir.resolve("cross-process.wav");
         Path sidecar = tempDir.resolve("cross-process-metadata.json");
-        Path release = tempDir.resolve("release-store-writer");
         Path started = tempDir.resolve("store-writer-started");
         Path completed = tempDir.resolve("store-writer-completed");
         Files.writeString(output, "cross-process-audio-output");
-
-        String java = Path.of(System.getProperty("java.home"), "bin",
-                System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java").toString();
-        String testClasses = Path.of(StoreWriteProcess.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI()).toString();
-        String storeClasses = Path.of(AudioMetadataSidecarStore.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI()).toString();
-        String lockClasses = Path.of(MediaMetadataSidecarFiles.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI()).toString();
-        String integrityClasses = Path.of(MediaFileIntegrity.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI()).toString();
-        String jacksonClasses = String.join(File.pathSeparator,
-                Path.of(ObjectMapper.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString(),
-                Path.of(JsonFactory.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString(),
-                Path.of(JsonProperty.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString());
-        String classpath = String.join(File.pathSeparator, System.getProperty("java.class.path"),
-                testClasses, storeClasses, lockClasses, integrityClasses, jacksonClasses);
-
-        try {
-            MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> {
-                Process child = new ProcessBuilder(java, "-cp", classpath,
-                        StoreWriteProcess.class.getName(), output.toString(), sidecar.toString(),
-                        started.toString(), completed.toString())
-                        .redirectErrorStream(true).start();
-                try {
-                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-                    while (!Files.exists(started) && child.isAlive() && System.nanoTime() < deadline) {
-                        Thread.sleep(20);
-                    }
-                    assertTrue(Files.exists(started), "child process should start its store write");
-                    Thread.sleep(200);
-                    assertFalse(Files.exists(completed),
-                            "store write must wait while another process owns the sidecar transaction");
-                } catch (Exception failure) {
-                    child.destroyForcibly();
-                    throw failure;
-                }
-                Files.writeString(release, "release");
-                try {
-                    if (!child.waitFor(10, TimeUnit.SECONDS)) {
-                        child.destroyForcibly();
-                        throw new IOException("child store writer timed out");
-                    }
-                    assertEquals(0, child.exitValue());
-                    assertTrue(Files.exists(completed));
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    child.destroyForcibly();
-                    throw new IOException("interrupted while waiting for child store writer", interrupted);
-                }
-                return null;
-            });
-        } finally {
-            Files.writeString(release, "release");
-        }
-
-        JsonNode payload = mapper.readTree(sidecar.toFile());
-        assertEquals("child-model", payload.path("model").asText());
-        assertEquals("child-provider", payload.path("provider").asText());
-        assertEquals(Files.size(output), payload.path("output_size_bytes").asLong());
-        assertEquals(MediaFileIntegrity.sha256Hex(output), payload.path("output_sha256").asText());
-    }
-
-    public static final class StoreWriteProcess {
-        private StoreWriteProcess() {
-        }
-
-        public static void main(String[] args) throws Exception {
-            Path output = Path.of(args[0]);
-            Path sidecar = Path.of(args[1]);
-            Path started = Path.of(args[2]);
-            Path completed = Path.of(args[3]);
-            Files.createFile(started);
-            AudioMetadataSidecarStore.write(new AudioMetadataSidecarStore.WriteRequest(output, sidecar, "child-model", "child-provider",
-                        "standalone", "child-prompt", "child-voice", "wav", List.of("child"),
-                        "child replay", Map.of("origin", "child")));
-            Files.createFile(completed);
-        }
-    }
-
-
-    @Test
-    void concurrentWritesLeaveOneCompleteConsistentSidecar() throws Exception {
-        Path audio = tempDir.resolve("concurrent.wav");
-        Path sidecar = tempDir.resolve("concurrent-metadata.json");
-        Files.writeString(audio, "shared-audio-output");
-        int writers = 12;
-        CountDownLatch ready = new CountDownLatch(writers);
-        CountDownLatch start = new CountDownLatch(1);
-
-        try (ExecutorService executor = Executors.newFixedThreadPool(writers)) {
-            List<Future<AudioMetadataSidecarStore.WriteResult>> writes = new java.util.ArrayList<>();
-            for (int i = 0; i < writers; i++) {
-                int writer = i;
-                writes.add(executor.submit(() -> {
-                    ready.countDown();
-                    start.await();
-                    String value = "writer-" + writer;
-                    return AudioMetadataSidecarStore.write(new AudioMetadataSidecarStore.WriteRequest(
-                            audio, sidecar, value, "provider-" + writer, "standalone",
-                            value, "voice-" + writer, "wav", List.of(value), value, Map.of("writer", writer)));
-                }));
-            }
-
-            ready.await();
-            start.countDown();
-            for (Future<AudioMetadataSidecarStore.WriteResult> write : writes) {
-                write.get();
-            }
-        }
-
-        JsonNode payload = mapper.readTree(sidecar.toFile());
-        String model = payload.path("model").asText();
-        assertTrue(model.matches("writer-[0-9]+"));
-        String suffix = model.substring("writer-".length());
-        assertEquals("provider-" + suffix, payload.path("provider").asText());
-        assertEquals(model, payload.path("prompt").asText());
-        assertEquals("voice-" + suffix, payload.path("voice_selector").asText());
-        assertEquals(model, payload.path("replay_args").get(0).asText());
-        assertEquals(Integer.parseInt(suffix), payload.path("metadata").path("writer").asInt());
-        assertEquals(Files.size(audio), payload.path("output_size_bytes").asLong());
-        assertEquals(MediaFileIntegrity.sha256Hex(audio), payload.path("output_sha256").asText());
-    }
-
-    @Test
-    void audioStoreWaitsForAnotherProcessesSidecarTransaction() throws Exception {
-        Path output = tempDir.resolve("cross-process.wav");
-        Path sidecar = tempDir.resolve("cross-process-metadata.json");
-        Path started = tempDir.resolve("store-writer-started");
-        Path completed = tempDir.resolve("store-writer-completed");
-        Files.writeString(output, "cross-process-audio-output");
-
         String java = Path.of(System.getProperty("java.home"), "bin",
                 System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java").toString();
         String classpath = String.join(File.pathSeparator, System.getProperty("java.class.path"),
@@ -419,7 +286,6 @@ class AudioMetadataSidecarStoreTest {
         } finally {
             terminate(child[0]);
         }
-
         JsonNode payload = mapper.readTree(sidecar.toFile());
         assertEquals("child-model", payload.path("model").asText());
         assertEquals("child-provider", payload.path("provider").asText());
@@ -445,12 +311,8 @@ class AudioMetadataSidecarStoreTest {
     }
 
     private static void terminate(Process process) {
-        if (process == null) {
-            return;
-        }
-        if (process.isAlive()) {
-            process.destroyForcibly();
-        }
+        if (process == null) return;
+        if (process.isAlive()) process.destroyForcibly();
         try {
             process.waitFor(5, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
@@ -463,9 +325,7 @@ class AudioMetadataSidecarStoreTest {
     }
 
     public static final class StoreWriteProcess {
-        private StoreWriteProcess() {
-        }
-
+        private StoreWriteProcess() {}
         public static void main(String[] args) throws Exception {
             Path output = Path.of(args[0]);
             Path sidecar = Path.of(args[1]);
@@ -479,17 +339,14 @@ class AudioMetadataSidecarStoreTest {
         }
     }
 
-
     @Test
     void releasesSidecarTransactionWhenAtomicWriteFails() throws Exception {
         Path output = tempDir.resolve("generated.wav");
         Path sidecarDirectory = Files.createDirectory(tempDir.resolve("metadata.json"));
         Files.writeString(output, "audio-bytes");
-
         assertThrows(IOException.class, () -> AudioMetadataSidecarStore.write(
-                new AudioMetadataSidecarStore.WriteRequest(output, sidecarDirectory, "demo", "java",
-                        "standalone", "hello", "voice-1", "wav", List.of(), "aqli run --model demo", Map.of())));
-
+                new AudioMetadataSidecarStore.WriteRequest(output, sidecarDirectory, "demo", "java", "standalone",
+                        "hello", "voice-1", "wav", List.of(), "aqli run --model demo", Map.of())));
         assertEquals("released",
                 MediaMetadataSidecarFiles.withSidecarLock(sidecarDirectory, () -> "released"));
         assertTrue(Files.isDirectory(sidecarDirectory));
