@@ -86,6 +86,26 @@ class ImageMetadataSidecarStoreTest {
     }
 
     @Test
+    void leavesSidecarUnchangedWhenRefreshCannotFindOutput() throws Exception {
+        Path sidecar = tempDir.resolve("metadata.json");
+        String original = """
+                {
+                  "type": "aqli_image_metadata",
+                  "schema_version": 1,
+                  "output_path": "missing.png",
+                  "model": "preserve-this-model",
+                  "metadata": {"custom": "preserve-this-value"}
+                }
+                """;
+        Files.writeString(sidecar, original);
+
+        assertThrows(ImageMetadataSidecarStore.ImageMetadataSidecarException.class,
+                () -> ImageMetadataSidecarStore.refresh(sidecar, null));
+
+        assertEquals(original, Files.readString(sidecar));
+    }
+
+    @Test
     void createsParentDirectoriesAndOmitsBlankOptionalParameters() throws Exception {
         Path image = tempDir.resolve("generated.png");
         Path sidecar = tempDir.resolve("nested/deeper/metadata.json");
