@@ -24,8 +24,13 @@ public final class ImageMetadataSidecarStore {
     }
 
     public static WriteResult write(WriteRequest request) throws Exception {
-        MediaMetadataSidecarFiles.createSidecarParentDirectories(request.sidecarPath());
-        return MediaMetadataSidecarFiles.withSidecarLock(request.sidecarPath(),
+        Path imagePath = request.imagePath().toAbsolutePath().normalize();
+        Path sidecarPath = request.sidecarPath().toAbsolutePath().normalize();
+        if (imagePath.equals(sidecarPath)) {
+            return new WriteResult(sidecarPath, true);
+        }
+        MediaMetadataSidecarFiles.createSidecarParentDirectories(sidecarPath);
+        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
                 () -> writeUnlocked(request));
     }
 
@@ -66,8 +71,7 @@ public final class ImageMetadataSidecarStore {
     }
 
     public static VerificationResult verify(Path sidecarPath, Path outputOverride) throws Exception {
-        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
-                () -> verifyUnlocked(sidecarPath, outputOverride));
+        return verifyUnlocked(sidecarPath, outputOverride);
     }
 
     private static VerificationResult verifyUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
