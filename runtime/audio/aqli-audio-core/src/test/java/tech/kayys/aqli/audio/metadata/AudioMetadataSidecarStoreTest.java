@@ -352,4 +352,15 @@ class AudioMetadataSidecarStoreTest {
         assertTrue(Files.isDirectory(sidecarDirectory));
     }
 
+
+    @Test
+    void missingSidecarRefreshDoesNotCreateLockFile() {
+        Path sidecar = tempDir.resolve("missing-audio-metadata.json");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> AudioMetadataSidecarStore.refresh(sidecar, null));
+
+        assertFalse(Files.exists(tempDir.resolve(".missing-audio-metadata.json.lock")));
+    }
+
 }
