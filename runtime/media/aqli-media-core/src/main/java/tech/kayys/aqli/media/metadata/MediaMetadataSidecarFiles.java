@@ -7,12 +7,12 @@ import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.Objects;
-import java.util.Arrays;
 import java.util.concurrent.locks.ReentrantLock;
 
 /** Shared filesystem operations for media metadata sidecar persistence. */
@@ -94,11 +94,12 @@ public final class MediaMetadataSidecarFiles {
             throw new IOException("sidecar parent directory does not exist: " + parent);
         }
 
-        Path lockPath = parent.resolve("." + target.getFileName() + ".lock");
-        ReentrantLock processLock = SIDE_CAR_LOCKS[Math.floorMod(target.hashCode(), SIDE_CAR_LOCKS.length)];
+        Path canonicalParent = parent.toRealPath();
+        Path lockPath = canonicalParent.resolve("." + target.getFileName() + ".lock");
+        ReentrantLock processLock = SIDE_CAR_LOCKS[Math.floorMod(lockPath.hashCode(), SIDE_CAR_LOCKS.length)];
         processLock.lock();
         try (FileChannel channel = FileChannel.open(lockPath,
-                StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
              FileLock ignored = channel.lock()) {
             return operation.execute();
         } finally {
