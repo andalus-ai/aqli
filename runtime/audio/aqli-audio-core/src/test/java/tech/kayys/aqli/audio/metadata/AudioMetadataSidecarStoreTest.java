@@ -1,34 +1,34 @@
 package tech.kayys.aqli.audio.metadata;
 
-import tech.kayys.aqli.media.integrity.MediaFileIntegrity;
-
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.Future;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.CountDownLatch;
-import java.io.IOException;
-import java.io.File;
+import tech.kayys.aqli.media.integrity.MediaFileIntegrity;
 import tech.kayys.aqli.media.metadata.MediaMetadataSidecarFiles;
+
+
 class AudioMetadataSidecarStoreTest {
 
     @TempDir
@@ -280,7 +280,13 @@ class AudioMetadataSidecarStoreTest {
                         "store write must wait while another process owns the sidecar transaction");
                 return null;
             });
-            assertTrue(child[0].waitFor(10, TimeUnit.SECONDS), "child store writer should finish after lock release");
+            try {
+                assertTrue(child[0].waitFor(10, TimeUnit.SECONDS),
+                        "child store writer should finish after lock release");
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException("interrupted while waiting for child store writer", interrupted);
+            }
             assertEquals(0, child[0].exitValue());
             assertTrue(Files.exists(completed));
         } finally {
