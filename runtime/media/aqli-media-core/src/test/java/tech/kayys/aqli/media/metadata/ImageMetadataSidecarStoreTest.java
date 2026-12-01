@@ -337,4 +337,15 @@ class ImageMetadataSidecarStoreTest {
         assertTrue(Files.isDirectory(sidecarDirectory));
     }
 
+
+    @Test
+    void missingSidecarRefreshDoesNotCreateLockFile() {
+        Path sidecar = tempDir.resolve("missing-image-metadata.json");
+
+        assertThrows(ImageMetadataSidecarStore.ImageMetadataSidecarException.class,
+                () -> ImageMetadataSidecarStore.refresh(sidecar, null));
+
+        assertFalse(Files.exists(tempDir.resolve(".missing-image-metadata.json.lock")));
+    }
+
 }
