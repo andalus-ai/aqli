@@ -10,6 +10,13 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 import tech.kayys.aqli.cli.util.ExternalPluginClasspath;
+import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
+import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
+import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
+import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
+import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldKindCatalog;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator.ScaffoldDefinition;
@@ -570,7 +577,7 @@ public class FeaturesCommand implements Runnable {
                 if (!Files.isRegularFile(source)) {
                     throw new IllegalArgumentException("Extension artifact not found: " + source);
                 }
-                try (FeatureInstallSource input = resolveExtensionInstallSource(source)) {
+                try (ExtensionPackageReader.InstallSource input = resolveExtensionInstallSource(source)) {
                     FeatureJarReport inspected = inspectJar(input.jarPath()).withPath(input.displayJarPath());
                     FeatureJarReport report = input.packageReport() == null
                             ? applyInstallLock(source.getParent(), inspected, readInstallLock(source.getParent()))
@@ -737,7 +744,7 @@ public class FeaturesCommand implements Runnable {
                 if (pluginDir != null && !pluginDir.isBlank() && outputDir != null && !outputDir.isBlank()) {
                     throw new IllegalArgumentException("Use either --dir for extension installs or --plugin-dir for plugin installs, not both");
                 }
-                try (FeatureInstallSource input = resolveExtensionInstallSource(source)) {
+                try (ExtensionPackageReader.InstallSource input = resolveExtensionInstallSource(source)) {
                     FeatureJarReport report = inspectJar(input.jarPath()).withPath(input.displayJarPath());
                     if (report.error() != null) {
                         throw new IllegalArgumentException("Extension jar is not readable: " + report.error());
@@ -2047,111 +2054,27 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private static FeatureCollisionReport detectFeatureCollisions(List<FeatureJarReport> jars) {
-        Map<String, List<FeatureCollisionClaim>> extensionIds = new LinkedHashMap<>();
-        Map<String, List<FeatureCollisionClaim>> featureIds = new LinkedHashMap<>();
-        Map<String, List<FeatureCollisionClaim>> pipelineIds = new LinkedHashMap<>();
-        Map<String, List<FeatureCollisionClaim>> adapterIds = new LinkedHashMap<>();
-        Map<String, List<FeatureCollisionClaim>> modelFamilyIds = new LinkedHashMap<>();
-        Map<String, List<FeatureCollisionClaim>> providerClasses = new LinkedHashMap<>();
-        Map<String, List<FeatureCollisionClaim>> adapterProviderClasses = new LinkedHashMap<>();
-        Map<String, List<FeatureCollisionClaim>> modelFamilyProviderClasses = new LinkedHashMap<>();
-        Map<String, List<FeatureCollisionClaim>> implementationClasses = new LinkedHashMap<>();
-        Map<String, List<FeatureCollisionClaim>> providerIds = new LinkedHashMap<>();
-
+    private static FeatureCollisionScanner.Report detectFeatureCollisions(List<FeatureJarReport> jars) {
+        List<FeatureCollisionScanner.JarClaims> inputs = new ArrayList<>();
         for (FeatureJarReport jar : jars == null ? List.<FeatureJarReport>of() : jars) {
-            if (jar == null || jar.error() != null && !jar.error().isBlank()) {
-                continue;
-            }
-            String path = jar.path();
+            if (jar == null || jar.error() != null && !jar.error().isBlank()) continue;
             Map<String, Object> manifest = jar.manifest();
-            addCollisionClaim(extensionIds, manifestValue(manifest, "id"), path, "manifest.id");
-            for (String provider : jar.providers()) {
-                addCollisionClaim(providerClasses, provider, path, SERVICE_ENTRY);
-            }
-            for (String provider : jar.adapterProviders()) {
-                addCollisionClaim(adapterProviderClasses, provider, path, ADAPTER_SERVICE_ENTRY);
-            }
-            for (String provider : jar.modelFamilyProviders()) {
-                addCollisionClaim(modelFamilyProviderClasses, provider, path, MODEL_FAMILY_SERVICE_ENTRY);
-            }
+            List<FeatureCollisionScanner.CapabilityClaim> capabilities = new ArrayList<>();
             int index = 0;
             for (Map<String, Object> capability : manifestCapabilities(manifest)) {
                 String source = firstNonBlank(manifestValue(capability, "_manifest_source"), "capabilities");
                 String kind = manifestCapabilityKind(capability);
-                String id = manifestValue(capability, "id");
                 String claimSource = source + "[" + index + "]" + (kind.isBlank() ? "" : ":" + kind);
-                addCollisionClaim(featureIds, id, path, claimSource);
-                if (FeatureAdapterKinds.PIPELINE.equals(kind)) {
-                    addCollisionClaim(pipelineIds, id, path, claimSource);
-                } else if (FeatureAdapterKinds.ADAPTER.equals(kind)) {
-                    addCollisionClaim(adapterIds, id, path, claimSource);
-                } else if (MODEL_FAMILY_KIND.equals(kind)) {
-                    addCollisionClaim(modelFamilyIds, id, path, claimSource);
-                }
-                addCollisionClaim(implementationClasses, manifestValue(capability, "class"), path, claimSource + ".class");
-                addCollisionClaim(providerIds, manifestValue(capability, "provider"), path, claimSource + ".provider");
+                capabilities.add(new FeatureCollisionScanner.CapabilityClaim(
+                        manifestValue(capability, "id"), kind,
+                        manifestValue(capability, "class"), manifestValue(capability, "provider"), claimSource));
                 index++;
             }
+            inputs.add(new FeatureCollisionScanner.JarClaims(
+                    jar.path(), manifestValue(manifest, "id"), jar.providers(),
+                    jar.adapterProviders(), jar.modelFamilyProviders(), capabilities));
         }
-
-        List<FeatureCollisionItem> items = new ArrayList<>();
-        items.addAll(collisionItems("extension_id", extensionIds));
-        items.addAll(collisionItems("feature_id", featureIds));
-        items.addAll(collisionItems("pipeline_id", pipelineIds));
-        items.addAll(collisionItems("adapter_id", adapterIds));
-        items.addAll(collisionItems("model_family_id", modelFamilyIds));
-        items.addAll(collisionItems("provider_class", providerClasses));
-        items.addAll(collisionItems("adapter_provider_class", adapterProviderClasses));
-        items.addAll(collisionItems("model_family_provider_class", modelFamilyProviderClasses));
-        items.addAll(collisionItems("implementation_class", implementationClasses));
-        items.addAll(collisionItems("provider_id", providerIds));
-        items.sort((left, right) -> {
-            int kind = left.kind().compareTo(right.kind());
-            return kind != 0 ? kind : left.value().compareTo(right.value());
-        });
-        return new FeatureCollisionReport(List.copyOf(items));
-    }
-
-    private static void addCollisionClaim(
-            Map<String, List<FeatureCollisionClaim>> target,
-            String value,
-            String path,
-            String source) {
-        if (value == null || value.isBlank()) {
-            return;
-        }
-        String key = value.trim();
-        FeatureCollisionClaim claim = new FeatureCollisionClaim(
-                path == null ? "" : path,
-                source == null || source.isBlank() ? "unknown" : source);
-        List<FeatureCollisionClaim> claims = target.computeIfAbsent(key, ignored -> new ArrayList<>());
-        boolean exists = false;
-        for (FeatureCollisionClaim existing : claims) {
-            if (existing.path().equals(claim.path()) && existing.source().equals(claim.source())) {
-                exists = true;
-                break;
-            }
-        }
-        if (!exists) {
-            claims.add(claim);
-        }
-    }
-
-    private static List<FeatureCollisionItem> collisionItems(
-            String kind,
-            Map<String, List<FeatureCollisionClaim>> claimsByValue) {
-        List<FeatureCollisionItem> items = new ArrayList<>();
-        for (Map.Entry<String, List<FeatureCollisionClaim>> entry : claimsByValue.entrySet()) {
-            Set<String> paths = new LinkedHashSet<>();
-            for (FeatureCollisionClaim claim : entry.getValue()) {
-                paths.add(claim.path());
-            }
-            if (paths.size() > 1) {
-                items.add(new FeatureCollisionItem(kind, entry.getKey(), List.copyOf(entry.getValue())));
-            }
-        }
-        return items;
+        return FeatureCollisionScanner.scan(inputs, SERVICE_ENTRY, ADAPTER_SERVICE_ENTRY, MODEL_FAMILY_SERVICE_ENTRY);
     }
 
     private static FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
@@ -2341,7 +2264,7 @@ public class FeaturesCommand implements Runnable {
                 return sourcePackage;
             }
             putIfMissing(sourcePackage, "manifest_entry", manifestEntry::getName);
-            Map<String, Object> packageManifest = readZipJsonObject(zip, manifestEntry);
+            Map<String, Object> packageManifest = ExtensionPackageReader.readZipJsonObject(zip, manifestEntry);
             putManifestIfMissing(sourcePackage, packageManifest, "id");
             putManifestIfMissing(sourcePackage, packageManifest, "name");
             putManifestIfMissing(sourcePackage, packageManifest, "version");
@@ -2370,7 +2293,7 @@ public class FeaturesCommand implements Runnable {
             }
         }
         try {
-            return findPackageManifestEntry(zip);
+            return ExtensionPackageReader.findPackageManifestEntry(zip);
         } catch (Exception ignored) {
             return null;
         }
@@ -2389,9 +2312,9 @@ public class FeaturesCommand implements Runnable {
             }
         }
         try {
-            ZipEntry entry = zip.getEntry(safeZipEntryName(
-                    zipEntryRoot(manifestEntry.getName()),
-                    packageJarArtifactPath(packageManifest)));
+            ZipEntry entry = zip.getEntry(ExtensionPackageReader.safeZipEntryName(
+                    ExtensionPackageReader.zipEntryRoot(manifestEntry.getName()),
+                    ExtensionPackageReader.packageJarArtifactPath(packageManifest)));
             return entry == null || entry.isDirectory() ? null : entry;
         } catch (Exception ignored) {
             return null;
@@ -2557,122 +2480,8 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private static FeatureInstallSource resolveExtensionInstallSource(Path source) throws java.io.IOException {
-        Path normalized = normalize(source);
-        if (isJar(normalized)) {
-            return new FeatureInstallSource(normalized, normalized, null, null);
-        }
-        if (isZip(normalized)) {
-            return resolveExtensionPackageSource(normalized);
-        }
-        throw new IllegalArgumentException("Extension artifact must be a .jar or .zip package: " + source);
-    }
-
-    private static FeatureInstallSource resolveExtensionPackageSource(Path packagePath) throws java.io.IOException {
-        Path tempDir = null;
-        try (ZipFile zip = new ZipFile(packagePath.toFile())) {
-            ZipEntry packageEntry = findPackageManifestEntry(zip);
-            Map<String, Object> packageManifest = readZipJsonObject(zip, packageEntry);
-            String packageRoot = zipEntryRoot(packageEntry.getName());
-            String artifactPath = packageJarArtifactPath(packageManifest);
-            String artifactEntryName = safeZipEntryName(packageRoot, artifactPath);
-            ZipEntry artifactEntry = zip.getEntry(artifactEntryName);
-            if (artifactEntry == null || artifactEntry.isDirectory()) {
-                throw new IllegalArgumentException("Extension package jar artifact not found: " + artifactEntryName);
-            }
-            tempDir = Files.createTempDirectory("aqli-extension-package.");
-            String filename = Path.of(artifactPath.replace('\\', '/')).getFileName().toString();
-            Path tempJar = normalize(tempDir.resolve(filename));
-            try (var input = zip.getInputStream(artifactEntry)) {
-                Files.copy(input, tempJar, StandardCopyOption.REPLACE_EXISTING);
-            }
-            FeaturePackageReport packageReport = new FeaturePackageReport(
-                    packagePath.toString(),
-                    packageManifest,
-                    packageEntry.getName(),
-                    artifactEntryName,
-                    filename,
-                    Files.size(packagePath),
-                    sha256(packagePath),
-                    Files.size(tempJar),
-                    sha256(tempJar));
-            return new FeatureInstallSource(packagePath, tempJar, packageReport, tempDir);
-        } catch (Exception e) {
-            if (tempDir != null) {
-                deleteRecursively(tempDir);
-            }
-            if (e instanceof java.io.IOException io) {
-                throw io;
-            }
-            if (e instanceof RuntimeException runtime) {
-                throw runtime;
-            }
-            throw new IllegalArgumentException(e.getMessage(), e);
-        }
-    }
-
-    private static ZipEntry findPackageManifestEntry(ZipFile zip) {
-        List<? extends ZipEntry> entries = zip.stream()
-                .filter(entry -> entry != null && !entry.isDirectory())
-                .filter(entry -> {
-                    String name = entry.getName();
-                    return PACKAGE_MANIFEST_ENTRY.equals(name) || name.endsWith("/" + PACKAGE_MANIFEST_ENTRY);
-                })
-                .toList();
-        if (entries.isEmpty()) {
-            throw new IllegalArgumentException("Extension package is missing " + PACKAGE_MANIFEST_ENTRY);
-        }
-        if (entries.size() > 1) {
-            throw new IllegalArgumentException("Extension package contains multiple " + PACKAGE_MANIFEST_ENTRY + " files");
-        }
-        return entries.get(0);
-    }
-
-    private static Map<String, Object> readZipJsonObject(ZipFile zip, ZipEntry entry) throws java.io.IOException {
-        try (var input = zip.getInputStream(entry)) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> value = new ObjectMapper().readValue(input, Map.class);
-            return value == null ? Map.of() : value;
-        }
-    }
-
-    private static String packageJarArtifactPath(Map<String, Object> packageManifest) {
-        String path = manifestValue(packageJarArtifact(packageManifest), "path").replace('\\', '/');
-        if (!path.isBlank()) {
-            return path;
-        }
-        throw new IllegalArgumentException("Extension package has no java-jar artifact in " + PACKAGE_MANIFEST_ENTRY);
-    }
-
-    private static Map<String, Object> packageJarArtifact(Map<String, Object> packageManifest) {
-        for (Map<String, Object> artifact : manifestObjectList(packageManifest, "artifacts")) {
-            String type = manifestValue(artifact, "type");
-            String path = manifestValue(artifact, "path").replace('\\', '/');
-            if (!path.isBlank() && path.endsWith(".jar")
-                    && (type.isBlank() || "java-jar".equals(type) || "jar".equals(type))) {
-                return artifact;
-            }
-        }
-        return Map.of();
-    }
-
-    private static String zipEntryRoot(String entryName) {
-        int slash = entryName == null ? -1 : entryName.lastIndexOf('/');
-        return slash < 0 ? "" : entryName.substring(0, slash + 1);
-    }
-
-    private static String safeZipEntryName(String root, String relative) {
-        String cleanRoot = root == null ? "" : root;
-        String cleanRelative = relative == null ? "" : relative.replace('\\', '/');
-        if (cleanRelative.isBlank() || cleanRelative.startsWith("/") || cleanRelative.contains("\0")) {
-            throw new IllegalArgumentException("Invalid extension package artifact path: " + relative);
-        }
-        for (String part : cleanRelative.split("/")) {
-            if (part.isBlank() || ".".equals(part) || "..".equals(part)) {
-                throw new IllegalArgumentException("Invalid extension package artifact path: " + relative);
-            }
-        }
-        return cleanRoot + cleanRelative;
+    private static ExtensionPackageReader.InstallSource resolveExtensionInstallSource(Path source) throws java.io.IOException {
+        return ExtensionPackageReader.resolve(source);
     }
 
     private static void deleteRecursively(Path root) throws java.io.IOException {
@@ -2730,58 +2539,20 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static Path installLockPath(Path featureDir) {
-        Path root = featureDir == null ? Path.of(".") : featureDir;
-        return normalize(root.resolve(INSTALL_LOCKFILE));
+        return FeatureInstallLockStore.path(featureDir);
     }
 
     private static Path legacyInstallLockPath(Path featureDir) {
-        Path root = featureDir == null ? Path.of(".") : featureDir;
-        return normalize(root.resolve(LEGACY_INSTALL_LOCKFILE));
+        return FeatureInstallLockStore.legacyPath(featureDir);
     }
 
     private static Path installLockReadPath(Path featureDir) {
-        Path preferred = installLockPath(featureDir);
-        if (Files.isRegularFile(preferred)) {
-            return preferred;
-        }
-        Path legacy = legacyInstallLockPath(featureDir);
-        if (Files.isRegularFile(legacy)) {
-            return legacy;
-        }
-        return preferred;
+        return FeatureInstallLockStore.readPath(featureDir);
     }
 
     private static FeatureInstallLockState readInstallLock(Path featureDir) {
-        if (featureDir == null) {
-            return new FeatureInstallLockState(Map.of(), "");
-        }
-        Path lockfile = installLockReadPath(featureDir);
-        if (!Files.isRegularFile(lockfile)) {
-            return new FeatureInstallLockState(Map.of(), "");
-        }
-        try (var input = Files.newInputStream(lockfile)) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> root = new ObjectMapper().readValue(input, Map.class);
-            Object rawFeatures = root == null ? null : firstNonNull(root.get("extensions"), root.get("features"));
-            if (!(rawFeatures instanceof Map<?, ?> rawMap)) {
-                return new FeatureInstallLockState(Map.of(), "Extension install lock has no 'extensions' object: " + lockfile);
-            }
-            Map<String, Map<String, Object>> features = new LinkedHashMap<>();
-            rawMap.forEach((key, value) -> {
-                if (key != null && value instanceof Map<?, ?> rawEntry) {
-                    Map<String, Object> entry = new LinkedHashMap<>();
-                    rawEntry.forEach((entryKey, entryValue) -> {
-                        if (entryKey != null) {
-                            entry.put(String.valueOf(entryKey), entryValue);
-                        }
-                    });
-                    features.put(String.valueOf(key), entry);
-                }
-            });
-            return new FeatureInstallLockState(Map.copyOf(features), "");
-        } catch (Exception e) {
-            return new FeatureInstallLockState(Map.of(), "Extension install lock is not readable: " + e.getMessage());
-        }
+        FeatureInstallLockStore.State state = FeatureInstallLockStore.read(featureDir);
+        return new FeatureInstallLockState(state.entries(), state.error());
     }
 
     private static FeatureJarReport applyInstallLock(
@@ -2985,7 +2756,7 @@ public class FeaturesCommand implements Runnable {
             }
             if (manifestEntry == null) {
                 try {
-                    manifestEntry = findPackageManifestEntry(zip);
+                    manifestEntry = ExtensionPackageReader.findPackageManifestEntry(zip);
                 } catch (Exception e) {
                     warnings.add("Extension source package descriptor could not be found: " + e.getMessage());
                     return;
@@ -2994,7 +2765,7 @@ public class FeaturesCommand implements Runnable {
 
             Map<String, Object> packageManifest;
             try {
-                packageManifest = readZipJsonObject(zip, manifestEntry);
+                packageManifest = ExtensionPackageReader.readZipJsonObject(zip, manifestEntry);
             } catch (Exception e) {
                 warnings.add("Extension source package descriptor could not be read: " + e.getMessage());
                 return;
@@ -3015,9 +2786,9 @@ public class FeaturesCommand implements Runnable {
                 }
             } else {
                 try {
-                    String inferredEntry = safeZipEntryName(
-                            zipEntryRoot(manifestEntry.getName()),
-                            packageJarArtifactPath(packageManifest));
+                    String inferredEntry = ExtensionPackageReader.safeZipEntryName(
+                            ExtensionPackageReader.zipEntryRoot(manifestEntry.getName()),
+                            ExtensionPackageReader.packageJarArtifactPath(packageManifest));
                     ZipEntry artifactEntry = zip.getEntry(inferredEntry);
                     if (artifactEntry == null || artifactEntry.isDirectory()) {
                         warnings.add("Extension source package jar artifact entry is missing: " + inferredEntry);
@@ -3164,31 +2935,17 @@ public class FeaturesCommand implements Runnable {
             Path featureDir,
             Path jarPath,
             FeatureJarReport report,
-            FeaturePackageReport packageReport) throws java.io.IOException {
+            ExtensionPackageReader.PackageReport packageReport) throws java.io.IOException {
         Path rootDir = normalize(featureDir);
         Path target = normalize(jarPath);
-        Files.createDirectories(rootDir);
-        FeatureInstallLockState state = readInstallLock(rootDir);
-        Map<String, Map<String, Object>> features = new LinkedHashMap<>(state.features());
-        String filename = target.getFileName() == null ? target.toString() : target.getFileName().toString();
         Map<String, Object> entry = installLockEntry(target, report, packageReport);
-        features.put(filename, entry);
-        writeInstallLock(rootDir, features);
+        FeatureInstallLockStore.put(rootDir, target, entry, runtimeCompatibilityContext().toMap());
         return entry;
     }
 
     private static void removeInstallLockEntry(Path featureDir, Path jarPath) throws java.io.IOException {
-        Path rootDir = normalize(featureDir);
-        FeatureInstallLockState state = readInstallLock(rootDir);
-        if (state.features().isEmpty()) {
-            return;
-        }
-        Map<String, Map<String, Object>> features = new LinkedHashMap<>(state.features());
-        Path name = jarPath.getFileName();
-        if (name != null) {
-            features.remove(name.toString());
-        }
-        writeInstallLock(rootDir, features);
+        FeatureInstallLockStore.remove(normalize(featureDir), normalize(jarPath),
+                runtimeCompatibilityContext().toMap());
     }
 
     private static FeatureMigrationReport migrateLegacyExtensions(
@@ -3263,7 +3020,9 @@ public class FeaturesCommand implements Runnable {
             ensureInside(targetRoot, target);
             boolean targetExists = Files.exists(target);
             boolean sameContent = targetExists && sameSha256(sourceJar, target);
-            if (sameContent) {
+            FeatureMigrationDecisionPolicy.Decision decision =
+                    FeatureMigrationDecisionPolicy.decide(targetExists, sameContent, force, noBackup);
+            if (decision.action() == FeatureMigrationDecisionPolicy.Action.KEEP) {
                 if (!dryRun) {
                     writeInstallLockEntry(targetRoot, target, inspectJar(target));
                 }
@@ -3274,7 +3033,7 @@ public class FeaturesCommand implements Runnable {
                         "Target already contains the same extension jar",
                         sourceReport);
             }
-            if (targetExists && !force) {
+            if (decision.action() == FeatureMigrationDecisionPolicy.Action.SKIP_CONFLICT) {
                 return FeatureMigrationOperation.skipped(
                         sourceJar,
                         target,
@@ -3284,7 +3043,7 @@ public class FeaturesCommand implements Runnable {
             }
 
             FeatureBackupRecord backup = null;
-            boolean wouldBackup = targetExists && force && !noBackup;
+            boolean wouldBackup = decision.wouldBackup();
             if (!dryRun) {
                 Files.createDirectories(targetRoot);
                 if (wouldBackup) {
@@ -3481,42 +3240,19 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private static FeatureJarMatch bestPreferredMatch(FeatureJarReport source, List<FeatureJarReport> preferredJars) {
+    private static FeatureJarMatch bestPreferredMatch(
+            FeatureJarReport source,
+            List<FeatureJarReport> preferredJars) {
         if (source == null || preferredJars == null || preferredJars.isEmpty()) {
             return null;
         }
-        Set<String> sourceClaims = extensionIdentityClaims(source);
-        FeatureJarMatch best = null;
-        for (FeatureJarReport preferred : preferredJars) {
-            Set<String> preferredClaims = extensionIdentityClaims(preferred);
-            List<String> reasons = new ArrayList<>();
-            for (String claim : sourceClaims) {
-                if (preferredClaims.contains(claim)) {
-                    reasons.add(claim);
-                }
-            }
-            if (reasons.isEmpty() || !hasStrongPruneReason(reasons)) {
-                continue;
-            }
-            reasons.sort(String::compareTo);
-            FeatureJarMatch match = new FeatureJarMatch(preferred, List.copyOf(reasons));
-            if (best == null || match.reasons().size() > best.reasons().size()) {
-                best = match;
-            }
-        }
-        return best;
-    }
-
-    private static boolean hasStrongPruneReason(List<String> reasons) {
-        for (String reason : reasons) {
-            if (reason == null || reason.isBlank()) {
-                continue;
-            }
-            if (reason.startsWith("sha256:") || !reason.startsWith("filename:")) {
-                return true;
-            }
-        }
-        return false;
+        List<FeatureIdentityMatcher.Candidate<FeatureJarReport>> candidates = preferredJars.stream()
+                .filter(java.util.Objects::nonNull)
+                .map(jar -> new FeatureIdentityMatcher.Candidate<>(jar, extensionIdentityClaims(jar)))
+                .toList();
+        return FeatureIdentityMatcher.bestMatch(extensionIdentityClaims(source), candidates)
+                .map(match -> new FeatureJarMatch(match.value(), match.reasons()))
+                .orElse(null);
     }
 
     private static Set<String> extensionIdentityClaims(FeatureJarReport jar) {
@@ -3578,64 +3314,14 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureBackupRecord createFeatureBackup(Path featureDir, Path jarPath, String reason) throws java.io.IOException {
-        Path rootDir = normalize(featureDir);
-        Path source = normalize(jarPath);
-        ensureInside(rootDir, source);
-        if (!Files.isRegularFile(source)) {
-            throw new java.io.IOException("Extension jar not found for backup: " + source);
-        }
-        String filename = source.getFileName() == null ? source.toString() : source.getFileName().toString();
-        Path backupDir = backupDirectory(rootDir, filename);
-        Files.createDirectories(backupDir);
-        Instant createdAt = Instant.now();
-        Path backupPath = uniqueBackupPath(backupDir, backupTimestamp(createdAt), filename);
-        Files.copy(source, backupPath);
-        FeatureJarReport report = inspectJar(backupPath);
-        Map<String, Object> jar = report.toMap();
+        FeatureBackupStore.Artifact artifact = FeatureBackupStore.copy(featureDir, jarPath, reason);
+        FeatureJarReport report = inspectJar(artifact.path());
         FeatureBackupRecord record = new FeatureBackupRecord(
-                rootDir.toString(),
-                source.toString(),
-                backupPath.toString(),
-                backupPath.resolveSibling(backupPath.getFileName().toString() + ".json").toString(),
-                filename,
-                createdAt.toString(),
-                firstNonBlank(reason, "backup"),
-                jar);
-        writeFeatureBackupMetadata(record);
+                artifact.root().toString(), artifact.sourcePath().toString(), artifact.path().toString(),
+                artifact.metadataPath().toString(), artifact.filename(), artifact.createdAt().toString(),
+                artifact.reason(), report.toMap());
+        FeatureBackupStore.writeMetadata(artifact, record.toMap());
         return record;
-    }
-
-    private static void writeFeatureBackupMetadata(FeatureBackupRecord record) throws java.io.IOException {
-        Files.writeString(
-                normalize(Path.of(record.metadataPath())),
-                new ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(record.toMap()) + System.lineSeparator(),
-                StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE,
-                StandardOpenOption.TRUNCATE_EXISTING);
-    }
-
-    private static Path backupDirectory(Path featureDir, String filename) {
-        Path rootDir = normalize(featureDir);
-        Path dir = normalize(rootDir.resolve(FEATURE_BACKUP_DIR).resolve(filename));
-        ensureInside(rootDir, dir);
-        return dir;
-    }
-
-    private static Path uniqueBackupPath(Path backupDir, String timestamp, String filename) {
-        Path candidate = normalize(backupDir.resolve(timestamp + "--" + filename));
-        int counter = 1;
-        while (Files.exists(candidate)) {
-            candidate = normalize(backupDir.resolve(timestamp + "-" + counter + "--" + filename));
-            counter++;
-        }
-        return candidate;
-    }
-
-    private static String backupTimestamp(Instant instant) {
-        return instant.toString()
-                .replace("-", "")
-                .replace(":", "")
-                .replace(".", "");
     }
 
     private static Path resolveRollbackTarget(Path root, String rawTarget) throws java.io.IOException {
@@ -3685,29 +3371,11 @@ public class FeaturesCommand implements Runnable {
 
     private static Path selectFeatureBackup(Path root, String filename, String requested) throws java.io.IOException {
         List<Path> backups = featureBackupFiles(root, filename);
-        if (backups.isEmpty()) {
-            throw new IllegalArgumentException("No rollback backups found for: " + filename);
-        }
-        String value = requested == null ? "" : requested.trim();
-        if (value.isBlank() || "latest".equalsIgnoreCase(value)) {
-            return backups.get(0);
-        }
-        for (Path backup : backups) {
-            String backupName = backup.getFileName() == null ? "" : backup.getFileName().toString();
-            String stem = backupName.endsWith(".jar") ? backupName.substring(0, backupName.length() - 4) : backupName;
-            if (value.equals(backupName) || value.equals(stem)) {
-                return backup;
-            }
-        }
-        try {
-            Path backupPath = normalize(Path.of(value));
-            if (Files.isRegularFile(backupPath) && isJar(backupPath) && isInsideAnyBackupRoot(root, backupPath)) {
-                return backupPath;
-            }
-        } catch (InvalidPathException ignored) {
-            // Fall through to a clear error.
-        }
-        throw new IllegalArgumentException("No rollback backup matched: " + value);
+        return FeatureRollbackSelector.selectByFilename(
+                filename,
+                requested,
+                backups,
+                candidate -> Files.isRegularFile(candidate) && isJar(candidate) && isInsideAnyBackupRoot(root, candidate));
     }
 
     private static List<FeatureBackupReport> inspectFeatureBackups(Path root, String rawTarget) throws java.io.IOException {
@@ -3728,7 +3396,7 @@ public class FeaturesCommand implements Runnable {
 
     private static FeatureBackupReport inspectFeatureBackup(Path root, Path backupPath) {
         Path backup = normalize(backupPath);
-        Map<String, Object> metadata = readFeatureBackupMetadata(backup);
+        Map<String, Object> metadata = FeatureBackupStore.readMetadata(backup);
         FeatureJarReport jar = inspectJar(backup);
         String filename = firstNonBlank(
                 stringValue(metadata.get("filename")),
@@ -3766,72 +3434,41 @@ public class FeaturesCommand implements Runnable {
                 error);
     }
 
-    private static Map<String, Object> readFeatureBackupMetadata(Path backupPath) {
-        Path metadata = backupPath.resolveSibling(backupPath.getFileName().toString() + ".json");
-        if (!Files.isRegularFile(metadata)) {
-            return Map.of();
-        }
-        try (var input = Files.newInputStream(metadata)) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> value = new ObjectMapper().readValue(input, Map.class);
-            return value == null ? Map.of() : new LinkedHashMap<>(value);
-        } catch (Exception ignored) {
-            return Map.of();
-        }
-    }
 
     private static FeatureBackupPruneReport pruneFeatureBackups(
             List<FeatureBackupReport> backups,
             int keep,
             boolean dryRun) {
-        Map<String, List<FeatureBackupReport>> byFilename = new LinkedHashMap<>();
-        for (FeatureBackupReport backup : backups) {
-            byFilename.computeIfAbsent(backup.filename(), ignored -> new ArrayList<>()).add(backup);
-        }
+        List<FeatureBackupRetentionPolicy.Decision> decisions = FeatureBackupRetentionPolicy.plan(
+                backups.stream()
+                        .map(backup -> new FeatureBackupRetentionPolicy.Backup(
+                                backup.path(), backup.metadataPath(), backup.filename(), backup.createdAt()))
+                        .toList(),
+                keep);
         List<FeatureBackupPruneOperation> operations = new ArrayList<>();
-        for (List<FeatureBackupReport> group : byFilename.values()) {
-            group.sort(FeaturesCommand::compareBackupReportsNewestFirst);
-            for (int index = 0; index < group.size(); index++) {
-                FeatureBackupReport backup = group.get(index);
-                if (index < keep) {
-                    operations.add(new FeatureBackupPruneOperation(
-                            backup.path(),
-                            backup.metadataPath(),
-                            backup.filename(),
-                            "keep",
-                            "unchanged",
-                            "Kept by --keep=" + keep));
-                    continue;
-                }
-                if (dryRun) {
-                    operations.add(new FeatureBackupPruneOperation(
-                            backup.path(),
-                            backup.metadataPath(),
-                            backup.filename(),
-                            "prune",
-                            "would_delete",
-                            "Older than kept backup window"));
-                    continue;
-                }
-                try {
-                    Files.deleteIfExists(Path.of(backup.path()));
-                    Files.deleteIfExists(Path.of(backup.metadataPath()));
-                    operations.add(new FeatureBackupPruneOperation(
-                            backup.path(),
-                            backup.metadataPath(),
-                            backup.filename(),
-                            "prune",
-                            "deleted",
-                            "Older than kept backup window"));
-                } catch (Exception e) {
-                    operations.add(new FeatureBackupPruneOperation(
-                            backup.path(),
-                            backup.metadataPath(),
-                            backup.filename(),
-                            "prune",
-                            "error",
-                            e.getMessage()));
-                }
+        for (FeatureBackupRetentionPolicy.Decision decision : decisions) {
+            FeatureBackupRetentionPolicy.Backup backup = decision.backup();
+            if (decision.keep()) {
+                operations.add(new FeatureBackupPruneOperation(
+                        backup.path(), backup.metadataPath(), backup.filename(),
+                        "keep", "unchanged", "Kept by --keep=" + keep));
+                continue;
+            }
+            if (dryRun) {
+                operations.add(new FeatureBackupPruneOperation(
+                        backup.path(), backup.metadataPath(), backup.filename(),
+                        "prune", "would_delete", "Older than kept backup window"));
+                continue;
+            }
+            try {
+                FeatureBackupStore.delete(Path.of(backup.path()));
+                operations.add(new FeatureBackupPruneOperation(
+                        backup.path(), backup.metadataPath(), backup.filename(),
+                        "prune", "deleted", "Older than kept backup window"));
+            } catch (Exception e) {
+                operations.add(new FeatureBackupPruneOperation(
+                        backup.path(), backup.metadataPath(), backup.filename(),
+                        "prune", "error", e.getMessage()));
             }
         }
         return new FeatureBackupPruneReport(dryRun, keep, operations);
@@ -3873,36 +3510,24 @@ public class FeaturesCommand implements Runnable {
             Path root,
             String rawTarget,
             String requested) throws java.io.IOException {
-        List<Path> backups = allFeatureBackupFiles(root);
-        if (backups.isEmpty()) {
-            return null;
-        }
-        String requestedValue = requested == null ? "" : requested.trim();
-        List<Path> matches = new ArrayList<>();
-        for (Path backup : backups) {
-            if (!requestedValue.isBlank() && !"latest".equalsIgnoreCase(requestedValue) && !matchesBackupName(backup, requestedValue)) {
+        List<FeatureRollbackSelector.BackupCandidate> matches = new ArrayList<>();
+        for (Path backup : allFeatureBackupFiles(root)) {
+            FeatureJarReport report = inspectJar(backup);
+            if (!matchesTarget(root, report, rawTarget)) {
                 continue;
             }
-            FeatureJarReport report = inspectJar(backup);
-            if (matchesTarget(root, report, rawTarget)) {
-                matches.add(backup);
+            Path parent = backup.getParent();
+            String filename = parent == null || parent.getFileName() == null ? "" : parent.getFileName().toString();
+            if (filename.isBlank()) {
+                continue;
             }
+            Path targetPath = normalize(root.resolve(filename));
+            ensureInside(root, targetPath);
+            matches.add(new FeatureRollbackSelector.BackupCandidate(targetPath, backup));
         }
-        if (matches.isEmpty()) {
-            return null;
-        }
-        Path backup = matches.stream()
-                .sorted((left, right) -> right.getFileName().toString().compareTo(left.getFileName().toString()))
-                .findFirst()
-                .orElseThrow();
-        Path parent = backup.getParent();
-        String filename = parent == null || parent.getFileName() == null ? "" : parent.getFileName().toString();
-        if (filename.isBlank()) {
-            return null;
-        }
-        Path targetPath = normalize(root.resolve(filename));
-        ensureInside(root, targetPath);
-        return new FeatureBackupSelection(targetPath, backup);
+        return FeatureRollbackSelector.selectByMetadata(matches, requested)
+                .map(selection -> new FeatureBackupSelection(selection.targetPath(), selection.backupPath()))
+                .orElse(null);
     }
 
     private static int compareBackupReportsNewestFirst(FeatureBackupReport left, FeatureBackupReport right) {
@@ -3931,40 +3556,10 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private static boolean matchesBackupName(Path backup, String requested) {
-        String value = requested == null ? "" : requested.trim();
-        if (value.isBlank()) {
-            return true;
-        }
-        String backupName = backup.getFileName() == null ? "" : backup.getFileName().toString();
-        String stem = backupName.endsWith(".jar") ? backupName.substring(0, backupName.length() - 4) : backupName;
-        if (value.equals(backupName) || value.equals(stem)) {
-            return true;
-        }
-        try {
-            return normalize(Path.of(value)).equals(backup);
-        } catch (InvalidPathException ignored) {
-            return false;
-        }
-    }
+
 
     private static List<Path> featureBackupFiles(Path root, String filename) throws java.io.IOException {
-        List<Path> backups = new ArrayList<>();
-        for (Path backupRoot : backupRoots(root)) {
-            Path dir = normalize(backupRoot.resolve(filename));
-            ensureInside(normalize(root), dir);
-            if (!Files.isDirectory(dir)) {
-                continue;
-            }
-            try (var stream = Files.list(dir)) {
-                stream.filter(path -> Files.isRegularFile(path) && isJar(path))
-                        .map(FeaturesCommand::normalize)
-                        .forEach(backups::add);
-            }
-        }
-        return backups.stream()
-                .sorted((left, right) -> right.getFileName().toString().compareTo(left.getFileName().toString()))
-                .toList();
+        return FeatureBackupStore.filesFor(root, filename);
     }
 
     private static String backupTargetFilename(Path backupPath) {
@@ -3982,38 +3577,19 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static List<Path> allFeatureBackupFiles(Path root) throws java.io.IOException {
-        List<Path> backups = new ArrayList<>();
-        for (Path backupRoot : backupRoots(root)) {
-            if (!Files.isDirectory(backupRoot)) {
-                continue;
-            }
-            try (var stream = Files.walk(backupRoot, 3)) {
-                stream.filter(path -> Files.isRegularFile(path) && isJar(path))
-                        .map(FeaturesCommand::normalize)
-                        .forEach(backups::add);
-            }
-        }
-        return backups.stream()
-                .sorted((left, right) -> right.getFileName().toString().compareTo(left.getFileName().toString()))
-                .toList();
+        return FeatureBackupStore.allFiles(root);
     }
 
     private static Path backupRoot(Path featureDir) {
-        Path rootDir = normalize(featureDir);
-        Path backupRoot = normalize(rootDir.resolve(FEATURE_BACKUP_DIR));
-        ensureInside(rootDir, backupRoot);
-        return backupRoot;
+        return FeatureBackupStore.backupRoot(featureDir);
     }
 
     private static Path legacyBackupRoot(Path featureDir) {
-        Path rootDir = normalize(featureDir);
-        Path backupRoot = normalize(rootDir.resolve(LEGACY_FEATURE_BACKUP_DIR));
-        ensureInside(rootDir, backupRoot);
-        return backupRoot;
+        return FeatureBackupStore.legacyBackupRoot(featureDir);
     }
 
     private static List<Path> backupRoots(Path featureDir) {
-        return List.of(backupRoot(featureDir), legacyBackupRoot(featureDir));
+        return FeatureBackupStore.roots(featureDir);
     }
 
     private static boolean isInsideAnyBackupRoot(Path featureDir, Path backupPath) {
@@ -4024,19 +3600,7 @@ public class FeaturesCommand implements Runnable {
     private static void writeInstallLock(
             Path featureDir,
             Map<String, Map<String, Object>> features) throws java.io.IOException {
-        Map<String, Object> lock = new LinkedHashMap<>();
-        lock.put("schema_version", 1);
-        lock.put("updated_at", Instant.now().toString());
-        lock.put("runtime", runtimeCompatibilityContext().toMap());
-        lock.put("extensions", features);
-        lock.put("features", features);
-        Files.createDirectories(featureDir);
-        Files.writeString(
-                installLockPath(featureDir),
-                new ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(lock) + System.lineSeparator(),
-                StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE,
-                StandardOpenOption.TRUNCATE_EXISTING);
+        FeatureInstallLockStore.write(featureDir, features, runtimeCompatibilityContext().toMap());
     }
 
     private static Map<String, Object> installLockEntry(Path jarPath, FeatureJarReport report) {
@@ -4046,7 +3610,7 @@ public class FeaturesCommand implements Runnable {
     private static Map<String, Object> installLockEntry(
             Path jarPath,
             FeatureJarReport report,
-            FeaturePackageReport packageReport) {
+            ExtensionPackageReader.PackageReport packageReport) {
         return installLockEntry(jarPath, jarPath, report, packageReport);
     }
 
@@ -4054,7 +3618,7 @@ public class FeaturesCommand implements Runnable {
             Path jarPath,
             Path digestPath,
             FeatureJarReport report,
-            FeaturePackageReport packageReport) {
+            ExtensionPackageReader.PackageReport packageReport) {
         Map<String, Object> entry = new LinkedHashMap<>();
         entry.put("filename", jarPath.getFileName() == null ? "" : jarPath.getFileName().toString());
         entry.put("path", jarPath.toString());
@@ -4327,7 +3891,7 @@ public class FeaturesCommand implements Runnable {
 
     private static FeatureJarValidation validateArtifact(
             FeatureJarReport report,
-            FeaturePackageReport packageReport,
+            ExtensionPackageReader.PackageReport packageReport,
             boolean strict) {
         FeatureJarValidation jarValidation = validateJar(report, false);
         List<String> warnings = new ArrayList<>(jarValidation.warnings());
@@ -4343,7 +3907,7 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static List<String> packageJarConsistencyWarnings(
-            FeaturePackageReport packageReport,
+            ExtensionPackageReader.PackageReport packageReport,
             FeatureJarReport report) {
         if (packageReport == null || report == null || !report.hasManifest()) {
             return List.of();
@@ -4357,7 +3921,7 @@ public class FeaturesCommand implements Runnable {
         appendPackageJarFieldWarning(packageManifest, jarManifest, "name", warnings);
         appendPackageJarFieldWarning(packageManifest, jarManifest, "version", warnings);
         appendPackageJarRequiresWarnings(packageManifest, jarManifest, warnings);
-        Map<String, Object> artifact = packageJarArtifact(packageManifest);
+        Map<String, Object> artifact = ExtensionPackageReader.packageJarArtifact(packageManifest);
         String expectedManifest = manifestValue(artifact, "manifest");
         if (!expectedManifest.isBlank()
                 && report.manifestEntryName() != null
@@ -5019,12 +4583,12 @@ public class FeaturesCommand implements Runnable {
                 System.out.printf("  %-9s %s%n", kind, root.path());
             }
         }
-        FeatureCollisionReport collisions = report.collisionReport();
+        FeatureCollisionScanner.Report collisions = report.collisionReport();
         if (!collisions.items().isEmpty()) {
             System.out.println("Collisions:");
-            for (FeatureCollisionItem collision : collisions.items()) {
+            for (FeatureCollisionScanner.Item collision : collisions.items()) {
                 System.out.printf("  warning   %-22s %s%n", collision.kind(), collision.value());
-                for (FeatureCollisionClaim claim : collision.claims()) {
+                for (FeatureCollisionScanner.Claim claim : collision.claims()) {
                     System.out.printf("    %s (%s)%n", claim.path(), claim.source());
                 }
             }
@@ -5279,7 +4843,7 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private static void printPackageInspect(FeaturePackageReport report) {
+    private static void printPackageInspect(ExtensionPackageReader.PackageReport report) {
         if (report == null) {
             return;
         }
@@ -6206,120 +5770,6 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private record FeaturePackageReport(
-            String path,
-            Map<String, Object> manifest,
-            String manifestEntryName,
-            String artifactEntryName,
-            String installFilename,
-            long sizeBytes,
-            String sha256,
-            long artifactSizeBytes,
-            String artifactSha256) {
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("path", path);
-            value.put("manifest_entry", manifestEntryName);
-            value.put("artifact_entry", artifactEntryName);
-            value.put("install_filename", installFilename);
-            if (artifactSizeBytes >= 0) {
-                value.put("artifact_size_bytes", artifactSizeBytes);
-            }
-            if (artifactSha256 != null && !artifactSha256.isBlank()) {
-                value.put("artifact_sha256", artifactSha256);
-            }
-            if (sizeBytes >= 0) {
-                value.put("size_bytes", sizeBytes);
-            }
-            if (sha256 != null && !sha256.isBlank()) {
-                value.put("sha256", sha256);
-            }
-            value.put("manifest", manifest == null ? Map.of() : manifest);
-            return value;
-        }
-
-        Map<String, Object> toLockMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            Map<String, Object> packageManifest = manifest == null ? Map.of() : manifest;
-            value.put("path", path);
-            value.put("manifest_entry", manifestEntryName);
-            value.put("artifact_entry", artifactEntryName);
-            value.put("install_filename", installFilename);
-            if (artifactSizeBytes >= 0) {
-                value.put("artifact_size_bytes", artifactSizeBytes);
-            }
-            if (artifactSha256 != null && !artifactSha256.isBlank()) {
-                value.put("artifact_sha256", artifactSha256);
-            }
-            if (sizeBytes >= 0) {
-                value.put("size_bytes", sizeBytes);
-            }
-            if (sha256 != null && !sha256.isBlank()) {
-                value.put("sha256", sha256);
-            }
-            value.put("id", manifestValue(packageManifest, "id"));
-            value.put("name", manifestValue(packageManifest, "name"));
-            value.put("version", manifestValue(packageManifest, "version"));
-            value.put("kind", manifestValue(packageManifest, "kind"));
-            Object requires = packageManifest.get("requires");
-            if (requires instanceof Map<?, ?> rawRequires) {
-                Map<String, Object> copied = new LinkedHashMap<>();
-                rawRequires.forEach((key, item) -> {
-                    if (key != null) {
-                        copied.put(String.valueOf(key), item);
-                    }
-                });
-                value.put("requires", copied);
-            }
-            return value;
-        }
-    }
-
-    private static final class FeatureInstallSource implements AutoCloseable {
-        private final Path sourcePath;
-        private final Path jarPath;
-        private final FeaturePackageReport packageReport;
-        private final Path tempDir;
-
-        private FeatureInstallSource(
-                Path sourcePath,
-                Path jarPath,
-                FeaturePackageReport packageReport,
-                Path tempDir) {
-            this.sourcePath = sourcePath;
-            this.jarPath = jarPath;
-            this.packageReport = packageReport;
-            this.tempDir = tempDir;
-        }
-
-        Path jarPath() {
-            return jarPath;
-        }
-
-        FeaturePackageReport packageReport() {
-            return packageReport;
-        }
-
-        String defaultInstalledName() {
-            if (packageReport != null && packageReport.installFilename() != null && !packageReport.installFilename().isBlank()) {
-                return packageReport.installFilename();
-            }
-            return sourcePath.getFileName() == null ? sourcePath.toString() : sourcePath.getFileName().toString();
-        }
-
-        String displayJarPath() {
-            if (packageReport == null) {
-                return jarPath.toString();
-            }
-            return sourcePath + "!" + packageReport.artifactEntryName();
-        }
-
-        @Override
-        public void close() throws java.io.IOException {
-            deleteRecursively(tempDir);
-        }
-    }
-
     private record FeatureDoctorReport(
             List<FeatureRootReport> roots,
             List<FeatureJarReport> jars) {
@@ -6411,7 +5861,7 @@ public class FeaturesCommand implements Runnable {
                     tokenizerLockStale);
         }
 
-        private FeatureCollisionReport collisionReport() {
+        private FeatureCollisionScanner.Report collisionReport() {
             return detectFeatureCollisions(jars);
         }
     }
@@ -7118,42 +6568,6 @@ public class FeaturesCommand implements Runnable {
             if (message != null && !message.isBlank()) {
                 value.put("message", message);
             }
-            return value;
-        }
-    }
-
-    private record FeatureCollisionReport(
-            List<FeatureCollisionItem> items) {
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("count", items.size());
-            value.put("status", items.isEmpty() ? "ok" : "warning");
-            value.put("items", items.stream().map(FeatureCollisionItem::toMap).toList());
-            return value;
-        }
-    }
-
-    private record FeatureCollisionItem(
-            String kind,
-            String value,
-            List<FeatureCollisionClaim> claims) {
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("kind", kind);
-            value.put("value", value());
-            value.put("severity", "warning");
-            value.put("claims", claims.stream().map(FeatureCollisionClaim::toMap).toList());
-            return value;
-        }
-    }
-
-    private record FeatureCollisionClaim(
-            String path,
-            String source) {
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("path", path);
-            value.put("source", source);
             return value;
         }
     }
