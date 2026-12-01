@@ -75,15 +75,37 @@ This is a target grouping, not a requirement to create every file immediately. K
 
 **Completed second scaffold slice:** `ScaffoldContentGenerator` now owns deterministic rendering of Java providers, Gradle build files, service registrations, manifests, plugin descriptors and README files. Its immutable `ScaffoldDefinition` input lives with the scaffold capability. `ScaffoldFileWriter` owns path containment, directory creation, dry-run reporting and create/overwrite behavior. The generator has no filesystem or terminal side effects; the CLI `Init` command only normalizes options, constructs the definition, delegates, and renders the result. Existing file paths, generated content, command output fields and force/dry-run behavior are preserved. Focused tests cover deterministic generation, model-family registrations, dry-run and overwrite semantics.
 
+**Collision-analysis slice:** `FeatureCollisionScanner` owns deterministic, pure collision aggregation over immutable jar/capability claim snapshots. `FeaturesCommand` remains responsible for reading extension metadata and adapting it into those snapshots; the scanner does not inspect archives, discover providers, or apply install/runtime policy. Collision DTOs and JSON projection move with the scanner, preserving collision kinds, claim sources, ordering, severity, and output keys. Focused tests cover cross-jar collisions, deterministic ordering, blank claims, and same-jar duplicate suppression.
+
+**Legacy identity-matching slice:** `features.migration.FeatureIdentityMatcher` owns the pure policy for choosing the strongest preferred-installation match from precomputed identity claims. It rejects filename-only matches, ranks by the number of strong shared claims, sorts reported reasons, and preserves first-candidate tie behavior. `FeaturesCommand` still owns identity extraction (manifest/provider metadata and SHA-256 filesystem reads), JAR inspection, and the subsequent archive/lock mutations. This is a matching policy, not a migration orchestrator or a second extension registry. Focused tests cover weak filename matches, strongest-match selection, stable ties, and empty inputs.
+
+**Migration decision-policy slice:** `features.migration.FeatureMigrationDecisionPolicy` owns the pure per-jar decision after the migration use case has established target existence and content equality. It decides keep, conflict-skip, copy, or replace and whether replacement requires a backup. `FeaturesCommand` still performs path validation, JAR inspection and hashing, backup creation, copying, and install-lock writes. This is an intentionally narrow policy extraction; the next migration step should introduce an immutable plan and a separate applier so dry-run and apply consume the same planned operations. Focused tests cover identical targets, conflicts, force replacement, backup suppression, and copy decisions.
+
+**Package-reader slice:** `ExtensionPackageReader` owns the ZIP distribution boundary used by extension inspect/install flows: package-manifest discovery, Java-artifact selection, archive-relative path validation, temporary extraction, SHA-256 metadata, and deterministic temporary-directory cleanup. It returns a package report and an AutoCloseable install source; it does not load providers, register capabilities, resolve SDK capability implementations, or select runtime engines. Package `kind` and artifact metadata remain descriptive package metadata; capability semantics and execution registration stay with the owning SDK/runtime capability contracts. Focused tests cover JAR passthrough, ZIP extraction and cleanup, traversal rejection, duplicate manifests, and unsupported file types.
+
+**Install-lock persistence slice:** `features.install.FeatureInstallLockStore` owns canonical/legacy lockfile path resolution, JSON compatibility fields, inventory reads/writes, and entry upsert/removal. Callers supply runtime compatibility metadata and already-inspected artifact entries; the store does not inspect packages, discover providers, or interpret capability kinds. Install/remove/rollback orchestration and backup transaction policy remain with their existing use-case flows until extracted independently.
+
+**Backup storage slice:** `features.backup.FeatureBackupStore` owns backup artifact copying, sidecar metadata I/O, canonical/legacy backup-root discovery, backup-file listing, and paired artifact/metadata deletion. It does not decide which capability backup to restore, interpret jar manifests, choose retention policy, or orchestrate rollback.
+
+**Backup-retention slice:** `features.backup.FeatureBackupRetentionPolicy` is a pure planner that groups backups by installed artifact filename, orders each group newest-first with a deterministic path tie-breaker, and marks the configured number to retain. It performs no filesystem mutation; `FeaturesCommand` retains dry-run/report compatibility and delegates deletion to `FeatureBackupStore`.
+
+**Rollback-selection slice:** `features.rollback.FeatureRollbackSelector` resolves a requested backup from the already-discovered candidate set, including latest/name/stem/explicit-path selection and metadata-match fallback ordering. It has no filesystem mutation or JAR-inspection responsibility; `FeaturesCommand` continues to discover candidates, inspect JAR manifests, validate explicit backup paths, and execute the restore transaction.
+
 
 1. **Command boundaries first.** Move nested Picocli command classes into top-level package-private/public command classes while preserving names, aliases, options, exit codes and help output.
 2. **Scaffolding second.** Template generation and filesystem writing are now separated into `ScaffoldContentGenerator` and `ScaffoldFileWriter`. Continue by extracting the remaining input normalization/validation from `Init` into a focused scaffold request factory/validator only where it removes real duplication; do not add another facade around the generator.
-3. **Package inspection third.** Centralize JAR/ZIP manifest reading, path validation and package identity extraction in `FeaturePackageReader`. Do not duplicate archive parsing in install, inspect and doctor flows.
+3. **Package inspection third.** Centralize JAR/ZIP manifest reading, path validation and package identity extraction in `ExtensionPackageReader`. Do not duplicate archive parsing in install, inspect and doctor flows.
 4. **Installation lifecycle fourth.** Move install-lock, backup, remove, detach and rollback state transitions into `FeatureInstallService`. Keep filesystem mutations explicit and transactional.
 5. **Migration and repair fifth.** Separate migration planning from applying operations. Support dry-run plans and deterministic reports.
 6. **Rendering last.** Move JSON/table projection out of command classes after service contracts stabilize.
 
 ## 2. ExtensionsCommand (the `modules` command)
+### Extraction progress
+
+**Completed first reporting slice:** `UnifiedRuntimeReadinessReport` now owns the unified-runtime JSON projection (`runtimes`, conflicts, contract violations, and model-family requirement rows). It consumes the registry and compatibility rows supplied by the command; plugin discovery and compatibility/policy evaluation remain with their existing owners. Focused tests cover empty registries and null input normalization. The Picocli command and JSON section keys remain unchanged.
+
+**Completed plugin-directory scope reporting slice:** `PluginDirectoryScopeReport` now owns the CLI projection for command/configured/active directories, default-directory state, JAR-readiness section composition, and the existing default-directory remediation hint. It consumes the directory snapshot and inspection result; `ExternalPluginClasspath` remains the owner of directory resolution and archive/JAR inspection, while `PluginDirectoryReadinessReports` remains the owner of per-JAR readiness projection. Focused tests cover ordered path projection, inspection warnings, hint conditions, and invalid input. JSON keys and values are preserved.
+
 
 Source: `cli/aqli-cli/src/main/java/tech/kayys/aqli/cli/commands/ExtensionsCommand.java`
 
@@ -101,6 +123,10 @@ The command currently builds and renders a large composite report spanning:
 This is a reporting/projection concern, not one cohesive command operation.
 
 ### Target organization
+**Completed first bundle-report slice:** `ModelFamilyBundleReport` now owns the CLI projections for bundle fixture/availability, production safety, catalog readiness, gates, presets, preset conformance, policy status/violations, and aliases. The command continues to load the manifest, collect plugins/registries, and evaluate availability/gate policy through the existing owners. This keeps the extracted class a projection layer rather than a second policy engine.
+
+**Completed extension-availability report slice:** `ExtensionAvailabilityReport` now owns the JSON projection for extension rows, aggregates, policy results/configuration diagnostics, provider-contract reports/violations, and release-gate presentation. `ExtensionsCommand` still obtains the registry snapshot and evaluates `ExtensionAvailabilityPolicy` and `ExtensionAvailabilityGate`; no provider discovery or policy decision was moved into the report layer. The projection is reused by the modules report, plugin-doctor gate, audio extension metadata, and terminal totals.
+
 
 Keep `ExtensionsCommand` as the Picocli adapter. Extract focused report builders that consume existing registries and immutable snapshots:
 

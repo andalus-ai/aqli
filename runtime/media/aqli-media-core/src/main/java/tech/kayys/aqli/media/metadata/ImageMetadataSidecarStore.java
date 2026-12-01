@@ -29,10 +29,16 @@ public final class ImageMetadataSidecarStore {
         if (imagePath.equals(sidecarPath)) {
             return new WriteResult(sidecarPath, true);
         }
+        MediaMetadataSidecarFiles.createSidecarParentDirectories(sidecarPath);
+        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
+                () -> writeUnlocked(request));
+    }
 
-        Path parent = sidecarPath.getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
+    private static WriteResult writeUnlocked(WriteRequest request) throws Exception {
+        Path imagePath = request.imagePath().toAbsolutePath().normalize();
+        Path sidecarPath = request.sidecarPath().toAbsolutePath().normalize();
+        if (imagePath.equals(sidecarPath)) {
+            return new WriteResult(sidecarPath, true);
         }
 
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -59,11 +65,16 @@ public final class ImageMetadataSidecarStore {
         payload.put("metadata", request.metadata() == null ? Map.of()
                 : new LinkedHashMap<>(request.metadata()));
 
-        Files.writeString(sidecarPath, MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(payload));
+        MediaMetadataSidecarFiles.writeWithAtomicMoveFallback(sidecarPath,
+                MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(payload));
         return new WriteResult(sidecarPath, false);
     }
 
     public static VerificationResult verify(Path sidecarPath, Path outputOverride) throws Exception {
+        return verifyUnlocked(sidecarPath, outputOverride);
+    }
+
+    private static VerificationResult verifyUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
         requireRegularFile(sidecarPath, "Error: image metadata file not found: ");
         JsonNode root = readObject(sidecarPath, "Error: invalid image metadata file: ");
 
@@ -95,6 +106,12 @@ public final class ImageMetadataSidecarStore {
 
     public static RefreshResult refresh(Path sidecarPath, Path outputOverride) throws Exception {
         requireRegularFile(sidecarPath, "image metadata file not found: ");
+        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
+                () -> refreshUnlocked(sidecarPath, outputOverride));
+    }
+
+    private static RefreshResult refreshUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
+        requireRegularFile(sidecarPath, "image metadata file not found: ");
         JsonNode rootNode = readObject(sidecarPath, "invalid image metadata file: ");
         ObjectNode root = (ObjectNode) rootNode;
 
@@ -110,7 +127,8 @@ public final class ImageMetadataSidecarStore {
         root.put("output_size_bytes", sizeBytes);
         root.put("output_sha256", sha256);
 
-        Files.writeString(sidecarPath, MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(root));
+        MediaMetadataSidecarFiles.writeWithAtomicMoveFallback(sidecarPath,
+                MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(root));
         return new RefreshResult(sidecarPath.toAbsolutePath().normalize(),
                 imagePath.toAbsolutePath().normalize(), sizeBytes, sha256);
     }
