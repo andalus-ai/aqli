@@ -1518,72 +1518,7 @@ public class RunCommand implements Runnable {
     }
 
     private boolean validateTtsAudioCliOptions() {
-        boolean ok = true;
-        if (audioRunOptions.format() != null && !audioRunOptions.format().isBlank()) {
-            ok &= TtsCliOptionsValidator.validateChoice(
-                    "--audio-format",
-                    audioRunOptions.format(),
-                    Set.of("wav", "flac", "mp3"),
-                    "wav, flac, mp3");
-        }
-        if (audioRunOptions.quality() != null && !audioRunOptions.quality().isBlank()) {
-            ok &= TtsCliOptionsValidator.validateChoice(
-                    "--audio-quality",
-                    audioRunOptions.quality(),
-                    Set.of("auto", "default", "compact", "small", "speech", "balanced", "standard", "high",
-                            "quality", "lossless", "archive", "flac"),
-                    "compact, speech, balanced, high, lossless");
-        }
-        if (audioRunOptions.channels() != null && !audioRunOptions.channels().isBlank()) {
-            ok &= TtsCliOptionsValidator.validateChoice(
-                    "--audio-channels",
-                    audioRunOptions.channels(),
-                    Set.of("auto", "1", "mono", "single", "2", "stereo", "dual-mono", "dual_mono",
-                            "native", "source", "raw"),
-                    "auto, mono, stereo, dual-mono, native");
-        }
-        if (audioRunOptions.codecDecode() != null && !audioRunOptions.codecDecode().isBlank()) {
-            ok &= TtsCliOptionsValidator.validateChoice(
-                    "--tts-codec-decode",
-                    audioRunOptions.codecDecode(),
-                    Set.of("auto", "full", "full_decode", "decode_full", "stream", "streaming", "step",
-                            "decode_step"),
-                    "auto, streaming, full");
-        }
-        if (audioRunOptions.bitrateKbps() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--audio-bitrate", audioRunOptions.bitrateKbps(), 8, 320, "kbps");
-        }
-        if (audioRunOptions.flacCompression() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--flac-compression", audioRunOptions.flacCompression(), 0, 8, "");
-        }
-        if (audioRunOptions.maxFrames() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--tts-max-frames", audioRunOptions.maxFrames(), 1, 4096, "frames");
-        }
-        if (audioRunOptions.maxSeconds() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--tts-max-seconds", audioRunOptions.maxSeconds(), 0.01, 300.0, "seconds");
-        }
-        if (audioRunOptions.streamChunkKb() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--audio-stream-chunk-kb", audioRunOptions.streamChunkKb(), 4, 1024, "KiB");
-        }
-        if (audioRunOptions.streamProgressFrames() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--tts-stream-progress-frames", audioRunOptions.streamProgressFrames(), 1, 4096, "frames");
-        }
-        if (audioRunOptions.fadeMs() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-fade-ms", audioRunOptions.fadeMs(), 0.0, 10_000.0, "ms");
-        }
-        if (audioRunOptions.trimDbfs() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-trim-db", audioRunOptions.trimDbfs(), -120.0, -0.1, "dBFS");
-        }
-        if (audioRunOptions.trimPaddingMs() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-trim-padding-ms", audioRunOptions.trimPaddingMs(), 0.0, 5_000.0, "ms");
-        }
-        if (audioRunOptions.peakDb() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-peak-db", audioRunOptions.peakDb(), -60.0, 0.0, "dBFS");
-        }
-        if (audioRunOptions.gainDb() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-gain-db", audioRunOptions.gainDb(), -60.0, 60.0, "dB");
-        }
-        return ok;
+        return TtsCliOptionsValidator.validateGenerationOptions(audioRunOptions);
     }
 
     AudioQualityPreset audioQualityPreset() {

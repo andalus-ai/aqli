@@ -1,7 +1,5 @@
 package tech.kayys.aqli.cli.commands;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
@@ -108,20 +106,16 @@ final class RunModelPreparationResolver {
             }
 
             if (!localModelResolved) {
-                LocalModelIndex.Entry downloaded = findRepositoryFallback(options, repositoryFallback, modelId, format, providerId);
-                if (isUsable(downloaded)) {
-                    localPath = Path.of(downloaded.path).toAbsolutePath().toString();
-                    modelId = localPath;
+                RunModelPreparationFallbackResolver.Result fallback =
+                        RunModelPreparationFallbackResolver.resolve(
+                                options, repositoryFallback, modelId, format, providerId,
+                                providerInference, formatInference);
+                if (fallback.resolved()) {
+                    modelId = fallback.modelId();
+                    localPath = fallback.localPath();
                     localModelResolved = true;
-                    if (!options.providerExplicit()) {
-                        String inferred = providerInference.apply(downloaded);
-                        if (inferred != null && !inferred.isBlank()) {
-                            providerId = inferred;
-                        }
-                    }
-                    if (format == null || format.isBlank()) {
-                        format = formatInference.apply(downloaded);
-                    }
+                    providerId = fallback.providerId();
+                    format = fallback.format();
                     notices.add("Model ready at: " + displayPath(localPath));
                 } else if (localRepositoryRequired.test(options.requestedModelRef(), providerId)) {
                     return result(modelId, localPath, false, providerId, format, true, null, notices);
@@ -143,21 +137,16 @@ final class RunModelPreparationResolver {
             return result(modelId, localPath, localModelResolved, providerId, format, false, null, notices);
         } catch (Exception preparationFailure) {
             try {
-                LocalModelIndex.Entry downloaded = findRepositoryFallback(
-                        options, repositoryFallback, modelId, format, providerId);
-                if (isUsable(downloaded)) {
-                    localPath = Path.of(downloaded.path).toAbsolutePath().toString();
-                    modelId = localPath;
+                RunModelPreparationFallbackResolver.Result fallback =
+                        RunModelPreparationFallbackResolver.resolve(
+                                options, repositoryFallback, modelId, format, providerId,
+                                providerInference, formatInference);
+                if (fallback.resolved()) {
+                    modelId = fallback.modelId();
+                    localPath = fallback.localPath();
                     localModelResolved = true;
-                    if (!options.providerExplicit()) {
-                        String inferred = providerInference.apply(downloaded);
-                        if (inferred != null && !inferred.isBlank()) {
-                            providerId = inferred;
-                        }
-                    }
-                    if (format == null || format.isBlank()) {
-                        format = formatInference.apply(downloaded);
-                    }
+                    providerId = fallback.providerId();
+                    format = fallback.format();
                     notices.add("Model ready at: " + displayPath(localPath));
                 }
             } catch (Exception fallbackFailure) {
@@ -170,22 +159,6 @@ final class RunModelPreparationResolver {
             }
             return result(modelId, localPath, true, providerId, format, false, null, notices);
         }
-    }
-
-    private static LocalModelIndex.Entry findRepositoryFallback(
-            Options options,
-            Function<ModelReference, LocalModelIndex.Entry> repositoryFallback,
-            String modelId,
-            String format,
-            String providerId) {
-        String reference = options.requestedModelRef() != null ? options.requestedModelRef() : modelId;
-        String preferredFormat = ModelFormatResolver.preferredLocalIndexFormat(
-                options.requestedModelRef(), format, providerId);
-        return repositoryFallback.apply(new ModelReference(reference, preferredFormat));
-    }
-
-    private static boolean isUsable(LocalModelIndex.Entry entry) {
-        return entry != null && entry.path != null && !entry.path.isBlank() && Files.exists(Path.of(entry.path));
     }
 
     private static String displayPath(String path) {
