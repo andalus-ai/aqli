@@ -87,6 +87,10 @@ This is a target grouping, not a requirement to create every file immediately. K
 
 **Backup storage slice:** `features.backup.FeatureBackupStore` owns backup artifact copying, sidecar metadata I/O, canonical/legacy backup-root discovery, backup-file listing, and paired artifact/metadata deletion. It does not decide which capability backup to restore, interpret jar manifests, choose retention policy, or orchestrate rollback.
 
+**Backup-retention slice:** `features.backup.FeatureBackupRetentionPolicy` is a pure planner that groups backups by installed artifact filename, orders each group newest-first with a deterministic path tie-breaker, and marks the configured number to retain. It performs no filesystem mutation; `FeaturesCommand` retains dry-run/report compatibility and delegates deletion to `FeatureBackupStore`.
+
+**Rollback-selection slice:** `features.rollback.FeatureRollbackSelector` resolves a requested backup from the already-discovered candidate set, including latest/name/stem/explicit-path selection and metadata-match fallback ordering. It has no filesystem mutation or JAR-inspection responsibility; `FeaturesCommand` continues to discover candidates, inspect JAR manifests, validate explicit backup paths, and execute the restore transaction.
+
 
 1. **Command boundaries first.** Move nested Picocli command classes into top-level package-private/public command classes while preserving names, aliases, options, exit codes and help output.
 2. **Scaffolding second.** Template generation and filesystem writing are now separated into `ScaffoldContentGenerator` and `ScaffoldFileWriter`. Continue by extracting the remaining input normalization/validation from `Init` into a focused scaffold request factory/validator only where it removes real duplication; do not add another facade around the generator.
