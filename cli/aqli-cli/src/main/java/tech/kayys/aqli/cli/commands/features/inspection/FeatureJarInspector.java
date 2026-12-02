@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -145,7 +146,7 @@ public final class FeatureJarInspector {
             return values == null ? List.of() : List.copyOf(values);
         }
         private static Map<String, Object> immutableMap(Map<String, Object> values) {
-            return values == null ? Map.of() : Map.copyOf(values);
+            return values == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(values));
         }
     }
 
