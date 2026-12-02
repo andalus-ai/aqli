@@ -1171,7 +1171,7 @@ public class RunCommand implements Runnable {
                 }
             }
 
-            if (explicitJavaEngine() && isSafetensorModelPath(finalLocalPath)
+            if (explicitJavaEngine() && RunModelPathPolicy.isSafetensorModelPath(finalLocalPath)
                     && !directSafetensorEligible) {
                 System.err.println("Error: --java requested the pure-Java safetensor engine, but it cannot run this request: "
                         + directSafetensorDeclineReason(finalLocalPath)
@@ -1779,7 +1779,7 @@ public class RunCommand implements Runnable {
     private DirectSafetensorRunProfile directSafetensorRunProfile(String providerId, String localPath) {
         return DirectSafetensorRoutePolicy.profileForProvider(
                 providerId,
-                resolveSafetensorCheckpointPath(localPath));
+                RunModelPathPolicy.resolveSafetensorCheckpointPath(localPath));
     }
 
     private DirectInferenceEngine directInferenceEngine() {
@@ -1895,8 +1895,8 @@ public class RunCommand implements Runnable {
                 forceGguf,
                 isGgufFormat(format),
                 RunModelPathPolicy.looksLikeGgufPath(modelFile),
-                looksLikeGgufPath(modelPath),
-                looksLikeGgufPath(modelId));
+                RunModelPathPolicy.looksLikeGgufPath(modelPath),
+                RunModelPathPolicy.looksLikeGgufPath(modelId));
     }
 
     String[] buildStandaloneGgufStandaloneRunnerArgs() {
@@ -2058,7 +2058,7 @@ public class RunCommand implements Runnable {
         if (textRunOptions.grammar() != null && !textRunOptions.grammar().isBlank()) {
             return "--grammar is not supported by the direct engine";
         }
-        Path checkpoint = resolveSafetensorCheckpointPath(localPath);
+        Path checkpoint = RunModelPathPolicy.resolveSafetensorCheckpointPath(localPath);
         if (checkpoint != null) {
             DirectSafetensorRunProfile profile = DirectSafetensorRunProfile.load(checkpoint);
             if (profile.nativeBf16Matvec()) {
@@ -2112,16 +2112,16 @@ public class RunCommand implements Runnable {
     /** The local safetensors checkpoint the user pointed at, or {@code null} if it is not one. */
     private Path localSafetensorCheckpointForConversion() {
         for (String ref : new String[] { modelDir, modelFile, modelPath, modelId }) {
-            Path p = resolveSafetensorCheckpointPath(ref);
+            Path p = RunModelPathPolicy.resolveSafetensorCheckpointPath(ref);
             if (p != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(p.toString())) {
                 return p;
             }
         }
-        if (modelId != null && !modelId.isBlank() && !looksLikeGgufPath(modelId)) {
+        if (modelId != null && !modelId.isBlank() && !RunModelPathPolicy.looksLikeGgufPath(modelId)) {
             try {
                 Optional<LocalModelIndex.Entry> indexed = findSafetensorIndexEntry(modelId);
                 if (indexed.isPresent() && LocalModelIndex.find(modelId, "gguf").isEmpty()) {
-                    Path p = resolveSafetensorCheckpointPath(indexed.get().path);
+                    Path p = RunModelPathPolicy.resolveSafetensorCheckpointPath(indexed.get().path);
                     if (p != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(p.toString())) {
                         return p;
                     }
@@ -2154,7 +2154,7 @@ public class RunCommand implements Runnable {
                 return true;
             }
         }
-        if (modelId != null && !modelId.isBlank() && !looksLikeGgufPath(modelId)) {
+        if (modelId != null && !modelId.isBlank() && !RunModelPathPolicy.looksLikeGgufPath(modelId)) {
             try {
                 return findSafetensorIndexEntry(modelId).isPresent()
                         && LocalModelIndex.find(modelId, "gguf").isEmpty();
