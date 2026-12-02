@@ -56,7 +56,7 @@ public final class RunModelPathPolicy {
     public static boolean isSafetensorModelPath(String localPath) {
         Path checkpoint = resolveSafetensorCheckpointPath(localPath);
         return checkpoint != null
-                && tech.kayys.aqli.model.safetensors.SafetensorCompatibilityPreflightValidator
+                && tech.kayys.aqli.cli.commands.route.SafetensorCompatibilityPreflightValidator
                         .isSafetensorCheckpointDir(checkpoint.toString());
     }
 
