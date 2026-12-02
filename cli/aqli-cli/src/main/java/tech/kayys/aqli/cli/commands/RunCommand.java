@@ -130,6 +130,7 @@ import tech.kayys.aqli.cli.commands.onnx.OnnxModelVariantRunOptions;
 import tech.kayys.aqli.cli.commands.replay.ReplayShellCommandFormatter;
 import tech.kayys.aqli.cli.commands.run.stream.RunStreamExecutionCoordinator;
 import tech.kayys.aqli.cli.commands.run.stream.RunStreamMetrics;
+import tech.kayys.aqli.cli.commands.run.routing.RunModelPathPolicy;
 import tech.kayys.aqli.cli.runtime.CliMetalRuntime;
 import tech.kayys.aqli.cli.commands.rag.RagRunRequestConfiguration;
 import tech.kayys.aqli.cli.commands.tools.ToolRunRequestConfiguration;
@@ -951,7 +952,7 @@ public class RunCommand implements Runnable {
             }
             printCompatibilityHintBeforeInference();
 
-            String requestModelTarget = shouldUseLocalModelPath(executionProviderId, finalLocalPath)
+            String requestModelTarget = RunModelPathPolicy.shouldUseLocalModelPath(executionProviderId, finalLocalPath)
                     ? finalLocalPath
                     : modelId;
             List<tech.kayys.aqli.spi.tool.ToolDefinition> requestedTools =
@@ -1743,8 +1744,8 @@ public class RunCommand implements Runnable {
             return;
         }
 
-        String effective = effectiveQuantizationStrategy(quantizeStrategy);
-        String effectiveKv = effectiveKvQuantization(quantizeKv);
+        String effective = RunModelPathPolicy.effectiveQuantizationStrategy(quantizeStrategy);
+        String effectiveKv = RunModelPathPolicy.effectiveKvQuantization(quantizeKv);
         System.out.println("Quantization: " + quantizeStrategy.toLowerCase()
                 + (effective.equalsIgnoreCase(quantizeStrategy) ? "" : " -> " + effective)
                 + " (" + quantizeBits + "-bit)");
@@ -1757,24 +1758,8 @@ public class RunCommand implements Runnable {
         System.out.println("--------------------------------------------------");
     }
 
-    private boolean shouldUseLocalModelPath(String providerId, String localPath) {
-        if (localPath == null || localPath.isBlank()) {
-            return false;
-        }
-        if (providerId == null || providerId.isBlank()) {
-            return false;
-        }
-        String normalized = providerId.trim().toLowerCase();
-        return normalized.equals("safetensor")
-                || normalized.equals("gguf")
-                || normalized.equals("native")
-                || normalized.equals("litert")
-                || normalized.equals("onnx")
-                || normalized.equals("libtorch");
-    }
-
     private boolean shouldUseDirectSafetensorRunPath(String currentProvider, String localPath) {
-        Path checkpointPath = resolveSafetensorCheckpointPath(localPath);
+        Path checkpointPath = RunModelPathPolicy.resolveSafetensorCheckpointPath(localPath);
         return DirectSafetensorRoutePolicy.shouldUseDirectRun(
                 currentProvider,
                 checkpointPath,
@@ -1797,29 +1782,6 @@ public class RunCommand implements Runnable {
                 resolveSafetensorCheckpointPath(localPath));
     }
 
-    private Path resolveSafetensorCheckpointPath(String localPath) {
-        if (localPath == null || localPath.isBlank()) {
-            return null;
-        }
-        try {
-            Path path = Path.of(localPath).toAbsolutePath().normalize();
-            if (Files.isDirectory(path)) {
-                return path;
-            }
-            if (!Files.isRegularFile(path)) {
-                return null;
-            }
-            String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
-            if (!name.endsWith(".safetensors")) {
-                return null;
-            }
-            Path parent = path.getParent();
-            return parent != null && Files.isDirectory(parent) ? parent : null;
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
     private DirectInferenceEngine directInferenceEngine() {
         if (directInferenceEngine != null) {
             return directInferenceEngine;
@@ -1832,26 +1794,6 @@ public class RunCommand implements Runnable {
         } catch (Exception ignored) {
         }
         return null;
-    }
-
-    private String effectiveQuantizationStrategy(String raw) {
-        String normalized = raw == null ? "" : raw.trim().toLowerCase();
-        return switch (normalized) {
-            case "turbo" -> "bnb";
-            case "gptq", "autoround" -> "int4";
-            default -> normalized;
-        };
-    }
-
-    private String effectiveKvQuantization(String raw) {
-        String normalized = raw == null ? "" : raw.trim().toLowerCase();
-        return switch (normalized) {
-            case "", "none" -> "off";
-            case "int8" -> "int8";
-            case "int4" -> "int4";
-            case "turbo" -> "int4";
-            default -> normalized;
-        };
     }
 
     private boolean isMcpProvider() {
@@ -1952,7 +1894,7 @@ public class RunCommand implements Runnable {
                 explicitLlamaCppEngine(),
                 forceGguf,
                 isGgufFormat(format),
-                looksLikeGgufPath(modelFile),
+                RunModelPathPolicy.looksLikeGgufPath(modelFile),
                 looksLikeGgufPath(modelPath),
                 looksLikeGgufPath(modelId));
     }
@@ -2099,7 +2041,7 @@ public class RunCommand implements Runnable {
 
     /** {@code --direct}, or {@code --java} on a safetensor checkpoint (same engine, same flag spirit as GGUF). */
     private boolean effectiveDirect(String localPath) {
-        return direct || (explicitJavaEngine() && isSafetensorModelPath(localPath));
+        return direct || (explicitJavaEngine() && RunModelPathPolicy.isSafetensorModelPath(localPath));
     }
 
     /** Why {@link DirectSafetensorRoutePolicy#shouldUseDirectRun} would decline, for an explicit --java. */
@@ -2191,11 +2133,6 @@ public class RunCommand implements Runnable {
         return null;
     }
 
-    private boolean isSafetensorModelPath(String localPath) {
-        Path p = resolveSafetensorCheckpointPath(localPath);
-        return p != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(p.toString());
-    }
-
     /**
      * Cheap, pre-resolution check for "the user pointed at a safetensors model", used so an
      * explicit {@code --java}/{@code --llamacpp} is not mistaken for a GGUF-only request.
@@ -2233,10 +2170,6 @@ public class RunCommand implements Runnable {
 
     private boolean isGgufFormat(String value) {
         return ModelFormatResolver.isGgufFormat(value);
-    }
-
-    private boolean looksLikeGgufPath(String value) {
-        return value != null && value.trim().toLowerCase(Locale.ROOT).endsWith(".gguf");
     }
 
     private String normalizeRequestedProvider(String rawProviderId) {
