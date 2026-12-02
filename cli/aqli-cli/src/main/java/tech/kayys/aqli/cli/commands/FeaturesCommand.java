@@ -18,6 +18,8 @@ import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackExecutor;
+import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackTargetResolver;
+import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackBackupResolver;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackService;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldKindCatalog;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator;
@@ -1190,24 +1192,30 @@ public class FeaturesCommand implements Runnable {
                             new FeatureRollbackService.Operations<>() {
                                 @Override
                                 public Path resolveTarget(Path rollbackRoot, String requestedTarget) throws java.io.IOException {
-                                    return resolveRollbackTarget(rollbackRoot, requestedTarget);
+                                    List<Path> matches = installedJars(rollbackRoot).stream()
+                                            .filter(jar -> matchesTarget(rollbackRoot, inspectJar(jar), requestedTarget))
+                                            .toList();
+                                    return FeatureRollbackTargetResolver.resolve(rollbackRoot, requestedTarget, matches);
                                 }
 
                                 @Override
                                 public Path selectBackup(Path rollbackRoot, String filename, String requestedBackup)
                                         throws java.io.IOException {
-                                    return selectFeatureBackup(rollbackRoot, filename, requestedBackup);
+                                    return FeatureRollbackBackupResolver.selectByFilename(
+                                            rollbackRoot, filename, requestedBackup);
                                 }
 
                                 @Override
                                 public FeatureRollbackService.Selection selectByMetadata(
                                         Path rollbackRoot, String requestedTarget, String requestedBackup)
                                         throws java.io.IOException {
-                                    FeatureBackupSelection selection =
-                                            selectFeatureBackupByMetadata(rollbackRoot, requestedTarget, requestedBackup);
-                                    return selection == null ? null
-                                            : new FeatureRollbackService.Selection(
-                                                    selection.targetPath(), selection.backupPath());
+                                    return FeatureRollbackBackupResolver.selectByMetadata(
+                                            rollbackRoot,
+                                            requestedBackup,
+                                            candidate -> matchesTarget(rollbackRoot, inspectJar(candidate), requestedTarget))
+                                            .map(selection -> new FeatureRollbackService.Selection(
+                                                    selection.targetPath(), selection.backupPath()))
+                                            .orElse(null);
                                 }
 
                                 @Override
@@ -1217,7 +1225,7 @@ public class FeaturesCommand implements Runnable {
 
                                 @Override
                                 public boolean isFilenameTarget(String requestedTarget, Path targetPath) {
-                                    return isRollbackFilenameTarget(requestedTarget, targetPath);
+                                    return FeatureRollbackTargetResolver.isFilenameTarget(requestedTarget, targetPath);
                                 }
 
                                 @Override
@@ -3319,60 +3327,6 @@ public class FeaturesCommand implements Runnable {
         return record;
     }
 
-    private static Path resolveRollbackTarget(Path root, String rawTarget) throws java.io.IOException {
-        String target = rawTarget == null ? "" : rawTarget.trim();
-        if (target.isBlank()) {
-            throw new IllegalArgumentException("Rollback target is required");
-        }
-        List<FeatureJarReport> matches = installedJars(root).stream()
-                .map(FeaturesCommand::inspectJar)
-                .filter(report -> matchesTarget(root, report, target))
-                .toList();
-        if (matches.size() > 1) {
-            String candidates = matches.stream()
-                    .map(FeatureJarReport::path)
-                    .reduce((left, right) -> left + ", " + right)
-                    .orElse("");
-            throw new IllegalArgumentException("Multiple extension jars matched; use an exact filename: " + candidates);
-        }
-        if (matches.size() == 1) {
-            Path path = normalize(Path.of(matches.get(0).path()));
-            ensureInside(root, path);
-            return path;
-        }
-        String filename = target;
-        try {
-            Path targetPath = Path.of(target);
-            if (targetPath.isAbsolute()) {
-                Path normalized = normalize(targetPath);
-                ensureInside(root, normalized);
-                filename = normalized.getFileName() == null ? "" : normalized.getFileName().toString();
-            } else if (!targetPath.getFileName().toString().equals(target)) {
-                throw new IllegalArgumentException("Rollback target must be an installed feature or jar filename: " + target);
-            }
-        } catch (InvalidPathException e) {
-            throw new IllegalArgumentException("Rollback target is not a valid path or feature id: " + target);
-        }
-        if (filename.isBlank()) {
-            throw new IllegalArgumentException("Rollback target does not include a jar filename: " + target);
-        }
-        if (!filename.endsWith(".jar")) {
-            filename = filename + ".jar";
-        }
-        Path path = normalize(root.resolve(filename));
-        ensureInside(root, path);
-        return path;
-    }
-
-    private static Path selectFeatureBackup(Path root, String filename, String requested) throws java.io.IOException {
-        List<Path> backups = featureBackupFiles(root, filename);
-        return FeatureRollbackSelector.selectByFilename(
-                filename,
-                requested,
-                backups,
-                candidate -> Files.isRegularFile(candidate) && isJar(candidate) && isInsideAnyBackupRoot(root, candidate));
-    }
-
     private static List<FeatureBackupReport> inspectFeatureBackups(Path root, String rawTarget) throws java.io.IOException {
         Path rootDir = normalize(root);
         if (backupRoots(rootDir).stream().noneMatch(Files::isDirectory)) {
@@ -3501,30 +3455,6 @@ public class FeaturesCommand implements Runnable {
         return matchesTarget(root, backup.jar(), target);
     }
 
-    private static FeatureBackupSelection selectFeatureBackupByMetadata(
-            Path root,
-            String rawTarget,
-            String requested) throws java.io.IOException {
-        List<FeatureRollbackSelector.BackupCandidate> matches = new ArrayList<>();
-        for (Path backup : allFeatureBackupFiles(root)) {
-            FeatureJarReport report = inspectJar(backup);
-            if (!matchesTarget(root, report, rawTarget)) {
-                continue;
-            }
-            Path parent = backup.getParent();
-            String filename = parent == null || parent.getFileName() == null ? "" : parent.getFileName().toString();
-            if (filename.isBlank()) {
-                continue;
-            }
-            Path targetPath = normalize(root.resolve(filename));
-            ensureInside(root, targetPath);
-            matches.add(new FeatureRollbackSelector.BackupCandidate(targetPath, backup));
-        }
-        return FeatureRollbackSelector.selectByMetadata(matches, requested)
-                .map(selection -> new FeatureBackupSelection(selection.targetPath(), selection.backupPath()))
-                .orElse(null);
-    }
-
     private static int compareBackupReportsNewestFirst(FeatureBackupReport left, FeatureBackupReport right) {
         int created = right.createdAt().compareTo(left.createdAt());
         if (created != 0) {
@@ -3532,26 +3462,6 @@ public class FeaturesCommand implements Runnable {
         }
         return right.path().compareTo(left.path());
     }
-
-    private static boolean isRollbackFilenameTarget(String rawTarget, Path targetPath) {
-        String target = rawTarget == null ? "" : rawTarget.trim();
-        if (target.isBlank()) {
-            return false;
-        }
-        String filename = targetPath == null || targetPath.getFileName() == null ? "" : targetPath.getFileName().toString();
-        String stem = filename.endsWith(".jar") ? filename.substring(0, filename.length() - 4) : filename;
-        if (target.equals(filename) || target.equals(stem) || target.endsWith(".jar")) {
-            return true;
-        }
-        try {
-            Path path = Path.of(target);
-            return path.isAbsolute() || !path.getFileName().toString().equals(target);
-        } catch (InvalidPathException ignored) {
-            return false;
-        }
-    }
-
-
 
     private static List<Path> featureBackupFiles(Path root, String filename) throws java.io.IOException {
         return FeatureBackupStore.filesFor(root, filename);
@@ -6024,11 +5934,6 @@ public class FeaturesCommand implements Runnable {
             }
             return value;
         }
-    }
-
-    private record FeatureBackupSelection(
-            Path targetPath,
-            Path backupPath) {
     }
 
     private static final class FeatureRepairPlan {
