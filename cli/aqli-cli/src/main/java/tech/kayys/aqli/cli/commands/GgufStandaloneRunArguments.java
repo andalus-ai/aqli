@@ -36,7 +36,7 @@ final class GgufStandaloneRunArguments {
         if (isBlank(options.modelFile()) && isBlank(options.modelPath())) {
             addOption(args, "--model", options.modelId());
         }
-        addOption(args, "--prompt", options.prompt());
+        if (options.prompt() != null) {\n            args.add("--prompt");\n            args.add(options.prompt());\n        }
         args.add("--max-tokens");
         args.add(Integer.toString(options.maxTokens()));
         args.add("--temperature");
