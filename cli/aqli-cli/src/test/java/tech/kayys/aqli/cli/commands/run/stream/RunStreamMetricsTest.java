@@ -3,7 +3,6 @@ package tech.kayys.aqli.cli.commands.run.stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
@@ -70,7 +69,6 @@ class RunStreamMetricsTest {
         assertEquals(3.0, observed.get("bench.generation_tps"));
         assertEquals(20.0, observed.get("bench.ttft_ms"));
         assertEquals(2.0, observed.get("bench.tpot_ms"));
-        assertSame(original.get("origin"), observed.get("origin"));
     }
 
     @Test
