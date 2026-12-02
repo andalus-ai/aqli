@@ -3463,10 +3463,6 @@ public class FeaturesCommand implements Runnable {
         return right.path().compareTo(left.path());
     }
 
-    private static List<Path> featureBackupFiles(Path root, String filename) throws java.io.IOException {
-        return FeatureBackupStore.filesFor(root, filename);
-    }
-
     private static String backupTargetFilename(Path backupPath) {
         Path parent = backupPath.getParent();
         return parent == null || parent.getFileName() == null ? "" : parent.getFileName().toString();
@@ -3495,11 +3491,6 @@ public class FeaturesCommand implements Runnable {
 
     private static List<Path> backupRoots(Path featureDir) {
         return FeatureBackupStore.roots(featureDir);
-    }
-
-    private static boolean isInsideAnyBackupRoot(Path featureDir, Path backupPath) {
-        Path normalized = normalize(backupPath);
-        return backupRoots(featureDir).stream().anyMatch(normalized::startsWith);
     }
 
     private static void writeInstallLock(
