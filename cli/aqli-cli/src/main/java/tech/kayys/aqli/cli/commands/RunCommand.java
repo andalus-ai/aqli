@@ -1966,19 +1966,13 @@ public class RunCommand implements Runnable {
         if (!shouldUseStandaloneGgufRun()) {
             return false;
         }
-        int status = GgufStandaloneRunner.run(buildStandaloneGgufStandaloneRunnerArgs(suppressBanner));
-        if (GgufStandaloneRunner.isFallbackToFullCliStatus(status)) {
-            return false;
-        }
-        if (status == 0) {
-            if (GgufStandaloneRunner.hardExitAfterRun()) {
-                GgufStandaloneRunner.hardExitProcess(0);
-            }
-            requestProcessExit();
-            return true;
-        }
-        System.exit(status);
-        return true;
+        return GgufStandaloneRunExecutor.execute(
+                buildStandaloneGgufStandaloneRunnerArgs(suppressBanner),
+                GgufStandaloneRunner::run,
+                this::requestProcessExit,
+                System::exit,
+                GgufStandaloneRunner::hardExitAfterRun,
+                GgufStandaloneRunner::hardExitProcess);
     }
 
     private boolean hasExplicitGgufEngine() {
