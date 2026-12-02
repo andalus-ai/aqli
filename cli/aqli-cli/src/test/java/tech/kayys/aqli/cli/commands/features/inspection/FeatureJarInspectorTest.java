@@ -3,9 +3,9 @@ package tech.kayys.aqli.cli.commands.features.inspection;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.jar.JarEntry;
@@ -20,9 +20,6 @@ class FeatureJarInspectorTest {
     @Test
     void readsServiceProvidersManifestsAndClassPresence() throws Exception {
         Path jar = tempDir.resolve("extension.jar");
-        try (JarOutputStream output = new JarOutputStream(new ByteArrayOutputStream())) {
-            // The archive is written below through the helper to keep entry construction deterministic.
-        }
         writeJar(jar,
                 "META-INF/services/tech.kayys.aqli.spi.pipeline.ModelPipeline",
                 "# comment\nexample.pipeline.TextPipeline\n\n",
@@ -42,8 +39,8 @@ class FeatureJarInspectorTest {
         assertEquals("example.plugin.MainPlugin", result.pluginDescriptor().get("mainClass"));
         assertTrue(result.classPresence().get("example.pipeline.TextPipeline"));
         assertTrue(result.classPresence().get("example.capability.TextCapability"));
-        assertTrue(result.classPresence().get("example.plugin.MainPlugin") == false);
-        assertEquals(null, result.error());
+        assertFalse(result.classPresence().get("example.plugin.MainPlugin"));
+        assertNull(result.error());
     }
 
     @Test
@@ -66,7 +63,7 @@ class FeatureJarInspectorTest {
         assertTrue(result.hasServiceEntry());
         assertEquals(java.util.List.of("example.pipeline.ValidPipeline"), result.providers());
         assertNotNull(result.manifestError());
-        assertEquals(null, result.error());
+        assertNull(result.error());
     }
 
     @Test
