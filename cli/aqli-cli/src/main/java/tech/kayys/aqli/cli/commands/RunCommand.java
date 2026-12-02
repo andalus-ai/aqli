@@ -73,7 +73,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -129,6 +128,8 @@ import tech.kayys.aqli.cli.commands.diagnostics.OnnxDiagnosticsRunOptions;
 import tech.kayys.aqli.cli.commands.onnx.OnnxModelVariantRunOptions;
 import tech.kayys.aqli.cli.commands.replay.ReplayShellCommandFormatter;
 import tech.kayys.aqli.cli.commands.run.stream.RunStreamExecutionCoordinator;
+import tech.kayys.aqli.cli.commands.run.stream.RunStreamMetrics;
+import tech.kayys.aqli.cli.commands.run.routing.RunModelPathPolicy;
 import tech.kayys.aqli.cli.runtime.CliMetalRuntime;
 import tech.kayys.aqli.cli.commands.rag.RagRunRequestConfiguration;
 import tech.kayys.aqli.cli.commands.tools.ToolRunRequestConfiguration;
@@ -950,7 +951,7 @@ public class RunCommand implements Runnable {
             }
             printCompatibilityHintBeforeInference();
 
-            String requestModelTarget = shouldUseLocalModelPath(executionProviderId, finalLocalPath)
+            String requestModelTarget = RunModelPathPolicy.shouldUseLocalModelPath(executionProviderId, finalLocalPath)
                     ? finalLocalPath
                     : modelId;
             List<tech.kayys.aqli.spi.tool.ToolDefinition> requestedTools =
@@ -1239,12 +1240,12 @@ public class RunCommand implements Runnable {
                                 chunkHandler::accept,
                                 () -> {
                                     liveAudioSink.close();
-                                    long duration = observedStreamDurationMillis(
+                                    long duration = RunStreamMetrics.observedStreamDurationMillis(
                                             streamStartTime, System.currentTimeMillis(), lastTokenTime);
                                     handleOutputs(imageBuffer, audioOutput, metricsRef.get());
                                     double tps = tokenCount.get() / (Math.max(1, duration) / 1000.0);
-                                    Double ttftMs = ttftMillis(metricsRef.get(), streamStartTime, firstTokenTime);
-                                    Map<String, Object> streamMetrics = observedStreamMetrics(
+                                    Double ttftMs = RunStreamMetrics.timeToFirstTokenMillis(metricsRef.get(), streamStartTime, firstTokenTime);
+                                    Map<String, Object> streamMetrics = RunStreamMetrics.observedStreamMetrics(
                                             effectiveExecutionRouteMetadata(metricsRef.get()),
                                             tokenCount.get(),
                                             duration,
@@ -1742,8 +1743,8 @@ public class RunCommand implements Runnable {
             return;
         }
 
-        String effective = effectiveQuantizationStrategy(quantizeStrategy);
-        String effectiveKv = effectiveKvQuantization(quantizeKv);
+        String effective = RunModelPathPolicy.effectiveQuantizationStrategy(quantizeStrategy);
+        String effectiveKv = RunModelPathPolicy.effectiveKvQuantization(quantizeKv);
         System.out.println("Quantization: " + quantizeStrategy.toLowerCase()
                 + (effective.equalsIgnoreCase(quantizeStrategy) ? "" : " -> " + effective)
                 + " (" + quantizeBits + "-bit)");
@@ -1756,24 +1757,8 @@ public class RunCommand implements Runnable {
         System.out.println("--------------------------------------------------");
     }
 
-    private boolean shouldUseLocalModelPath(String providerId, String localPath) {
-        if (localPath == null || localPath.isBlank()) {
-            return false;
-        }
-        if (providerId == null || providerId.isBlank()) {
-            return false;
-        }
-        String normalized = providerId.trim().toLowerCase();
-        return normalized.equals("safetensor")
-                || normalized.equals("gguf")
-                || normalized.equals("native")
-                || normalized.equals("litert")
-                || normalized.equals("onnx")
-                || normalized.equals("libtorch");
-    }
-
     private boolean shouldUseDirectSafetensorRunPath(String currentProvider, String localPath) {
-        Path checkpointPath = resolveSafetensorCheckpointPath(localPath);
+        Path checkpointPath = RunModelPathPolicy.resolveSafetensorCheckpointPath(localPath);
         return DirectSafetensorRoutePolicy.shouldUseDirectRun(
                 currentProvider,
                 checkpointPath,
@@ -1796,29 +1781,6 @@ public class RunCommand implements Runnable {
                 resolveSafetensorCheckpointPath(localPath));
     }
 
-    private Path resolveSafetensorCheckpointPath(String localPath) {
-        if (localPath == null || localPath.isBlank()) {
-            return null;
-        }
-        try {
-            Path path = Path.of(localPath).toAbsolutePath().normalize();
-            if (Files.isDirectory(path)) {
-                return path;
-            }
-            if (!Files.isRegularFile(path)) {
-                return null;
-            }
-            String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
-            if (!name.endsWith(".safetensors")) {
-                return null;
-            }
-            Path parent = path.getParent();
-            return parent != null && Files.isDirectory(parent) ? parent : null;
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
     private DirectInferenceEngine directInferenceEngine() {
         if (directInferenceEngine != null) {
             return directInferenceEngine;
@@ -1831,26 +1793,6 @@ public class RunCommand implements Runnable {
         } catch (Exception ignored) {
         }
         return null;
-    }
-
-    private String effectiveQuantizationStrategy(String raw) {
-        String normalized = raw == null ? "" : raw.trim().toLowerCase();
-        return switch (normalized) {
-            case "turbo" -> "bnb";
-            case "gptq", "autoround" -> "int4";
-            default -> normalized;
-        };
-    }
-
-    private String effectiveKvQuantization(String raw) {
-        String normalized = raw == null ? "" : raw.trim().toLowerCase();
-        return switch (normalized) {
-            case "", "none" -> "off";
-            case "int8" -> "int8";
-            case "int4" -> "int4";
-            case "turbo" -> "int4";
-            default -> normalized;
-        };
     }
 
     private boolean isMcpProvider() {
@@ -1951,9 +1893,9 @@ public class RunCommand implements Runnable {
                 explicitLlamaCppEngine(),
                 forceGguf,
                 isGgufFormat(format),
-                looksLikeGgufPath(modelFile),
-                looksLikeGgufPath(modelPath),
-                looksLikeGgufPath(modelId));
+                RunModelPathPolicy.looksLikeGgufPath(modelFile),
+                RunModelPathPolicy.looksLikeGgufPath(modelPath),
+                RunModelPathPolicy.looksLikeGgufPath(modelId));
     }
 
     String[] buildStandaloneGgufStandaloneRunnerArgs() {
@@ -2098,7 +2040,7 @@ public class RunCommand implements Runnable {
 
     /** {@code --direct}, or {@code --java} on a safetensor checkpoint (same engine, same flag spirit as GGUF). */
     private boolean effectiveDirect(String localPath) {
-        return direct || (explicitJavaEngine() && isSafetensorModelPath(localPath));
+        return direct || (explicitJavaEngine() && RunModelPathPolicy.isSafetensorModelPath(localPath));
     }
 
     /** Why {@link DirectSafetensorRoutePolicy#shouldUseDirectRun} would decline, for an explicit --java. */
@@ -2332,86 +2274,12 @@ public class RunCommand implements Runnable {
                 outputTokens,
                 response.getDurationMs(),
                 tps,
-                ttftMillis(metadata),
+                RunStreamMetrics.timeToFirstTokenMillis(metadata),
                 audioResponse,
                 structuredOutput || isNoInfo() || presentationOptions.onlyText(),
                 responseDeliveryOptions.openAiSse() || responseDeliveryOptions.jsonOutput(),
                 isNoBanner());
     }
-
-    private static Double ttftMillis(Map<String, Object> metadata) {
-        return metadataDouble(metadata, "bench.ttft_ms");
-    }
-
-    private static Double ttftMillis(
-            Map<String, Object> metadata,
-            long streamStartTimeMs,
-            java.util.concurrent.atomic.AtomicLong firstTokenTimeMs) {
-        Double metadataTtft = ttftMillis(metadata);
-        if (metadataTtft != null) {
-            return metadataTtft;
-        }
-        long first = firstTokenTimeMs != null ? firstTokenTimeMs.get() : 0L;
-        if (first <= 0L || first < streamStartTimeMs) {
-            return null;
-        }
-        return (double) (first - streamStartTimeMs);
-    }
-
-    private static Map<String, Object> observedStreamMetrics(
-            Map<String, Object> metadata,
-            int outputTokens,
-            long durationMs,
-            Double ttftMs) {
-        Map<String, Object> metrics = metadata == null || metadata.isEmpty()
-                ? new LinkedHashMap<>()
-                : new LinkedHashMap<>(metadata);
-        if (outputTokens > 0) {
-            metrics.putIfAbsent("tokens.output", outputTokens);
-            double durationSeconds = Math.max(durationMs / 1000.0, 0.001);
-            metrics.putIfAbsent("bench.generation_tps", outputTokens / durationSeconds);
-            if (ttftMs != null) {
-                metrics.putIfAbsent("bench.ttft_ms", ttftMs);
-                if (outputTokens > 1 && durationMs > ttftMs) {
-                    metrics.putIfAbsent("bench.tpot_ms", (durationMs - ttftMs) / (outputTokens - 1));
-                }
-            }
-        } else if (ttftMs != null) {
-            metrics.putIfAbsent("bench.ttft_ms", ttftMs);
-        }
-        return metrics;
-    }
-
-    private static long observedStreamDurationMillis(
-            long streamStartTimeMs,
-            long completionTimeMs,
-            java.util.concurrent.atomic.AtomicLong lastTokenTimeMs) {
-        long last = lastTokenTimeMs != null ? lastTokenTimeMs.get() : 0L;
-        if (last >= streamStartTimeMs) {
-            return Math.max(1L, last - streamStartTimeMs);
-        }
-        return Math.max(1L, completionTimeMs - streamStartTimeMs);
-    }
-
-    private static Double metadataDouble(Map<String, Object> metadata, String key) {
-        if (metadata == null || metadata.isEmpty()) {
-            return null;
-        }
-        Object value = metadata.get(key);
-        if (value instanceof Number number) {
-            return number.doubleValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Double.parseDouble(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
-
-
 
     private void printExecutionRouteInfo(Map<String, Object> metadata) {
         ExecutionRouteTerminalRenderer.print(metadata, isNoBanner(), System.out::println);
@@ -2502,7 +2370,7 @@ public class RunCommand implements Runnable {
 
 
     private static double defaultedDouble(Map<String, Object> metadata, String key) {
-        Double value = metadataDouble(metadata, key);
+        Double value = RunStreamMetrics.metadataDouble(metadata, key);
         return value == null ? 0.0 : value;
     }
 
