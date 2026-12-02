@@ -47,7 +47,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.jar.JarFile;
 import java.util.regex.Pattern;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
@@ -6469,22 +6468,6 @@ public class FeaturesCommand implements Runnable {
                 return minorCompare;
             }
             return Integer.compare(patch, other.patch);
-        }
-    }
-
-    private record ServiceEntry(
-            boolean present,
-            List<String> providers) {
-    }
-
-    private record ManifestEntry(
-            Map<String, Object> manifest,
-            String entryName,
-            String error) {
-        boolean hasEntry() {
-            return (entryName != null && !entryName.isBlank())
-                    || (error != null && !error.isBlank())
-                    || (manifest != null && !manifest.isEmpty());
         }
     }
 
