@@ -68,7 +68,7 @@ import java.util.zip.ZipFile;
                 FeaturesCommand.PruneLegacy.class,
                 FeaturesCommand.Remove.class,
                 FeaturesCommand.Detach.class,
-                FeaturesCommand.Rollback.class,
+                RollbackCommand.class,
                 FeaturesCommand.Backups.class
         })
 public class FeaturesCommand implements Runnable {
@@ -1168,31 +1168,13 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    @Command(name = "rollback", aliases = { "restore" }, mixinStandardHelpOptions = true,
-            description = "Restore an installed extension or model-family plugin jar from its latest rollback backup")
-    public static class Rollback implements Callable<Integer> {
-        @Parameters(index = "0", paramLabel = "<target>",
-                description = "Jar filename, extension id, feature id, pipeline id, provider class, or removed jar filename")
-        String target;
-
-        @Option(names = { "--dir" }, description = "Extension directory to restore into (default: ~/.aqli/extensions)")
-        String featureDir;
-
-        @Option(names = { "--plugin-dir" },
-                description = "Plugin directory to restore model-family plugin jars into, such as ~/.aqli/plugins")
-        String pluginDir;
-
-        @Option(names = { "--backup" }, description = "Specific backup jar filename or path to restore (default: latest)")
-        String backup;
-
-        @Option(names = { "--dry-run" }, description = "Print the rollback without restoring the jar")
-        boolean dryRun;
-
-        @Option(names = { "--json" }, description = "Print rollback result as JSON")
-        boolean json;
-
-        @Override
-        public Integer call() {
+    static int executeRollback(
+            String target,
+            String featureDir,
+            String pluginDir,
+            String backup,
+            boolean dryRun,
+            boolean json) {
             try {
                 boolean explicitPluginDir = pluginDir != null && !pluginDir.isBlank();
                 boolean explicitFeatureDir = featureDir != null && !featureDir.isBlank();
@@ -1301,8 +1283,7 @@ public class FeaturesCommand implements Runnable {
                 }
                 return 1;
             }
-        }
-    }
+            }
 
     @Command(name = "backups", aliases = { "backup", "history" }, mixinStandardHelpOptions = true,
             description = "List and prune extension or model-family plugin rollback backups")
