@@ -1,4 +1,6 @@
 package tech.kayys.aqli.cli.commands;
+
+import tech.kayys.aqli.cli.commands.features.inspection.FeatureJarInspector;
 import tech.kayys.aqli.sdk.route.*;
 import tech.kayys.aqli.safetensor.engine.route.*;
 
@@ -2499,46 +2501,27 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureJarReport inspectJar(Path jarPath) {
-        try (JarFile jar = new JarFile(jarPath.toFile())) {
-            ServiceEntry serviceEntry = readServiceEntry(jar, SERVICE_ENTRY);
-            ServiceEntry adapterServiceEntry = readServiceEntry(jar, ADAPTER_SERVICE_ENTRY);
-            ServiceEntry modelFamilyServiceEntry = readServiceEntry(jar, MODEL_FAMILY_SERVICE_ENTRY);
-            ServiceEntry aqliPluginServiceEntry = readServiceEntry(jar, AQLI_PLUGIN_SERVICE_ENTRY);
-            ManifestEntry manifestEntry = readManifestEntry(jar);
-            ManifestEntry pluginDescriptorEntry = readManifestEntry(jar, PLUGIN_DESCRIPTOR_ENTRY);
-            Map<String, Boolean> classPresence = classPresence(
-                    jar,
-                    serviceEntry.providers(),
-                    adapterServiceEntry.providers(),
-                    modelFamilyServiceEntry.providers(),
-                    aqliPluginServiceEntry.providers(),
-                    manifestEntry.manifest(),
-                    pluginDescriptorEntry.manifest());
-            return new FeatureJarReport(
-                    jarPath.toString(),
-                    serviceEntry.present(),
-                    serviceEntry.providers(),
-                    adapterServiceEntry.present(),
-                    adapterServiceEntry.providers(),
-                    modelFamilyServiceEntry.present(),
-                    modelFamilyServiceEntry.providers(),
-                    aqliPluginServiceEntry.present(),
-                    aqliPluginServiceEntry.providers(),
-                    pluginDescriptorEntry.manifest(),
-                    pluginDescriptorEntry.entryName(),
-                    pluginDescriptorEntry.error(),
-                    manifestEntry.manifest(),
-                    manifestEntry.entryName(),
-                    manifestEntry.error(),
-                    classPresence,
-                    Map.of(),
-                    List.of(),
-                    null);
-        } catch (Exception e) {
-            return new FeatureJarReport(jarPath.toString(), false, List.of(), false, List.of(), false, List.of(),
-                    false, List.of(), Map.of(), "", null, Map.of(), "", null,
-                    Map.of(), Map.of(), List.of(), e.getMessage());
-        }
+        FeatureJarInspector.Inspection inspection = FeatureJarInspector.inspect(jarPath);
+        return new FeatureJarReport(
+                inspection.path(),
+                inspection.hasServiceEntry(),
+                inspection.providers(),
+                inspection.hasAdapterServiceEntry(),
+                inspection.adapterProviders(),
+                inspection.hasModelFamilyServiceEntry(),
+                inspection.modelFamilyProviders(),
+                inspection.hasAqliPluginServiceEntry(),
+                inspection.aqliPluginProviders(),
+                inspection.pluginDescriptor(),
+                inspection.pluginDescriptorEntryName(),
+                inspection.pluginDescriptorError(),
+                inspection.manifest(),
+                inspection.manifestEntryName(),
+                inspection.manifestError(),
+                inspection.classPresence(),
+                Map.of(),
+                List.of(),
+                inspection.error());
     }
 
     private static Path installLockPath(Path featureDir) {
