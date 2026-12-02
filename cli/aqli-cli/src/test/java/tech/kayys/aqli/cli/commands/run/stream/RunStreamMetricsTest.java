@@ -15,8 +15,8 @@ class RunStreamMetricsTest {
 
     @Test
     void readsNumericAndStringMetadataValues() {
-        assertEquals(12.5, RunStreamMetrics.metadataDouble(Map.of("metric", 12.5), "metric"));
-        assertEquals(12.5, RunStreamMetrics.metadataDouble(Map.of("metric", " 12.5 "), "metric"));
+        assertEquals(12.5, RunStreamMetrics.metadataDouble(Map.of("metric", 12.5), "metric"), 0.0001);
+        assertEquals(12.5, RunStreamMetrics.metadataDouble(Map.of("metric", " 12.5 "), "metric"), 0.0001);
         assertNull(RunStreamMetrics.metadataDouble(Map.of("metric", "not-a-number"), "metric"));
         assertNull(RunStreamMetrics.metadataDouble(Map.of(), "metric"));
         assertNull(RunStreamMetrics.metadataDouble(null, "metric"));
@@ -27,14 +27,16 @@ class RunStreamMetricsTest {
         assertEquals(
                 7.0,
                 RunStreamMetrics.timeToFirstTokenMillis(
-                        Map.of("bench.ttft_ms", 7), 100, new AtomicLong(180)));
+                        Map.of("bench.ttft_ms", 7), 100, new AtomicLong(180)),
+                0.0001);
     }
 
     @Test
     void derivesTimeToFirstTokenFromFirstObservedToken() {
         assertEquals(
                 80.0,
-                RunStreamMetrics.timeToFirstTokenMillis(Map.of(), 100, new AtomicLong(180)));
+                RunStreamMetrics.timeToFirstTokenMillis(Map.of(), 100, new AtomicLong(180)),
+                0.0001);
         assertNull(RunStreamMetrics.timeToFirstTokenMillis(Map.of(), 100, new AtomicLong(0)));
         assertNull(RunStreamMetrics.timeToFirstTokenMillis(Map.of(), 100, new AtomicLong(99)));
         assertNull(RunStreamMetrics.timeToFirstTokenMillis(Map.of(), 100, null));
@@ -49,9 +51,9 @@ class RunStreamMetricsTest {
 
         assertEquals("test", observed.get("origin"));
         assertEquals(4, observed.get("tokens.output"));
-        assertEquals(2.0, observed.get("bench.generation_tps"));
-        assertEquals(500.0, observed.get("bench.ttft_ms"));
-        assertEquals(500.0, observed.get("bench.tpot_ms"));
+        assertEquals(2.0, (Double) observed.get("bench.generation_tps"), 0.0001);
+        assertEquals(500.0, (Double) observed.get("bench.ttft_ms"), 0.0001);
+        assertEquals(500.0, (Double) observed.get("bench.tpot_ms"), 0.0001);
         assertFalse(original.containsKey("tokens.output"));
     }
 
@@ -66,16 +68,16 @@ class RunStreamMetricsTest {
         Map<String, Object> observed = RunStreamMetrics.observedStreamMetrics(original, 4, 2_000, 500.0);
 
         assertEquals(9, observed.get("tokens.output"));
-        assertEquals(3.0, observed.get("bench.generation_tps"));
-        assertEquals(20.0, observed.get("bench.ttft_ms"));
-        assertEquals(2.0, observed.get("bench.tpot_ms"));
+        assertEquals(3.0, (Double) observed.get("bench.generation_tps"), 0.0001);
+        assertEquals(20.0, (Double) observed.get("bench.ttft_ms"), 0.0001);
+        assertEquals(2.0, (Double) observed.get("bench.tpot_ms"), 0.0001);
     }
 
     @Test
     void recordsTimeToFirstTokenWhenNoOutputTokensWereObserved() {
         Map<String, Object> observed = RunStreamMetrics.observedStreamMetrics(Map.of(), 0, 100, 25.0);
 
-        assertEquals(25.0, observed.get("bench.ttft_ms"));
+        assertEquals(25.0, (Double) observed.get("bench.ttft_ms"), 0.0001);
         assertFalse(observed.containsKey("tokens.output"));
         assertFalse(observed.containsKey("bench.generation_tps"));
     }
