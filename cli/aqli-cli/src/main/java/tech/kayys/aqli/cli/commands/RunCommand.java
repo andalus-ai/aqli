@@ -1830,30 +1830,24 @@ public class RunCommand implements Runnable {
     }
 
     private boolean tryCachedGemma4MobileQatLiteRtRun(boolean providerExplicit, String requestedProviderId) {
-        if (!shouldUseCachedGemma4MobileQatLiteRtRun(providerExplicit, requestedProviderId)) {
-            return false;
-        }
-        Optional<LocalModelIndex.Entry> indexed = findSafetensorIndexEntry(modelId);
-        if (indexed.isEmpty()) {
-            return false;
-        }
-        LocalModelIndex.Entry entry = indexed.get();
-        DirectSafetensorRoutePolicy.AlternateRuntimeSelection selection =
-                DirectSafetensorRoutePolicy.selectCachedGemma4MobileQatLiteRtAlternateRuntime(
-                        "safetensor",
-                        entry.path,
-                        entry.path,
-                        providerExplicit,
-                        preferAlternateRuntime);
-        if (!selection.selected()) {
-            return false;
-        }
-        providerId = selection.provider();
-        return StandaloneLiteRtRunExecutor.execute(
-                buildStandaloneLiteRtRunArgs(selection.localPath()),
+        CachedGemma4LiteRtRunCoordinator.Result result = CachedGemma4LiteRtRunCoordinator.execute(
+                shouldUseCachedGemma4MobileQatLiteRtRun(providerExplicit, requestedProviderId),
+                modelId,
+                providerExplicit,
+                preferAlternateRuntime,
+                this::findCachedGemma4MobileQatLiteRtPath,
+                this::buildStandaloneLiteRtRunArgs,
                 LiteRtLmStandaloneRunner::run,
                 this::requestProcessExit,
                 System::exit);
+        if (result.selected()) {
+            providerId = result.providerId();
+        }
+        return result.handled();
+    }
+
+    private Optional<String> findCachedGemma4MobileQatLiteRtPath(String modelRef) {
+        return findSafetensorIndexEntry(modelRef).map(entry -> entry.path);
     }
 
     boolean shouldUseCachedGemma4MobileQatLiteRtRun(boolean providerExplicit) {
