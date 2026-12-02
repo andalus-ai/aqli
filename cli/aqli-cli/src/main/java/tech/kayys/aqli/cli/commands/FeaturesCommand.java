@@ -18,6 +18,7 @@ import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackExecutor;
+import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackService;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldKindCatalog;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator.ScaffoldDefinition;
@@ -1175,115 +1176,126 @@ public class FeaturesCommand implements Runnable {
             String backup,
             boolean dryRun,
             boolean json) {
-            try {
-                boolean explicitPluginDir = pluginDir != null && !pluginDir.isBlank();
-                boolean explicitFeatureDir = featureDir != null && !featureDir.isBlank();
-                if (explicitPluginDir && explicitFeatureDir) {
-                    throw new IllegalArgumentException("Use either --dir for extension rollback or --plugin-dir for plugin rollback, not both");
-                }
-                boolean pluginRollback = explicitPluginDir;
-                Path root = pluginRollback ? pluginDirectory(pluginDir) : installDirectory(featureDir);
-                if (!Files.isDirectory(root)) {
-                    throw new IllegalArgumentException((pluginRollback ? "Plugin" : "Extension")
-                            + " directory does not exist: " + root);
-                }
+        try {
+            boolean explicitPluginDir = pluginDir != null && !pluginDir.isBlank();
+            boolean explicitFeatureDir = featureDir != null && !featureDir.isBlank();
+            if (explicitPluginDir && explicitFeatureDir) {
+                throw new IllegalArgumentException("Use either --dir for extension rollback or --plugin-dir for plugin rollback, not both");
+            }
+            boolean pluginRollback = explicitPluginDir;
+            Path root = pluginRollback ? pluginDirectory(pluginDir) : installDirectory(featureDir);
+            FeatureRollbackService.Result<FeatureJarReport, FeatureBackupRecord> rollback =
+                    FeatureRollbackService.execute(
+                            new FeatureRollbackService.Request(root, target, backup, dryRun, pluginRollback),
+                            new FeatureRollbackService.Operations<>() {
+                                @Override
+                                public Path resolveTarget(Path rollbackRoot, String requestedTarget) throws java.io.IOException {
+                                    return resolveRollbackTarget(rollbackRoot, requestedTarget);
+                                }
 
-                Path targetPath;
-                String filename;
-                Path backupPath;
-                try {
-                    targetPath = resolveRollbackTarget(root, target);
-                    filename = targetPath.getFileName() == null ? targetPath.toString() : targetPath.getFileName().toString();
-                    try {
-                        backupPath = selectFeatureBackup(root, filename, backup);
-                    } catch (IllegalArgumentException e) {
-                        FeatureBackupSelection selection = selectFeatureBackupByMetadata(root, target, backup);
-                        if (selection == null) {
-                            throw e;
-                        }
-                        targetPath = selection.targetPath();
-                        filename = targetPath.getFileName() == null ? targetPath.toString() : targetPath.getFileName().toString();
-                        backupPath = selection.backupPath();
-                    }
-                } catch (IllegalArgumentException e) {
-                    FeatureBackupSelection selection = selectFeatureBackupByMetadata(root, target, backup);
-                    if (selection == null) {
-                        throw e;
-                    }
-                    targetPath = selection.targetPath();
-                    filename = targetPath.getFileName() == null ? targetPath.toString() : targetPath.getFileName().toString();
-                    backupPath = selection.backupPath();
-                }
-                FeatureJarReport backupReport = inspectJar(backupPath);
-                if (!isRollbackFilenameTarget(target, targetPath) && !matchesTarget(root, backupReport, target)) {
-                    FeatureBackupSelection selection = selectFeatureBackupByMetadata(root, target, backup);
-                    if (selection == null) {
-                        throw new IllegalArgumentException("No rollback backup matched feature target: " + target);
-                    }
-                    targetPath = selection.targetPath();
-                    filename = targetPath.getFileName() == null ? targetPath.toString() : targetPath.getFileName().toString();
-                    backupPath = selection.backupPath();
-                    backupReport = inspectJar(backupPath);
-                }
-                if (backupReport.error() != null && !backupReport.error().isBlank()) {
-                    throw new IllegalArgumentException("Backup extension jar is not readable: " + backupReport.error());
-                }
+                                @Override
+                                public Path selectBackup(Path rollbackRoot, String filename, String requestedBackup)
+                                        throws java.io.IOException {
+                                    return selectFeatureBackup(rollbackRoot, filename, requestedBackup);
+                                }
 
-                FeatureRollbackExecutor.Result<FeatureBackupRecord> execution = FeatureRollbackExecutor.execute(
-                        root,
-                        targetPath,
-                        backupPath,
-                        dryRun,
-                        (rollbackRoot, installedJar) -> createFeatureBackup(
-                                rollbackRoot, installedJar, "rollback-current"),
-                        (rollbackRoot, restoredJar) -> writeInstallLockEntry(
-                                rollbackRoot, restoredJar, inspectJar(restoredJar)));
-                FeatureBackupRecord currentBackup = execution.currentBackup();
+                                @Override
+                                public FeatureRollbackService.Selection selectByMetadata(
+                                        Path rollbackRoot, String requestedTarget, String requestedBackup)
+                                        throws java.io.IOException {
+                                    FeatureBackupSelection selection =
+                                            selectFeatureBackupByMetadata(rollbackRoot, requestedTarget, requestedBackup);
+                                    return selection == null ? null
+                                            : new FeatureRollbackService.Selection(
+                                                    selection.targetPath(), selection.backupPath());
+                                }
 
-                Map<String, Object> result = new LinkedHashMap<>();
-                result.put("action", "rollback");
-                result.put("rollback_mode", pluginRollback ? "plugin" : "extension");
-                result.put("target", target);
-                result.put("target_path", targetPath.toString());
-                result.put("source_backup", backupPath.toString());
-                if (pluginRollback) {
-                    result.put("plugin_dir", root.toString());
-                }
-                result.put("lockfile", installLockPath(root).toString());
-                result.put("restored", !dryRun);
-                result.put("dry_run", dryRun);
-                result.put("current_backup_created", currentBackup != null);
+                                @Override
+                                public FeatureJarReport inspect(Path backupPath) {
+                                    return inspectJar(backupPath);
+                                }
+
+                                @Override
+                                public boolean isFilenameTarget(String requestedTarget, Path targetPath) {
+                                    return isRollbackFilenameTarget(requestedTarget, targetPath);
+                                }
+
+                                @Override
+                                public boolean matchesTarget(Path rollbackRoot, FeatureJarReport report, String requestedTarget) {
+                                    return FeaturesCommand.matchesTarget(rollbackRoot, report, requestedTarget);
+                                }
+
+                                @Override
+                                public String inspectionError(FeatureJarReport report) {
+                                    return report.error();
+                                }
+
+                                @Override
+                                public FeatureBackupRecord restore(
+                                        Path rollbackRoot, Path targetPath, Path backupPath, boolean preview)
+                                        throws java.io.IOException {
+                                    FeatureRollbackExecutor.Result<FeatureBackupRecord> execution =
+                                            FeatureRollbackExecutor.execute(
+                                                    rollbackRoot,
+                                                    targetPath,
+                                                    backupPath,
+                                                    preview,
+                                                    (rootPath, installedJar) -> createFeatureBackup(
+                                                            rootPath, installedJar, "rollback-current"),
+                                                    (rootPath, restoredJar) -> writeInstallLockEntry(
+                                                            rootPath, restoredJar, inspectJar(restoredJar)));
+                                    return execution.currentBackup();
+                                }
+                            });
+
+            Path targetPath = rollback.targetPath();
+            Path backupPath = rollback.backupPath();
+            FeatureJarReport backupReport = rollback.backupReport();
+            FeatureBackupRecord currentBackup = rollback.currentBackup();
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("action", "rollback");
+            result.put("rollback_mode", pluginRollback ? "plugin" : "extension");
+            result.put("target", target);
+            result.put("target_path", targetPath.toString());
+            result.put("source_backup", backupPath.toString());
+            if (pluginRollback) {
+                result.put("plugin_dir", root.toString());
+            }
+            result.put("lockfile", installLockPath(root).toString());
+            result.put("restored", !dryRun);
+            result.put("dry_run", dryRun);
+            result.put("current_backup_created", currentBackup != null);
+            if (currentBackup != null) {
+                result.put("current_backup", currentBackup.toMap());
+            }
+            result.put("jar", backupReport.toMap());
+            if (json) {
+                printObjectJson(result);
+            } else {
+                System.out.printf("%s %s jar rollback: %s%n",
+                        dryRun ? "Would restore" : "Restored",
+                        pluginRollback ? "plugin" : "extension",
+                        targetPath);
+                System.out.printf("source backup: %s%n", backupPath);
                 if (currentBackup != null) {
-                    result.put("current_backup", currentBackup.toMap());
+                    System.out.printf("current backup: %s%n", currentBackup.path());
+                } else if (dryRun && Files.exists(targetPath)) {
+                    System.out.println("current backup: would save current jar before restore");
                 }
-                result.put("jar", backupReport.toMap());
-                if (json) {
-                    printObjectJson(result);
-                } else {
-                    System.out.printf("%s %s jar rollback: %s%n",
-                            dryRun ? "Would restore" : "Restored",
-                            pluginRollback ? "plugin" : "extension",
-                            targetPath);
-                    System.out.printf("source backup: %s%n", backupPath);
-                    if (currentBackup != null) {
-                        System.out.printf("current backup: %s%n", currentBackup.path());
-                    } else if (dryRun && Files.exists(targetPath)) {
-                        System.out.println("current backup: would save current jar before restore");
-                    }
-                    if (backupReport.hasManifest()) {
-                        System.out.printf("manifest: %s%n", manifestSummary(backupReport.manifest()));
-                    }
+                if (backupReport.hasManifest()) {
+                    System.out.printf("manifest: %s%n", manifestSummary(backupReport.manifest()));
                 }
-                return 0;
-            } catch (Exception e) {
-                if (json) {
-                    printErrorJson("rollback", e.getMessage());
-                } else {
-                    System.err.println("Failed to rollback extension/plugin jar: " + e.getMessage());
-                }
-                return 1;
             }
+            return 0;
+        } catch (Exception e) {
+            if (json) {
+                printErrorJson("rollback", e.getMessage());
+            } else {
+                System.err.println("Failed to rollback extension/plugin jar: " + e.getMessage());
             }
+            return 1;
+        }
+    }
 
     @Command(name = "backups", aliases = { "backup", "history" }, mixinStandardHelpOptions = true,
             description = "List and prune extension or model-family plugin rollback backups")
