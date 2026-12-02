@@ -1239,12 +1239,12 @@ public class RunCommand implements Runnable {
                                 chunkHandler::accept,
                                 () -> {
                                     liveAudioSink.close();
-                                    long duration = observedStreamDurationMillis(
+                                    long duration = RunStreamMetrics.observedStreamDurationMillis(
                                             streamStartTime, System.currentTimeMillis(), lastTokenTime);
                                     handleOutputs(imageBuffer, audioOutput, metricsRef.get());
                                     double tps = tokenCount.get() / (Math.max(1, duration) / 1000.0);
-                                    Double ttftMs = ttftMillis(metricsRef.get(), streamStartTime, firstTokenTime);
-                                    Map<String, Object> streamMetrics = observedStreamMetrics(
+                                    Double ttftMs = RunStreamMetrics.timeToFirstTokenMillis(metricsRef.get(), streamStartTime, firstTokenTime);
+                                    Map<String, Object> streamMetrics = RunStreamMetrics.observedStreamMetrics(
                                             effectiveExecutionRouteMetadata(metricsRef.get()),
                                             tokenCount.get(),
                                             duration,
@@ -2332,86 +2332,12 @@ public class RunCommand implements Runnable {
                 outputTokens,
                 response.getDurationMs(),
                 tps,
-                ttftMillis(metadata),
+                RunStreamMetrics.timeToFirstTokenMillis(metadata),
                 audioResponse,
                 structuredOutput || isNoInfo() || presentationOptions.onlyText(),
                 responseDeliveryOptions.openAiSse() || responseDeliveryOptions.jsonOutput(),
                 isNoBanner());
     }
-
-    private static Double ttftMillis(Map<String, Object> metadata) {
-        return metadataDouble(metadata, "bench.ttft_ms");
-    }
-
-    private static Double ttftMillis(
-            Map<String, Object> metadata,
-            long streamStartTimeMs,
-            java.util.concurrent.atomic.AtomicLong firstTokenTimeMs) {
-        Double metadataTtft = ttftMillis(metadata);
-        if (metadataTtft != null) {
-            return metadataTtft;
-        }
-        long first = firstTokenTimeMs != null ? firstTokenTimeMs.get() : 0L;
-        if (first <= 0L || first < streamStartTimeMs) {
-            return null;
-        }
-        return (double) (first - streamStartTimeMs);
-    }
-
-    private static Map<String, Object> observedStreamMetrics(
-            Map<String, Object> metadata,
-            int outputTokens,
-            long durationMs,
-            Double ttftMs) {
-        Map<String, Object> metrics = metadata == null || metadata.isEmpty()
-                ? new LinkedHashMap<>()
-                : new LinkedHashMap<>(metadata);
-        if (outputTokens > 0) {
-            metrics.putIfAbsent("tokens.output", outputTokens);
-            double durationSeconds = Math.max(durationMs / 1000.0, 0.001);
-            metrics.putIfAbsent("bench.generation_tps", outputTokens / durationSeconds);
-            if (ttftMs != null) {
-                metrics.putIfAbsent("bench.ttft_ms", ttftMs);
-                if (outputTokens > 1 && durationMs > ttftMs) {
-                    metrics.putIfAbsent("bench.tpot_ms", (durationMs - ttftMs) / (outputTokens - 1));
-                }
-            }
-        } else if (ttftMs != null) {
-            metrics.putIfAbsent("bench.ttft_ms", ttftMs);
-        }
-        return metrics;
-    }
-
-    private static long observedStreamDurationMillis(
-            long streamStartTimeMs,
-            long completionTimeMs,
-            java.util.concurrent.atomic.AtomicLong lastTokenTimeMs) {
-        long last = lastTokenTimeMs != null ? lastTokenTimeMs.get() : 0L;
-        if (last >= streamStartTimeMs) {
-            return Math.max(1L, last - streamStartTimeMs);
-        }
-        return Math.max(1L, completionTimeMs - streamStartTimeMs);
-    }
-
-    private static Double metadataDouble(Map<String, Object> metadata, String key) {
-        if (metadata == null || metadata.isEmpty()) {
-            return null;
-        }
-        Object value = metadata.get(key);
-        if (value instanceof Number number) {
-            return number.doubleValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Double.parseDouble(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
-
-
 
     private void printExecutionRouteInfo(Map<String, Object> metadata) {
         ExecutionRouteTerminalRenderer.print(metadata, isNoBanner(), System.out::println);
@@ -2502,7 +2428,7 @@ public class RunCommand implements Runnable {
 
 
     private static double defaultedDouble(Map<String, Object> metadata, String key) {
-        Double value = metadataDouble(metadata, key);
+        Double value = RunStreamMetrics.metadataDouble(metadata, key);
         return value == null ? 0.0 : value;
     }
 
