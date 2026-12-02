@@ -1904,62 +1904,33 @@ public class RunCommand implements Runnable {
     }
 
     String[] buildStandaloneGgufStandaloneRunnerArgs(boolean suppressBanner) {
-        List<String> args = new java.util.ArrayList<>();
-        args.add("run");
-        if (suppressBanner || isNoBanner()) {
-            args.add("--no-banner");
-        }
-        if (isNoInfo()) {
-            args.add("--no-info");
-        }
-        if (presentationOptions.raw()) {
-            args.add("--raw");
-        }
-        if (presentationOptions.debugPrompt()) {
-            args.add("--debug-prompt");
-        }
-        if (modelFile != null && !modelFile.isBlank()) {
-            args.add("--modelFile");
-            args.add(modelFile);
-        } else if (modelPath != null && !modelPath.isBlank()) {
-            args.add("--model-path");
-            args.add(modelPath);
-        } else if (modelId != null && !modelId.isBlank()) {
-            args.add("--model");
-            args.add(modelId);
-        }
-        if (prompt != null) {
-            args.add("--prompt");
-            args.add(prompt);
-        }
-        args.add("--max-tokens");
-        args.add(Integer.toString(textRunOptions.maxTokens()));
-        args.add("--temperature");
-        args.add(Double.toString(textRunOptions.temperature()));
-        args.add("--top-k");
-        args.add(Integer.toString(textRunOptions.topK()));
-        args.add("--top-p");
-        args.add(Double.toString(textRunOptions.topP()));
-
-        String engine = GgufCliEngineOptionResolver.resolve(engineSelectionOptions.benchmark(), engineSelectionOptions.javaNative(), engineSelectionOptions.llamaCpp(), engineSelectionOptions.engine());
-        if (engine != null && !engine.isBlank()) {
-            args.add("--engine");
-            args.add(engine);
-        }
-        String backend = GgufCliBackendOptionResolver.resolve(engineSelectionOptions.backend(), parentCommand != null && parentCommand.isUseCpu(), parentCommand == null ? null : parentCommand.platform());
-        if (backend != null && !backend.isBlank()) {
-            args.add("--backend");
-            args.add(backend);
-        }
-        if (providerId != null && !providerId.isBlank()) {
-            args.add("--provider");
-            args.add(providerId);
-        } else {
-            args.add("--provider");
-            args.add("gguf");
-        }
-        return args.toArray(String[]::new);
+        String engine = GgufCliEngineOptionResolver.resolve(
+                engineSelectionOptions.benchmark(),
+                engineSelectionOptions.javaNative(),
+                engineSelectionOptions.llamaCpp(),
+                engineSelectionOptions.engine());
+        String backend = GgufCliBackendOptionResolver.resolve(
+                engineSelectionOptions.backend(),
+                parentCommand != null && parentCommand.isUseCpu(),
+                parentCommand == null ? null : parentCommand.platform());
+        return GgufStandaloneRunArguments.toArgs(new GgufStandaloneRunArguments.Options(
+                modelFile,
+                modelPath,
+                modelId,
+                prompt,
+                textRunOptions.maxTokens(),
+                textRunOptions.temperature(),
+                textRunOptions.topK(),
+                textRunOptions.topP(),
+                engine,
+                backend,
+                providerId,
+                suppressBanner || isNoBanner(),
+                isNoInfo(),
+                presentationOptions.raw(),
+                presentationOptions.debugPrompt()));
     }
+
     private boolean tryStandaloneGgufRun() {
         return tryStandaloneGgufRun(false);    }
 
