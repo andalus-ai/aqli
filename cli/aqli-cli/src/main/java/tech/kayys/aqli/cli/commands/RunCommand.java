@@ -44,7 +44,6 @@ import tech.kayys.aqli.onnx.runner.PaddleOcrVlOnnxProbe;
 import tech.kayys.aqli.sdk.runtime.AqliRuntime;
 import tech.kayys.aljabr.spi.model.ModelLoader;
 import tech.kayys.aqli.sdk.model.ModelResolution;
-import tech.kayys.aqli.sdk.model.HuggingFacePullRequest;
 import tech.kayys.aqli.sdk.model.PullProgress;
 import tech.kayys.aqli.sdk.exception.SdkException;
 import tech.kayys.aqli.safetensor.engine.generation.DirectInferenceEngine;
@@ -74,7 +73,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -100,6 +98,7 @@ import tech.kayys.aqli.cli.commands.generation.GenerationSeedRunOptions;
 import tech.kayys.aqli.cli.commands.audio.AudioReplayRunOptions;
 import tech.kayys.aqli.cli.commands.image.ImageRunRequestParameterMapper;
 import tech.kayys.aqli.cli.commands.text.TextRunRequestParameterMapper;
+import tech.kayys.aqli.cli.commands.input.PromptInputRunOptions;
 import tech.kayys.aqli.cli.commands.audio.AudioReplayOutputPathResolver;
 import tech.kayys.aqli.cli.commands.image.ImageGenerationRunOptions;
 import tech.kayys.aqli.cli.commands.image.ImageMetadataRunOptions;
@@ -116,6 +115,7 @@ import tech.kayys.aqli.cli.commands.conversation.SystemPromptRunOptions;
 import tech.kayys.aqli.cli.commands.model.FallbackModelRunOptions;
 import tech.kayys.aqli.cli.commands.model.ModelRepositoryRunOptions;
 import tech.kayys.aqli.cli.commands.model.ModelSourceRunOptions;
+import tech.kayys.aqli.cli.commands.model.ModelSelectionRunOptions;
 import tech.kayys.aqli.cli.commands.model.ModelConversionRunOptions;
 import tech.kayys.aqli.cli.commands.model.ModelRoutingRunOptions;
 import tech.kayys.aqli.cli.commands.runtime.QuantizationRunOptions;
@@ -128,6 +128,8 @@ import tech.kayys.aqli.cli.commands.diagnostics.OnnxDiagnosticsRunOptions;
 import tech.kayys.aqli.cli.commands.onnx.OnnxModelVariantRunOptions;
 import tech.kayys.aqli.cli.commands.replay.ReplayShellCommandFormatter;
 import tech.kayys.aqli.cli.commands.run.stream.RunStreamExecutionCoordinator;
+import tech.kayys.aqli.cli.commands.run.stream.RunStreamMetrics;
+import tech.kayys.aqli.cli.commands.run.routing.RunModelPathPolicy;
 import tech.kayys.aqli.cli.runtime.CliMetalRuntime;
 import tech.kayys.aqli.cli.commands.rag.RagRunRequestConfiguration;
 import tech.kayys.aqli.cli.commands.tools.ToolRunRequestConfiguration;
@@ -171,6 +173,7 @@ public class RunCommand implements Runnable {
     private picocli.CommandLine.Model.CommandSpec commandSpec;
 
     private tech.kayys.aqli.cli.commands.text.TextRunOptions textRunOptions;
+    private PromptInputRunOptions promptInputOptions;
     private AudioRunOptions audioRunOptions;
     private GenerationSeedRunOptions generationSeedOptions;
     private tech.kayys.aqli.cli.commands.request.ResponseCacheRunOptions responseCacheOptions;
@@ -203,15 +206,14 @@ public class RunCommand implements Runnable {
     private OnnxModelVariantRunOptions onnxModelVariantOptions;
     private RunPresentationRunOptions presentationOptions;
     private ResponseDeliveryRunOptions responseDeliveryOptions;
+    private ModelSelectionRunOptions modelSelectionOptions;
 
-    @Option(names = { "-m", "--model" }, description = "Model ID for repository resolution (e.g., huggingface ID)")
     public String modelId;
 
     public String modelFile;
 
     public String modelDir;
 
-    @Option(names = { "-p", "--prompt" }, description = "Input prompt")
     public String prompt;
 
     String providerId;
@@ -254,138 +256,104 @@ public class RunCommand implements Runnable {
 
     @Override
     public void run() {
-        runtimeProfileOptions = runCapabilityRegistry.snapshot(
+        RunCommandCapabilityOptionsReader options = new RunCommandCapabilityOptionsReader(
+                runCapabilityRegistry, commandSpec.commandLine().getParseResult());
+        runtimeProfileOptions = options.require(
                 "runtime-profile",
-                commandSpec.commandLine().getParseResult(),
-                RuntimeProfileRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The runtime-profile run capability is not registered or does not provide RuntimeProfileRunOptions"));
+                RuntimeProfileRunOptions.class,
+                "The runtime-profile run capability is not registered or does not provide RuntimeProfileRunOptions");
         runtimeProfile = runtimeProfileOptions.enabled();
 
-        quantizationOptions = runCapabilityRegistry.snapshot(
+        quantizationOptions = options.require(
                 "quantization",
-                commandSpec.commandLine().getParseResult(),
-                QuantizationRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The quantization run capability is not registered or does not provide QuantizationRunOptions"));
+                QuantizationRunOptions.class,
+                "The quantization run capability is not registered or does not provide QuantizationRunOptions");
         quantizeStrategy = quantizationOptions.strategy();
         quantizeBits = quantizationOptions.bits();
         quantizeKv = quantizationOptions.kvCacheMode();
 
-        textRunOptions = runCapabilityRegistry.snapshot(
+        textRunOptions = options.require(
                 "text",
-                commandSpec.commandLine().getParseResult(),
-                tech.kayys.aqli.cli.commands.text.TextRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'text' run capability is not registered or does not provide TextRunOptions"));
+                tech.kayys.aqli.cli.commands.text.TextRunOptions.class,
+                "The 'text' run capability is not registered or does not provide TextRunOptions");
 
-        featurePipelineOptions = runCapabilityRegistry.snapshot(
+        featurePipelineOptions = options.require(
                 "feature-pipeline",
-                commandSpec.commandLine().getParseResult(),
-                FeaturePipelineRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'feature-pipeline' run capability is not registered or does not provide FeaturePipelineRunOptions"));
+                FeaturePipelineRunOptions.class,
+                "The 'feature-pipeline' run capability is not registered or does not provide FeaturePipelineRunOptions");
 
-        generationSeedOptions = runCapabilityRegistry.snapshot(
+        generationSeedOptions = options.require(
                 "generation-seed",
-                commandSpec.commandLine().getParseResult(),
-                GenerationSeedRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'generation-seed' run capability is not registered or does not provide GenerationSeedRunOptions"));
+                GenerationSeedRunOptions.class,
+                "The 'generation-seed' run capability is not registered or does not provide GenerationSeedRunOptions");
 
-        responseCacheOptions = runCapabilityRegistry.snapshot(
+        responseCacheOptions = options.require(
                 "response-cache",
-                commandSpec.commandLine().getParseResult(),
-                tech.kayys.aqli.cli.commands.request.ResponseCacheRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'response-cache' run capability is not registered or does not provide ResponseCacheRunOptions"));
+                tech.kayys.aqli.cli.commands.request.ResponseCacheRunOptions.class,
+                "The 'response-cache' run capability is not registered or does not provide ResponseCacheRunOptions");
 
-        audioRunOptions = runCapabilityRegistry.snapshot(
+        audioRunOptions = options.require(
                 "audio",
-                commandSpec.commandLine().getParseResult(),
-                AudioRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'audio' run capability is not registered or does not provide AudioRunOptions"));
+                AudioRunOptions.class,
+                "The 'audio' run capability is not registered or does not provide AudioRunOptions");
 
-        audioReplayOptions = runCapabilityRegistry.snapshot(
+        audioReplayOptions = options.require(
                 "audio-replay",
-                commandSpec.commandLine().getParseResult(),
-                AudioReplayRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'audio-replay' run capability is not registered or does not provide AudioReplayRunOptions"));
+                AudioReplayRunOptions.class,
+                "The 'audio-replay' run capability is not registered or does not provide AudioReplayRunOptions");
 
-        imageGenerationOptions = runCapabilityRegistry.snapshot(
+        imageGenerationOptions = options.require(
                 "image-generation",
-                commandSpec.commandLine().getParseResult(),
-                ImageGenerationRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'image-generation' run capability is not registered or does not provide ImageGenerationRunOptions"));
+                ImageGenerationRunOptions.class,
+                "The 'image-generation' run capability is not registered or does not provide ImageGenerationRunOptions");
 
-        visionInputOptions = runCapabilityRegistry.snapshot(
+        visionInputOptions = options.require(
                 "vision-input",
-                commandSpec.commandLine().getParseResult(),
-                VisionInputRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'vision-input' run capability is not registered or does not provide VisionInputRunOptions"));
+                VisionInputRunOptions.class,
+                "The 'vision-input' run capability is not registered or does not provide VisionInputRunOptions");
 
-        ocrOutputOptions = runCapabilityRegistry.snapshot(
+        ocrOutputOptions = options.require(
                 "ocr-output",
-                commandSpec.commandLine().getParseResult(),
-                OcrOutputRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'ocr-output' run capability is not registered or does not provide OcrOutputRunOptions"));
+                OcrOutputRunOptions.class,
+                "The 'ocr-output' run capability is not registered or does not provide OcrOutputRunOptions");
 
-        ttsOperationsOptions = runCapabilityRegistry.snapshot(
+        ttsOperationsOptions = options.require(
                 "tts-operations",
-                commandSpec.commandLine().getParseResult(),
-                TtsOperationsRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'tts-operations' run capability is not registered or does not provide TtsOperationsRunOptions"));
+                TtsOperationsRunOptions.class,
+                "The 'tts-operations' run capability is not registered or does not provide TtsOperationsRunOptions");
 
-        ttsVoiceDiscoveryOptions = runCapabilityRegistry.snapshot(
+        ttsVoiceDiscoveryOptions = options.require(
                 "tts-voice-discovery",
-                commandSpec.commandLine().getParseResult(),
-                TtsVoiceDiscoveryRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'tts-voice-discovery' run capability is not registered or does not provide TtsVoiceDiscoveryRunOptions"));
+                TtsVoiceDiscoveryRunOptions.class,
+                "The 'tts-voice-discovery' run capability is not registered or does not provide TtsVoiceDiscoveryRunOptions");
 
-        externalPluginLoadingOptions = runCapabilityRegistry.snapshot(
+        externalPluginLoadingOptions = options.require(
                 "external-plugin-loading",
-                commandSpec.commandLine().getParseResult(),
-                ExternalPluginLoadingRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'external-plugin-loading' run capability is not registered or does not provide ExternalPluginLoadingRunOptions"));
+                ExternalPluginLoadingRunOptions.class,
+                "The 'external-plugin-loading' run capability is not registered or does not provide ExternalPluginLoadingRunOptions");
 
-        retrievalContextOptions = runCapabilityRegistry.snapshot(
+        retrievalContextOptions = options.require(
                 "retrieval-context",
-                commandSpec.commandLine().getParseResult(),
-                RetrievalContextRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'retrieval-context' run capability is not registered or does not provide RetrievalContextRunOptions"));
+                RetrievalContextRunOptions.class,
+                "The 'retrieval-context' run capability is not registered or does not provide RetrievalContextRunOptions");
 
-        fallbackModelOptions = runCapabilityRegistry.snapshot(
+        fallbackModelOptions = options.require(
                 "model-fallback",
-                commandSpec.commandLine().getParseResult(),
-                FallbackModelRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The model-fallback run capability is not registered or does not provide FallbackModelRunOptions"));
+                FallbackModelRunOptions.class,
+                "The model-fallback run capability is not registered or does not provide FallbackModelRunOptions");
 
-        modelSourceOptions = runCapabilityRegistry.snapshot(
+        modelSourceOptions = options.require(
                 "model-source",
-                commandSpec.commandLine().getParseResult(),
-                ModelSourceRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'model-source' run capability is not registered or does not provide ModelSourceRunOptions"));
+                ModelSourceRunOptions.class,
+                "The 'model-source' run capability is not registered or does not provide ModelSourceRunOptions");
         modelFile = modelSourceOptions.modelFile();
         modelDir = modelSourceOptions.modelDirectory();
         modelPath = modelSourceOptions.modelPath();
 
-        modelRepositoryOptions = runCapabilityRegistry.snapshot(
+        modelRepositoryOptions = options.require(
                 "model-repository",
-                commandSpec.commandLine().getParseResult(),
-                ModelRepositoryRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'model-repository' run capability is not registered or does not provide ModelRepositoryRunOptions"));
+                ModelRepositoryRunOptions.class,
+                "The 'model-repository' run capability is not registered or does not provide ModelRepositoryRunOptions");
 
         if (modelRepositoryOptions.force() && modelRepositoryOptions.offline()) {
             throw new picocli.CommandLine.ParameterException(
@@ -393,122 +361,92 @@ public class RunCommand implements Runnable {
                     "--force cannot be combined with --offline/--local");
         }
 
-        modelRoutingOptions = runCapabilityRegistry.snapshot(
+        modelRoutingOptions = options.require(
                 "model-routing",
-                commandSpec.commandLine().getParseResult(),
-                ModelRoutingRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'model-routing' run capability is not registered or does not provide ModelRoutingRunOptions"));
+                ModelRoutingRunOptions.class,
+                "The 'model-routing' run capability is not registered or does not provide ModelRoutingRunOptions");
         providerId = modelRoutingOptions.providerId();
         format = modelRoutingOptions.format();
 
-        modelConversionOptions = runCapabilityRegistry.snapshot(
+        modelConversionOptions = options.require(
                 "model-conversion",
-                commandSpec.commandLine().getParseResult(),
-                ModelConversionRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'model-conversion' run capability is not registered or does not provide ModelConversionRunOptions"));
+                ModelConversionRunOptions.class,
+                "The 'model-conversion' run capability is not registered or does not provide ModelConversionRunOptions");
         convertMode = modelConversionOptions.convertMode();
         ggufOutType = modelConversionOptions.ggufOutType();
         ggufQuant = modelConversionOptions.ggufQuant();
         forceGguf = modelConversionOptions.forceGguf();
 
-        systemPromptOptions = runCapabilityRegistry.snapshot(
+        systemPromptOptions = options.require(
                 "system-prompt",
-                commandSpec.commandLine().getParseResult(),
-                SystemPromptRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'system-prompt' run capability is not registered or does not provide SystemPromptRunOptions"));
+                SystemPromptRunOptions.class,
+                "The 'system-prompt' run capability is not registered or does not provide SystemPromptRunOptions");
 
-        conversationSessionOptions = runCapabilityRegistry.snapshot(
+        conversationSessionOptions = options.require(
                 "conversation-session",
-                commandSpec.commandLine().getParseResult(),
-                ConversationSessionRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'conversation-session' run capability is not registered or does not provide ConversationSessionRunOptions"));
+                ConversationSessionRunOptions.class,
+                "The 'conversation-session' run capability is not registered or does not provide ConversationSessionRunOptions");
 
-        toolInvocationOptions = runCapabilityRegistry.snapshot(
+        toolInvocationOptions = options.require(
                 "tool-invocation",
-                commandSpec.commandLine().getParseResult(),
-                ToolInvocationRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'tool-invocation' run capability is not registered or does not provide ToolInvocationRunOptions"));
+                ToolInvocationRunOptions.class,
+                "The 'tool-invocation' run capability is not registered or does not provide ToolInvocationRunOptions");
 
-        onnxModelVariantOptions = runCapabilityRegistry.snapshot(
+        onnxModelVariantOptions = options.require(
                 "onnx-model-variant",
-                commandSpec.commandLine().getParseResult(),
-                OnnxModelVariantRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'onnx-model-variant' run capability is not registered or does not provide OnnxModelVariantRunOptions"));
+                OnnxModelVariantRunOptions.class,
+                "The 'onnx-model-variant' run capability is not registered or does not provide OnnxModelVariantRunOptions");
 
-        onnxDiagnosticsOptions = runCapabilityRegistry.snapshot(
+        onnxDiagnosticsOptions = options.require(
                 "onnx-diagnostics",
-                commandSpec.commandLine().getParseResult(),
-                OnnxDiagnosticsRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'onnx-diagnostics' run capability is not registered or does not provide OnnxDiagnosticsRunOptions"));
+                OnnxDiagnosticsRunOptions.class,
+                "The 'onnx-diagnostics' run capability is not registered or does not provide OnnxDiagnosticsRunOptions");
 
-        mediaMetadataOptions = runCapabilityRegistry.snapshot(
+        mediaMetadataOptions = options.require(
                 "media-metadata",
-                commandSpec.commandLine().getParseResult(),
-                MediaMetadataRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'media-metadata' run capability is not registered or does not provide MediaMetadataRunOptions"));
+                MediaMetadataRunOptions.class,
+                "The 'media-metadata' run capability is not registered or does not provide MediaMetadataRunOptions");
 
-        imageMetadataOptions = runCapabilityRegistry.snapshot(
+        imageMetadataOptions = options.require(
                 "image-metadata",
-                commandSpec.commandLine().getParseResult(),
-                ImageMetadataRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'image-metadata' run capability is not registered or does not provide ImageMetadataRunOptions"));
+                ImageMetadataRunOptions.class,
+                "The 'image-metadata' run capability is not registered or does not provide ImageMetadataRunOptions");
 
-        mediaOutputOptions = runCapabilityRegistry.snapshot(
+        mediaOutputOptions = options.require(
                 "media-output",
-                commandSpec.commandLine().getParseResult(),
-                MediaOutputRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'media-output' run capability is not registered or does not provide MediaOutputRunOptions"));
+                MediaOutputRunOptions.class,
+                "The 'media-output' run capability is not registered or does not provide MediaOutputRunOptions");
         outputPath = mediaOutputOptions.outputPath();
         extension = mediaOutputOptions.extension();
 
-        routeReportOptions = runCapabilityRegistry.snapshot(
+        routeReportOptions = options.require(
                 "route-report",
-                commandSpec.commandLine().getParseResult(),
-                RouteReportRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'route-report' run capability is not registered or does not provide RouteReportRunOptions"));
+                RouteReportRunOptions.class,
+                "The 'route-report' run capability is not registered or does not provide RouteReportRunOptions");
 
-        runnerSelectionOptions = runCapabilityRegistry.snapshot(
+        runnerSelectionOptions = options.require(
                 "runner-selection",
-                commandSpec.commandLine().getParseResult(),
-                RunnerSelectionRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'runner-selection' run capability is not registered or does not provide RunnerSelectionRunOptions"));
+                RunnerSelectionRunOptions.class,
+                "The 'runner-selection' run capability is not registered or does not provide RunnerSelectionRunOptions");
         runner = runnerSelectionOptions.runner();
 
-        engineSelectionOptions = runCapabilityRegistry.snapshot(
+        engineSelectionOptions = options.require(
                 "engine-selection",
-                commandSpec.commandLine().getParseResult(),
-                tech.kayys.aqli.cli.commands.engine.EngineSelectionRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'engine-selection' run capability is not registered or does not provide EngineSelectionRunOptions"));
+                tech.kayys.aqli.cli.commands.engine.EngineSelectionRunOptions.class,
+                "The 'engine-selection' run capability is not registered or does not provide EngineSelectionRunOptions");
         preferAlternateRuntime = engineSelectionOptions.preferAlternateRuntime();
         direct = engineSelectionOptions.directSafetensor();
         pluginId = engineSelectionOptions.pluginId();
 
-        presentationOptions = runCapabilityRegistry.snapshot(
+        presentationOptions = options.require(
                 "run-presentation",
-                commandSpec.commandLine().getParseResult(),
-                RunPresentationRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'run-presentation' run capability is not registered or does not provide RunPresentationRunOptions"));
+                RunPresentationRunOptions.class,
+                "The 'run-presentation' run capability is not registered or does not provide RunPresentationRunOptions");
 
-        responseDeliveryOptions = runCapabilityRegistry.snapshot(
+        responseDeliveryOptions = options.require(
                 "response-delivery",
-                commandSpec.commandLine().getParseResult(),
-                ResponseDeliveryRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'response-delivery' run capability is not registered or does not provide ResponseDeliveryRunOptions"));
+                ResponseDeliveryRunOptions.class,
+                "The 'response-delivery' run capability is not registered or does not provide ResponseDeliveryRunOptions");
 
         
         try (ExternalModelFamilyPluginScope ignored =
@@ -1013,7 +951,7 @@ public class RunCommand implements Runnable {
             }
             printCompatibilityHintBeforeInference();
 
-            String requestModelTarget = shouldUseLocalModelPath(executionProviderId, finalLocalPath)
+            String requestModelTarget = RunModelPathPolicy.shouldUseLocalModelPath(executionProviderId, finalLocalPath)
                     ? finalLocalPath
                     : modelId;
             List<tech.kayys.aqli.spi.tool.ToolDefinition> requestedTools =
@@ -1302,12 +1240,12 @@ public class RunCommand implements Runnable {
                                 chunkHandler::accept,
                                 () -> {
                                     liveAudioSink.close();
-                                    long duration = observedStreamDurationMillis(
+                                    long duration = RunStreamMetrics.observedStreamDurationMillis(
                                             streamStartTime, System.currentTimeMillis(), lastTokenTime);
                                     handleOutputs(imageBuffer, audioOutput, metricsRef.get());
                                     double tps = tokenCount.get() / (Math.max(1, duration) / 1000.0);
-                                    Double ttftMs = ttftMillis(metricsRef.get(), streamStartTime, firstTokenTime);
-                                    Map<String, Object> streamMetrics = observedStreamMetrics(
+                                    Double ttftMs = RunStreamMetrics.timeToFirstTokenMillis(metricsRef.get(), streamStartTime, firstTokenTime);
+                                    Map<String, Object> streamMetrics = RunStreamMetrics.observedStreamMetrics(
                                             effectiveExecutionRouteMetadata(metricsRef.get()),
                                             tokenCount.get(),
                                             duration,
@@ -1581,72 +1519,7 @@ public class RunCommand implements Runnable {
     }
 
     private boolean validateTtsAudioCliOptions() {
-        boolean ok = true;
-        if (audioRunOptions.format() != null && !audioRunOptions.format().isBlank()) {
-            ok &= TtsCliOptionsValidator.validateChoice(
-                    "--audio-format",
-                    audioRunOptions.format(),
-                    Set.of("wav", "flac", "mp3"),
-                    "wav, flac, mp3");
-        }
-        if (audioRunOptions.quality() != null && !audioRunOptions.quality().isBlank()) {
-            ok &= TtsCliOptionsValidator.validateChoice(
-                    "--audio-quality",
-                    audioRunOptions.quality(),
-                    Set.of("auto", "default", "compact", "small", "speech", "balanced", "standard", "high",
-                            "quality", "lossless", "archive", "flac"),
-                    "compact, speech, balanced, high, lossless");
-        }
-        if (audioRunOptions.channels() != null && !audioRunOptions.channels().isBlank()) {
-            ok &= TtsCliOptionsValidator.validateChoice(
-                    "--audio-channels",
-                    audioRunOptions.channels(),
-                    Set.of("auto", "1", "mono", "single", "2", "stereo", "dual-mono", "dual_mono",
-                            "native", "source", "raw"),
-                    "auto, mono, stereo, dual-mono, native");
-        }
-        if (audioRunOptions.codecDecode() != null && !audioRunOptions.codecDecode().isBlank()) {
-            ok &= TtsCliOptionsValidator.validateChoice(
-                    "--tts-codec-decode",
-                    audioRunOptions.codecDecode(),
-                    Set.of("auto", "full", "full_decode", "decode_full", "stream", "streaming", "step",
-                            "decode_step"),
-                    "auto, streaming, full");
-        }
-        if (audioRunOptions.bitrateKbps() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--audio-bitrate", audioRunOptions.bitrateKbps(), 8, 320, "kbps");
-        }
-        if (audioRunOptions.flacCompression() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--flac-compression", audioRunOptions.flacCompression(), 0, 8, "");
-        }
-        if (audioRunOptions.maxFrames() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--tts-max-frames", audioRunOptions.maxFrames(), 1, 4096, "frames");
-        }
-        if (audioRunOptions.maxSeconds() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--tts-max-seconds", audioRunOptions.maxSeconds(), 0.01, 300.0, "seconds");
-        }
-        if (audioRunOptions.streamChunkKb() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--audio-stream-chunk-kb", audioRunOptions.streamChunkKb(), 4, 1024, "KiB");
-        }
-        if (audioRunOptions.streamProgressFrames() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--tts-stream-progress-frames", audioRunOptions.streamProgressFrames(), 1, 4096, "frames");
-        }
-        if (audioRunOptions.fadeMs() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-fade-ms", audioRunOptions.fadeMs(), 0.0, 10_000.0, "ms");
-        }
-        if (audioRunOptions.trimDbfs() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-trim-db", audioRunOptions.trimDbfs(), -120.0, -0.1, "dBFS");
-        }
-        if (audioRunOptions.trimPaddingMs() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-trim-padding-ms", audioRunOptions.trimPaddingMs(), 0.0, 5_000.0, "ms");
-        }
-        if (audioRunOptions.peakDb() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-peak-db", audioRunOptions.peakDb(), -60.0, 0.0, "dBFS");
-        }
-        if (audioRunOptions.gainDb() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-gain-db", audioRunOptions.gainDb(), -60.0, 60.0, "dB");
-        }
-        return ok;
+        return TtsCliOptionsValidator.validateGenerationOptions(audioRunOptions);
     }
 
     AudioQualityPreset audioQualityPreset() {
@@ -1806,42 +1679,29 @@ public class RunCommand implements Runnable {
 
     private LocalModelIndex.Entry autoPullHfRepositoryForRunIfNeeded(String requestedModel, String preferredFormat)
             throws Exception {
-        String repoId = ModelSourceResolver.huggingFaceRepositoryId(requestedModel);
-        if (repoId == null || ModelSourceRoutingPolicy.isRemoteProvider(providerId) || isMcpProvider()) {
-            return null;
-        }
-
-        Optional<LocalModelIndex.Entry> existing = findLocalIndexEntry(repoId, preferredFormat);
-        if (existing.isPresent() && !modelRepositoryOptions.force()) {
-            return existing.get();
-        }
-
-        if (modelRepositoryOptions.offline()) {
-            System.err.println("Error: Model " + repoId
-                    + " is not installed locally, and --offline/--local disables automatic downloads.");
-            System.err.println("Run once online: aqli pull " + repoId);
-            return null;
-        }
-        String branch = modelRepositoryOptions.branch();
-        String revision = branch == null || branch.isBlank() ? "main" : branch.trim();
-        if (!ttsVoicesJsonOutput()) {
-            System.out.println("Model not found locally; pulling hf:" + repoId
-                    + ("main".equalsIgnoreCase(revision) ? "" : "@" + revision) + "...");
-        }
-        sdk.pullHuggingFaceModel(
-                HuggingFacePullRequest.builder()
-                        .modelSpec("hf:" + repoId)
-                        .revision(revision)
-                        .format(preferredFormat)
-                        .force(modelRepositoryOptions.force())
-                        .build(),
+        return HuggingFaceRunRepositoryResolver.resolve(
+                new HuggingFaceRunRepositoryResolver.Options(
+                        requestedModel,
+                        preferredFormat,
+                        providerId,
+                        isMcpProvider(),
+                        modelRepositoryOptions.offline(),
+                        modelRepositoryOptions.force(),
+                        modelRepositoryOptions.branch(),
+                        quietRouteResolutionOutput(),
+                        ttsVoicesJsonOutput()),
+                sdk,
+                this::findLocalIndexEntry,
+                LocalModelIndex::refreshFromDisk,
+                System.out::println,
+                System.err::println,
                 progress -> {
                     if (quietRouteResolutionOutput()) {
                         return;
                     }
                     if (progress.getTotal() > 0) {
                         System.out.printf("\r  Downloading %s: %3d%% (%d/%d MB)",
-                                repoId,
+                                ModelSourceResolver.huggingFaceRepositoryId(requestedModel),
                                 progress.getPercentComplete(),
                                 progress.getCompleted() / 1024 / 1024,
                                 progress.getTotal() / 1024 / 1024);
@@ -1850,18 +1710,6 @@ public class RunCommand implements Runnable {
                     }
                     System.out.flush();
                 });
-        if (!quietRouteResolutionOutput()) {
-            System.out.println();
-        }
-        LocalModelIndex.refreshFromDisk();
-
-        Optional<LocalModelIndex.Entry> downloaded = findLocalIndexEntry(repoId, preferredFormat);
-        if (downloaded.isPresent()) {
-            return downloaded.get();
-        }
-        throw new IllegalStateException("download finished, but no local"
-                + (preferredFormat == null ? "" : " " + preferredFormat)
-                + " artifact was indexed for " + repoId);
     }
 
     private Optional<LocalModelIndex.Entry> findLocalIndexEntry(String repoId, String preferredFormat) {
@@ -1895,8 +1743,8 @@ public class RunCommand implements Runnable {
             return;
         }
 
-        String effective = effectiveQuantizationStrategy(quantizeStrategy);
-        String effectiveKv = effectiveKvQuantization(quantizeKv);
+        String effective = RunModelPathPolicy.effectiveQuantizationStrategy(quantizeStrategy);
+        String effectiveKv = RunModelPathPolicy.effectiveKvQuantization(quantizeKv);
         System.out.println("Quantization: " + quantizeStrategy.toLowerCase()
                 + (effective.equalsIgnoreCase(quantizeStrategy) ? "" : " -> " + effective)
                 + " (" + quantizeBits + "-bit)");
@@ -1909,24 +1757,8 @@ public class RunCommand implements Runnable {
         System.out.println("--------------------------------------------------");
     }
 
-    private boolean shouldUseLocalModelPath(String providerId, String localPath) {
-        if (localPath == null || localPath.isBlank()) {
-            return false;
-        }
-        if (providerId == null || providerId.isBlank()) {
-            return false;
-        }
-        String normalized = providerId.trim().toLowerCase();
-        return normalized.equals("safetensor")
-                || normalized.equals("gguf")
-                || normalized.equals("native")
-                || normalized.equals("litert")
-                || normalized.equals("onnx")
-                || normalized.equals("libtorch");
-    }
-
     private boolean shouldUseDirectSafetensorRunPath(String currentProvider, String localPath) {
-        Path checkpointPath = resolveSafetensorCheckpointPath(localPath);
+        Path checkpointPath = RunModelPathPolicy.resolveSafetensorCheckpointPath(localPath);
         return DirectSafetensorRoutePolicy.shouldUseDirectRun(
                 currentProvider,
                 checkpointPath,
@@ -1949,29 +1781,6 @@ public class RunCommand implements Runnable {
                 resolveSafetensorCheckpointPath(localPath));
     }
 
-    private Path resolveSafetensorCheckpointPath(String localPath) {
-        if (localPath == null || localPath.isBlank()) {
-            return null;
-        }
-        try {
-            Path path = Path.of(localPath).toAbsolutePath().normalize();
-            if (Files.isDirectory(path)) {
-                return path;
-            }
-            if (!Files.isRegularFile(path)) {
-                return null;
-            }
-            String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
-            if (!name.endsWith(".safetensors")) {
-                return null;
-            }
-            Path parent = path.getParent();
-            return parent != null && Files.isDirectory(parent) ? parent : null;
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
     private DirectInferenceEngine directInferenceEngine() {
         if (directInferenceEngine != null) {
             return directInferenceEngine;
@@ -1984,26 +1793,6 @@ public class RunCommand implements Runnable {
         } catch (Exception ignored) {
         }
         return null;
-    }
-
-    private String effectiveQuantizationStrategy(String raw) {
-        String normalized = raw == null ? "" : raw.trim().toLowerCase();
-        return switch (normalized) {
-            case "turbo" -> "bnb";
-            case "gptq", "autoround" -> "int4";
-            default -> normalized;
-        };
-    }
-
-    private String effectiveKvQuantization(String raw) {
-        String normalized = raw == null ? "" : raw.trim().toLowerCase();
-        return switch (normalized) {
-            case "", "none" -> "off";
-            case "int8" -> "int8";
-            case "int4" -> "int4";
-            case "turbo" -> "int4";
-            default -> normalized;
-        };
     }
 
     private boolean isMcpProvider() {
@@ -2104,9 +1893,9 @@ public class RunCommand implements Runnable {
                 explicitLlamaCppEngine(),
                 forceGguf,
                 isGgufFormat(format),
-                looksLikeGgufPath(modelFile),
-                looksLikeGgufPath(modelPath),
-                looksLikeGgufPath(modelId));
+                RunModelPathPolicy.looksLikeGgufPath(modelFile),
+                RunModelPathPolicy.looksLikeGgufPath(modelPath),
+                RunModelPathPolicy.looksLikeGgufPath(modelId));
     }
 
     String[] buildStandaloneGgufStandaloneRunnerArgs() {
@@ -2251,7 +2040,7 @@ public class RunCommand implements Runnable {
 
     /** {@code --direct}, or {@code --java} on a safetensor checkpoint (same engine, same flag spirit as GGUF). */
     private boolean effectiveDirect(String localPath) {
-        return direct || (explicitJavaEngine() && isSafetensorModelPath(localPath));
+        return direct || (explicitJavaEngine() && RunModelPathPolicy.isSafetensorModelPath(localPath));
     }
 
     /** Why {@link DirectSafetensorRoutePolicy#shouldUseDirectRun} would decline, for an explicit --java. */
@@ -2485,86 +2274,12 @@ public class RunCommand implements Runnable {
                 outputTokens,
                 response.getDurationMs(),
                 tps,
-                ttftMillis(metadata),
+                RunStreamMetrics.timeToFirstTokenMillis(metadata),
                 audioResponse,
                 structuredOutput || isNoInfo() || presentationOptions.onlyText(),
                 responseDeliveryOptions.openAiSse() || responseDeliveryOptions.jsonOutput(),
                 isNoBanner());
     }
-
-    private static Double ttftMillis(Map<String, Object> metadata) {
-        return metadataDouble(metadata, "bench.ttft_ms");
-    }
-
-    private static Double ttftMillis(
-            Map<String, Object> metadata,
-            long streamStartTimeMs,
-            java.util.concurrent.atomic.AtomicLong firstTokenTimeMs) {
-        Double metadataTtft = ttftMillis(metadata);
-        if (metadataTtft != null) {
-            return metadataTtft;
-        }
-        long first = firstTokenTimeMs != null ? firstTokenTimeMs.get() : 0L;
-        if (first <= 0L || first < streamStartTimeMs) {
-            return null;
-        }
-        return (double) (first - streamStartTimeMs);
-    }
-
-    private static Map<String, Object> observedStreamMetrics(
-            Map<String, Object> metadata,
-            int outputTokens,
-            long durationMs,
-            Double ttftMs) {
-        Map<String, Object> metrics = metadata == null || metadata.isEmpty()
-                ? new LinkedHashMap<>()
-                : new LinkedHashMap<>(metadata);
-        if (outputTokens > 0) {
-            metrics.putIfAbsent("tokens.output", outputTokens);
-            double durationSeconds = Math.max(durationMs / 1000.0, 0.001);
-            metrics.putIfAbsent("bench.generation_tps", outputTokens / durationSeconds);
-            if (ttftMs != null) {
-                metrics.putIfAbsent("bench.ttft_ms", ttftMs);
-                if (outputTokens > 1 && durationMs > ttftMs) {
-                    metrics.putIfAbsent("bench.tpot_ms", (durationMs - ttftMs) / (outputTokens - 1));
-                }
-            }
-        } else if (ttftMs != null) {
-            metrics.putIfAbsent("bench.ttft_ms", ttftMs);
-        }
-        return metrics;
-    }
-
-    private static long observedStreamDurationMillis(
-            long streamStartTimeMs,
-            long completionTimeMs,
-            java.util.concurrent.atomic.AtomicLong lastTokenTimeMs) {
-        long last = lastTokenTimeMs != null ? lastTokenTimeMs.get() : 0L;
-        if (last >= streamStartTimeMs) {
-            return Math.max(1L, last - streamStartTimeMs);
-        }
-        return Math.max(1L, completionTimeMs - streamStartTimeMs);
-    }
-
-    private static Double metadataDouble(Map<String, Object> metadata, String key) {
-        if (metadata == null || metadata.isEmpty()) {
-            return null;
-        }
-        Object value = metadata.get(key);
-        if (value instanceof Number number) {
-            return number.doubleValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Double.parseDouble(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
-
-
 
     private void printExecutionRouteInfo(Map<String, Object> metadata) {
         ExecutionRouteTerminalRenderer.print(metadata, isNoBanner(), System.out::println);
@@ -2655,7 +2370,7 @@ public class RunCommand implements Runnable {
 
 
     private static double defaultedDouble(Map<String, Object> metadata, String key) {
-        Double value = metadataDouble(metadata, key);
+        Double value = RunStreamMetrics.metadataDouble(metadata, key);
         return value == null ? 0.0 : value;
     }
 
