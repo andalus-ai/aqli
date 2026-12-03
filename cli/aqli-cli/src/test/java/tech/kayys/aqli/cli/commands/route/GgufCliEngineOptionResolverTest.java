@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GgufCliEngineOptionResolverTest {
 
@@ -24,4 +25,14 @@ class GgufCliEngineOptionResolverTest {
     void preservesNullWhenNoEngineOptionWasProvided() {
         assertNull(GgufCliEngineOptionResolver.resolve(false, false, false, null));
     }
+    @Test
+    void detectsExplicitEngineFlagsAndNonBlankEngineValues() {
+        assertTrue(GgufCliEngineOptionResolver.isExplicit(true, false, false, null));
+        assertTrue(GgufCliEngineOptionResolver.isExplicit(false, true, false, null));
+        assertTrue(GgufCliEngineOptionResolver.isExplicit(false, false, true, null));
+        assertTrue(GgufCliEngineOptionResolver.isExplicit(false, false, false, " custom "));
+        assertFalse(GgufCliEngineOptionResolver.isExplicit(false, false, false, null));
+        assertFalse(GgufCliEngineOptionResolver.isExplicit(false, false, false, "  "));
+    }
+
 }
