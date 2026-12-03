@@ -3249,11 +3249,6 @@ public class FeaturesCommand implements Runnable {
                         + ", " + ADAPTER_SERVICE_ENTRY
                         + ", or " + MODEL_FAMILY_SERVICE_ENTRY);
             }
-        } else if (report.providers().isEmpty()) {
-            errors.add("Extension jar service entry has no providers");
-        } else {
-            validateServiceProviders(report.providers(), report.classPresence(),
-                    "Extension service provider", warnings, errors);
         }
         FeatureServiceProviderValidator.Result serviceValidation = FeatureServiceProviderValidator.validate(
                 List.of(
