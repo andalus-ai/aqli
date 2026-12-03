@@ -70,42 +70,35 @@ public final class MediaMetadataSidecarFiles {
     }
 
     /**
-     * Creates the destination's parent directories for a sidecar write.
-     * Read-only operations must not call this method.
-     */
-    public static void createSidecarParentDirectories(Path destination) throws IOException {
-        Objects.requireNonNull(destination, "destination");
-        Path target = destination.toAbsolutePath().normalize();
-        Path parent = target.getParent();
-        if (parent == null || target.getFileName() == null) {
-            throw new IOException("sidecar destination must be a file path: " + destination);
-        }
-        Files.createDirectories(parent);
-    }
-
-    /**
-     * Runs a complete sidecar operation under a JVM-local and operating-system file lock.
-     * The hidden sibling lock file is intentionally retained: deleting it can split concurrent
-     * processes across different inodes. Network filesystems may provide different lock semantics.
+     * Runs a complete sidecar operation while holding both a JVM-local and an operating-system
+     * file lock for the normalized destination path.
+     *
+     * <p>The lock file is a hidden sibling named {@code .<sidecar-name>.lock} and is intentionally
+     * retained after the operation. Deleting lock files can split concurrent processes across
+     * different inodes and invalidate mutual exclusion. Filesystem providers must support
+     * {@link FileChannel#lock()} for cross-process coordination; network filesystems may have
+     * provider-specific locking semantics.
+     *
+     * <p>The JVM-local lock prevents {@link java.nio.channels.OverlappingFileLockException} when
+     * multiple threads in this process contend for the same lock file. A fixed set of lock stripes
+     * bounds retained in-memory state; unrelated paths may occasionally share a stripe.
      */
     public static <T> T withSidecarLock(Path destination, SidecarOperation<T> operation) throws Exception {
         Objects.requireNonNull(destination, "destination");
         Objects.requireNonNull(operation, "operation");
+
         Path target = destination.toAbsolutePath().normalize();
         Path parent = target.getParent();
         if (parent == null || target.getFileName() == null) {
             throw new IOException("sidecar destination must be a file path: " + destination);
         }
-        if (!Files.isDirectory(parent)) {
-            throw new IOException("sidecar parent directory does not exist: " + parent);
-        }
 
-        Path canonicalParent = parent.toRealPath();
-        Path lockPath = canonicalParent.resolve("." + target.getFileName() + ".lock");
-        ReentrantLock processLock = SIDE_CAR_LOCKS[Math.floorMod(lockPath.hashCode(), SIDE_CAR_LOCKS.length)];
+        Files.createDirectories(parent);
+        Path lockPath = parent.resolve("." + target.getFileName() + ".lock");
+        ReentrantLock processLock = SIDE_CAR_LOCKS[Math.floorMod(target.hashCode(), SIDE_CAR_LOCKS.length)];
         processLock.lock();
         try (FileChannel channel = FileChannel.open(lockPath,
-                StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE);
              FileLock ignored = channel.lock()) {
             return operation.execute();
         } finally {
