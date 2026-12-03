@@ -20,6 +20,7 @@ import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
 import tech.kayys.aqli.cli.commands.features.install.FeatureSourcePackageProvenanceEnricher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockRepairService;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockVerifier;
+import tech.kayys.aqli.cli.commands.features.install.FeatureInstallTargetResolver;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
@@ -758,7 +759,8 @@ public class FeaturesCommand implements Runnable {
                     if (report.error() != null) {
                         throw new IllegalArgumentException("Extension jar is not readable: " + report.error());
                     }
-                    boolean pluginInstall = pluginInstallRequested(pluginDir, outputDir, report);
+                    boolean pluginInstall = FeatureInstallTargetResolver.pluginInstallRequested(
+                            pluginDir, outputDir, modelFamilyOnly(report));
                     FeatureJarValidation validation = validateArtifact(report, input.packageReport(), false);
                     List<String> installErrors = new ArrayList<>(validation.errors());
                     if (input.packageReport() != null) {
@@ -777,18 +779,19 @@ public class FeaturesCommand implements Runnable {
                         throw new IllegalArgumentException(String.join("; ", installErrors));
                     }
 
-                    Path targetDir = installTargetDirectory(outputDir, pluginDir, report);
-                    String filename = installedName == null || installedName.isBlank()
-                            ? input.defaultInstalledName()
-                            : installedName.trim();
-                    if (!Path.of(filename).getFileName().toString().equals(filename)) {
-                        throw new IllegalArgumentException("--as expects a filename, not a path: " + filename);
-                    }
-                    if (!filename.endsWith(".jar")) {
-                        filename = filename + ".jar";
-                    }
-                    Path target = normalize(targetDir.resolve(filename));
-                    ensureInside(targetDir, target);
+                    FeatureInstallTargetResolver.InstallTarget installTarget =
+                            FeatureInstallTargetResolver.resolve(
+                                    outputDir,
+                                    pluginDir,
+                                    installedName == null || installedName.isBlank()
+                                            ? input.defaultInstalledName()
+                                            : installedName.trim(),
+                                    modelFamilyOnly(report),
+                                    installDirectory(null),
+                                    pluginDirectory(null));
+                    Path targetDir = installTarget.directory();
+                    String filename = installTarget.filename();
+                    Path target = installTarget.path();
 
                     boolean existed = Files.exists(target);
                     if (existed && !force) {
