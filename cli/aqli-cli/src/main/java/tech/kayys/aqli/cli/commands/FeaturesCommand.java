@@ -3255,30 +3255,23 @@ public class FeaturesCommand implements Runnable {
             validateServiceProviders(report.providers(), report.classPresence(),
                     "Extension service provider", warnings, errors);
         }
-        if (report.hasAdapterServiceEntry()) {
-            if (report.adapterProviders().isEmpty()) {
-                errors.add("Extension adapter service entry has no providers");
-            } else {
-                validateServiceProviders(report.adapterProviders(), report.classPresence(),
-                        "Extension adapter provider", warnings, errors);
-            }
-        }
-        if (report.hasModelFamilyServiceEntry()) {
-            if (report.modelFamilyProviders().isEmpty()) {
-                errors.add("Extension model-family service entry has no providers");
-            } else {
-                validateServiceProviders(report.modelFamilyProviders(), report.classPresence(),
-                        "Extension model-family provider", warnings, errors);
-            }
-        }
-        if (report.hasAqliPluginServiceEntry()) {
-            if (report.aqliPluginProviders().isEmpty()) {
-                errors.add("Extension AqliPlugin service entry has no providers");
-            } else {
-                validateServiceProviders(report.aqliPluginProviders(), report.classPresence(),
-                        "Extension AqliPlugin provider", warnings, errors);
-            }
-        }
+        FeatureServiceProviderValidator.Result serviceValidation = FeatureServiceProviderValidator.validate(
+                List.of(
+                        new FeatureServiceProviderValidator.ServiceEntry(
+                                report.hasServiceEntry(), report.providers(),
+                                "Extension service provider", "Extension jar service entry has no providers"),
+                        new FeatureServiceProviderValidator.ServiceEntry(
+                                report.hasAdapterServiceEntry(), report.adapterProviders(),
+                                "Extension adapter provider", "Extension adapter service entry has no providers"),
+                        new FeatureServiceProviderValidator.ServiceEntry(
+                                report.hasModelFamilyServiceEntry(), report.modelFamilyProviders(),
+                                "Extension model-family provider", "Extension model-family service entry has no providers"),
+                        new FeatureServiceProviderValidator.ServiceEntry(
+                                report.hasAqliPluginServiceEntry(), report.aqliPluginProviders(),
+                                "Extension AqliPlugin provider", "Extension AqliPlugin service entry has no providers")),
+                report.classPresence());
+        warnings.addAll(serviceValidation.warnings());
+        errors.addAll(serviceValidation.errors());
         if (hasManifestModelFamilies) {
             if (!report.hasAqliPluginServiceEntry()) {
                 warnings.add("Model-family plugin jar has no " + AQLI_PLUGIN_SERVICE_ENTRY
@@ -3313,52 +3306,14 @@ public class FeaturesCommand implements Runnable {
             FeatureJarReport report,
             List<String> warnings,
             List<String> errors) {
-        if (report.pluginDescriptorError() != null && !report.pluginDescriptorError().isBlank()) {
-            errors.add("Plugin descriptor is not valid JSON: " + report.pluginDescriptorError());
-            return;
-        }
-        if (!report.hasPluginDescriptor()) {
-            return;
-        }
-        Map<String, Object> descriptor = report.pluginDescriptor();
-        String id = manifestValue(descriptor, "id");
-        if (id.isBlank()) {
-            warnings.add("Plugin descriptor is missing 'id'");
-        }
-        String mainClass = manifestValue(descriptor, "mainClass");
-        if (mainClass.isBlank()) {
-            warnings.add("Plugin descriptor is missing 'mainClass'");
-        } else if (!isJavaClassName(mainClass)) {
-            errors.add("Plugin descriptor mainClass is not a valid Java class name: " + mainClass);
-        } else if (Boolean.FALSE.equals(report.classPresence().get(mainClass))) {
-            errors.add("Plugin descriptor mainClass not found in jar: " + mainClass);
-        }
-        if (!mainClass.isBlank()
-                && report.hasAqliPluginServiceEntry()
-                && !report.aqliPluginProviders().contains(mainClass)) {
-            warnings.add("Plugin descriptor mainClass is not listed in AqliPlugin service providers: " + mainClass);
-        }
-    }
-
-    private static void validateServiceProviders(
-            List<String> providers,
-            Map<String, Boolean> classPresence,
-            String label,
-            List<String> warnings,
-            List<String> errors) {
-        Set<String> seen = new LinkedHashSet<>();
-        Set<String> duplicates = new LinkedHashSet<>();
-        for (String provider : providers) {
-            if (!seen.add(provider)) {
-                duplicates.add(provider);
-            }
-            if (!isJavaClassName(provider)) {
-                errors.add(label + " is not a valid Java class name: " + provider);
-            } else if (Boolean.FALSE.equals(classPresence.get(provider))) {
-                errors.add(label + " class not found in jar: " + provider);
-            }
-        }
-        duplicates.forEach(provider -> warnings.add(label + " is duplicated: " + provider));
+        FeaturePluginDescriptorValidator.Result validation = FeaturePluginDescriptorValidator.validate(
+                report.pluginDescriptor(),
+                report.pluginDescriptorError(),
+                report.classPresence(),
+                report.hasAqliPluginServiceEntry(),
+                report.aqliPluginProviders());
+        warnings.addAll(validation.warnings());
+        errors.addAll(validation.errors());
     }
 
     private static void validateManifest(
