@@ -47,36 +47,6 @@ final class StandaloneRunPolicy {
                 && simpleTextRun;
     }
 
-    static boolean shouldUseGgufStandalone(
-            boolean routeReportJson,
-            String prompt,
-            String providerId,
-            boolean ggufProvider,
-            boolean ggufPlugin,
-            boolean explicitGgufEngine,
-            boolean safetensorModel,
-            boolean explicitLlamaCppEngine,
-            boolean forceGguf,
-            boolean ggufFormat,
-            boolean ggufModelFile,
-            boolean ggufModelPath,
-            boolean ggufModelId) {
-        if (routeReportJson || !hasPrompt(prompt)) {
-            return false;
-        }
-        if (!isBlank(providerId) && !ggufProvider) {
-            return false;
-        }
-        return ggufProvider
-                || ggufPlugin
-                || (explicitGgufEngine && (!safetensorModel || explicitLlamaCppEngine))
-                || forceGguf
-                || ggufFormat
-                || ggufModelFile
-                || ggufModelPath
-                || ggufModelId;
-    }
-
     private static boolean hasPrompt(String value) {
         return value != null && !value.isBlank();
     }
