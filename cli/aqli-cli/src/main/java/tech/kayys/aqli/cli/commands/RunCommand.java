@@ -1800,12 +1800,12 @@ public class RunCommand implements Runnable {
     }
 
     boolean shouldUseStandaloneLiteRtRun(String localPath) {
-        return StandaloneRunPolicy.shouldUseLiteRtStandalone(
+        return LiteRtStandaloneRunCoordinator.shouldUse(
                 routeReportOptions.enabled(),
                 Boolean.parseBoolean(System.getProperty("aqli.cli.enable_standalone_litert_fast_path", "true")),
                 prompt,
                 providerId,
-                looksLikeLiteRtLmPath(localPath),
+                localPath,
                 isSimpleStandaloneTextRun());
     }
 
@@ -1815,11 +1815,14 @@ public class RunCommand implements Runnable {
     }
 
     private boolean tryStandaloneLiteRtRun(String localPath) {
-        if (!shouldUseStandaloneLiteRtRun(localPath)) {
-            return false;
-        }
-        return StandaloneLiteRtRunExecutor.execute(
-                buildStandaloneLiteRtRunArgs(localPath),
+        return LiteRtStandaloneRunCoordinator.execute(
+                routeReportOptions.enabled(),
+                Boolean.parseBoolean(System.getProperty("aqli.cli.enable_standalone_litert_fast_path", "true")),
+                prompt,
+                providerId,
+                localPath,
+                isSimpleStandaloneTextRun(),
+                this::buildStandaloneLiteRtRunArgs,
                 LiteRtLmStandaloneRunner::run,
                 this::requestProcessExit,
                 System::exit);
@@ -1996,19 +1999,6 @@ public class RunCommand implements Runnable {
                 && isBlank(ocrOutputOptions.overlayOutputPath());
     }
 
-
-    private static boolean looksLikeLiteRtLmPath(String localPath) {
-        if (localPath == null || localPath.isBlank()) {
-            return false;
-        }
-        try {
-            Path path = Path.of(localPath);
-            return Files.isRegularFile(path)
-                    && path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".litertlm");
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
