@@ -24,6 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import tech.kayys.aqli.media.metadata.MediaMetadataSidecarFiles;
 
 import tech.kayys.aqli.media.integrity.MediaFileIntegrity;
 import tech.kayys.aqli.media.metadata.MediaMetadataSidecarFiles;
@@ -132,6 +133,26 @@ class AudioMetadataSidecarStoreTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> AudioMetadataSidecarStore.verify(sidecar, null));
+    }
+
+    @Test
+    void leavesSidecarUnchangedWhenRefreshCannotFindOutput() throws Exception {
+        Path sidecar = tempDir.resolve("metadata.json");
+        String original = """
+                {
+                  "type": "aqli_audio_metadata",
+                  "schema_version": 1,
+                  "output_path": "missing.wav",
+                  "model": "preserve-this-model",
+                  "metadata": {"custom": "preserve-this-value"}
+                }
+                """;
+        Files.writeString(sidecar, original);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> AudioMetadataSidecarStore.refresh(sidecar, null));
+
+        assertEquals(original, Files.readString(sidecar));
     }
 
     @Test
