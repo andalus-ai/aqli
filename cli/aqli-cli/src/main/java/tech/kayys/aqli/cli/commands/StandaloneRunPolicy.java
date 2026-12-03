@@ -13,40 +13,6 @@ final class StandaloneRunPolicy {
     private StandaloneRunPolicy() {
     }
 
-    static boolean shouldUseLiteRtStandalone(
-            boolean routeReportJson,
-            boolean enabled,
-            String prompt,
-            String providerId,
-            boolean liteRtModelPath,
-            boolean simpleTextRun) {
-        return !routeReportJson
-                && enabled
-                && hasPrompt(prompt)
-                && isUnspecifiedOrLiteRtProvider(providerId)
-                && liteRtModelPath
-                && simpleTextRun;
-    }
-
-    static boolean shouldUseCachedGemma4LiteRtStandalone(
-            boolean enabled,
-            String modelId,
-            String modelFile,
-            String modelDir,
-            String modelPath,
-            String requestedProviderId,
-            boolean providerExplicit,
-            boolean simpleTextRun) {
-        return enabled
-                && hasPrompt(modelId)
-                && isBlank(modelFile)
-                && isBlank(modelDir)
-                && (modelPath == null || modelPath.isEmpty())
-                && isUnspecifiedOrLiteRtProvider(requestedProviderId)
-                && (!providerExplicit || isLiteRtProvider(requestedProviderId))
-                && simpleTextRun;
-    }
-
     private static boolean hasPrompt(String value) {
         return value != null && !value.isBlank();
     }
