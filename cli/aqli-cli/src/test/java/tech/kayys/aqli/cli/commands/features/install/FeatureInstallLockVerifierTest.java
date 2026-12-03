@@ -63,18 +63,18 @@ class FeatureInstallLockVerifierTest {
             zip.closeEntry();
         }
 
-        Map<String, Object> sourcePackage = Map.of(
-                "path", packagePath.toString(),
-                "sha256", "wrong-package-hash",
-                "size_bytes", 1L,
-                "manifest_entry", "aqli-package.json",
-                "artifact_entry", "lib/demo.jar",
-                "artifact_sha256", "wrong-artifact-hash",
-                "artifact_size_bytes", 1L,
-                "id", "expected-id",
-                "name", "Demo",
-                "version", "1.0",
-                "kind", "extension");
+        Map<String, Object> sourcePackage = Map.ofEntries(
+                Map.entry("path", packagePath.toString()),
+                Map.entry("sha256", "wrong-package-hash"),
+                Map.entry("size_bytes", 1L),
+                Map.entry("manifest_entry", "aqli-package.json"),
+                Map.entry("artifact_entry", "lib/demo.jar"),
+                Map.entry("artifact_sha256", "wrong-artifact-hash"),
+                Map.entry("artifact_size_bytes", 1L),
+                Map.entry("id", "expected-id"),
+                Map.entry("name", "Demo"),
+                Map.entry("version", "1.0"),
+                Map.entry("kind", "extension"));
         Map<String, Object> lockEntry = Map.of(
                 "sha256", sha256(jarBytes),
                 "size_bytes", (long) jarBytes.length,
