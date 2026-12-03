@@ -37,7 +37,7 @@ public final class FeaturePluginDescriptorValidator {
         String mainClass = value(descriptor, "mainClass");
         if (mainClass.isBlank()) {
             warnings.add("Plugin descriptor is missing 'mainClass'");
-        } else if (!isJavaClassName(mainClass)) {
+        } else if (!FeatureJavaClassNameValidator.isValid(mainClass)) {
             errors.add("Plugin descriptor mainClass is not a valid Java class name: " + mainClass);
         } else if (Boolean.FALSE.equals(classPresence == null ? null : classPresence.get(mainClass))) {
             errors.add("Plugin descriptor mainClass not found in jar: " + mainClass);
@@ -55,26 +55,6 @@ public final class FeaturePluginDescriptorValidator {
         return raw == null ? "" : String.valueOf(raw).trim();
     }
 
-    private static boolean isJavaClassName(String value) {
-        if (value == null || value.isBlank() || value.contains("..")) {
-            return false;
-        }
-        String[] parts = value.split("\\.");
-        if (parts.length == 0) {
-            return false;
-        }
-        for (String part : parts) {
-            if (part.isBlank() || !Character.isJavaIdentifierStart(part.charAt(0))) {
-                return false;
-            }
-            for (int i = 1; i < part.length(); i++) {
-                if (!Character.isJavaIdentifierPart(part.charAt(i))) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
 
     public record Result(List<String> warnings, List<String> errors) {
         public Result {
