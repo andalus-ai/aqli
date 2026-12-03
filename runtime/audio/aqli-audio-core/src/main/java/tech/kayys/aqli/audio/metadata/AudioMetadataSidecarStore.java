@@ -3,6 +3,7 @@ package tech.kayys.aqli.audio.metadata;
 import tech.kayys.aqli.media.integrity.MediaFileIntegrity;
 import tech.kayys.aqli.media.metadata.MediaMetadataSidecarFiles;
 
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -41,18 +42,6 @@ public final class AudioMetadataSidecarStore {
                 () -> writeUnlocked(request));
     }
 
-    private static WriteResult writeUnlocked(WriteRequest request) throws Exception {
-        Path audioPath = request.audioPath().toAbsolutePath().normalize();
-        Path sidecarPath = request.sidecarPath().toAbsolutePath().normalize();
-        if (audioPath.equals(sidecarPath)) {
-            return new WriteResult(sidecarPath, true);
-        }
-        MediaMetadataSidecarFiles.createSidecarParentDirectories(sidecarPath);
-        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
-                () -> writeUnlocked(request));
-    }
-
-    private static WriteResult writeUnlocked(WriteRequest request) throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("type", "aqli_audio_metadata");
         payload.put("schema_version", 2);
@@ -74,8 +63,8 @@ public final class AudioMetadataSidecarStore {
         payload.put("replay_command", request.replayCommand());
         payload.put("metadata", request.metadata() == null ? Map.of() : new LinkedHashMap<>(request.metadata()));
 
-        MediaMetadataSidecarFiles.writeWithAtomicMoveFallback(sidecarPath,
-                MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(payload));
+        MediaMetadataSidecarFiles.writeAtomically(
+                sidecarPath, MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(payload));
         return new WriteResult(sidecarPath, false);
     }
 
@@ -129,8 +118,8 @@ public final class AudioMetadataSidecarStore {
         root.put("output_size_bytes", sizeBytes);
         root.put("output_sha256", sha256);
 
-        MediaMetadataSidecarFiles.writeWithAtomicMoveFallback(sidecarPath,
-                MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(root));
+        MediaMetadataSidecarFiles.writeAtomically(
+                sidecarPath, MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(root));
         return new RefreshResult(sidecarPath.toAbsolutePath().normalize(),
                 audioPath.toAbsolutePath().normalize(), sizeBytes, sha256);
     }
