@@ -33,7 +33,7 @@ class FeatureSourcePackageProvenanceEnricherTest {
         Map<?, ?> enriched = (Map<?, ?>) repaired.get("source_package");
         assertEquals("legacy-id", enriched.get("id"));
         assertEquals("demo.jar", enriched.get("install_filename"));
-        assertEquals("demo-extension", enriched.get("name"));
+        assertEquals("Demo Extension", enriched.get("name"));
         assertEquals("1.2.3", enriched.get("version"));
         assertEquals("model-family", enriched.get("kind"));
         assertEquals(sha256(artifact), enriched.get("artifact_sha256"));
