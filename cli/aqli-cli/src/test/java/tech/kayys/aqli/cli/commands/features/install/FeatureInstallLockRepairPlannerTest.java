@@ -128,32 +128,33 @@ class FeatureInstallLockRepairPlannerTest {
     }
 
     private static Map<String, Object> entry(Path jar, String hash) {
-        return Map.of(
-                "path", jar.toAbsolutePath().normalize().toString(),
-                "sha256", hash,
-                "size_bytes", 12L,
-                "providers", List.of("provider.A"),
-                "adapter_providers", List.of(),
-                "model_family_providers", List.of(),
-                "aqli_plugin_providers", List.of(),
-                "plugin_id", "demo",
-                "plugin_name", "Demo",
-                "plugin_version", "1.0",
-                "plugin_main_class", "example.Demo",
-                "feature_id", "demo",
-                "feature_name", "Demo",
-                "feature_version", "1.0",
-                "pipelines", List.of(),
-                "model_family_ids", List.of(),
-                "model_family_tokenizer_kinds", List.of(),
-                "model_family_tokenizer_metadata_statuses", List.of(),
-                "model_family_tokenizer_metadata_pending_reasons", Map.of(),
-                "tokenizer_kind", "",
-                "tokenizer_kinds", List.of(),
-                "tokenizer_metadata_status", "",
-                "tokenizer_metadata_pending_reason", "",
-                "capabilities", List.of("text"),
-                "capability_kinds", List.of("generation"));
+        Map<String, Object> value = new java.util.LinkedHashMap<>();
+        value.put("path", jar.toAbsolutePath().normalize().toString());
+        value.put("sha256", hash);
+        value.put("size_bytes", 12L);
+        value.put("providers", List.of("provider.A"));
+        value.put("adapter_providers", List.of());
+        value.put("model_family_providers", List.of());
+        value.put("aqli_plugin_providers", List.of());
+        value.put("plugin_id", "demo");
+        value.put("plugin_name", "Demo");
+        value.put("plugin_version", "1.0");
+        value.put("plugin_main_class", "example.Demo");
+        value.put("feature_id", "demo");
+        value.put("feature_name", "Demo");
+        value.put("feature_version", "1.0");
+        value.put("pipelines", List.of());
+        value.put("model_family_ids", List.of());
+        value.put("model_family_tokenizer_kinds", List.of());
+        value.put("model_family_tokenizer_metadata_statuses", List.of());
+        value.put("model_family_tokenizer_metadata_pending_reasons", Map.of());
+        value.put("tokenizer_kind", "");
+        value.put("tokenizer_kinds", List.of());
+        value.put("tokenizer_metadata_status", "");
+        value.put("tokenizer_metadata_pending_reason", "");
+        value.put("capabilities", List.of("text"));
+        value.put("capability_kinds", List.of("generation"));
+        return value;
     }
 
     private static void assertOperation(
