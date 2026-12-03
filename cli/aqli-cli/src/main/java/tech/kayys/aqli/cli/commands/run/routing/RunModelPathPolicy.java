@@ -4,11 +4,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
+import tech.kayys.aqli.cli.commands.route.SafetensorCompatibilityPreflightValidator;
+
 /**
- * Pure CLI-facing model path and format policy used while resolving a run target.
+ * Resolves CLI model references and normalizes run-specific format options.
  *
- * <p>This policy does not download, convert, load, or execute a model. It only
- * normalizes user-supplied references and identifies local checkpoint paths.</p>
+ * <p>This policy does not download, convert, load, or execute models. It keeps
+ * local-path recognition and CLI option aliases out of the command coordinator.</p>
  */
 public final class RunModelPathPolicy {
 
@@ -56,8 +58,7 @@ public final class RunModelPathPolicy {
     public static boolean isSafetensorModelPath(String localPath) {
         Path checkpoint = resolveSafetensorCheckpointPath(localPath);
         return checkpoint != null
-                && tech.kayys.aqli.cli.commands.route.SafetensorCompatibilityPreflightValidator
-                        .isSafetensorCheckpointDir(checkpoint.toString());
+                && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(checkpoint.toString());
     }
 
     public static boolean looksLikeGgufPath(String value) {

@@ -24,6 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import tech.kayys.aqli.media.metadata.MediaMetadataSidecarFiles;
 
 import tech.kayys.aqli.media.integrity.MediaFileIntegrity;
 import tech.kayys.aqli.media.metadata.MediaMetadataSidecarFiles;
