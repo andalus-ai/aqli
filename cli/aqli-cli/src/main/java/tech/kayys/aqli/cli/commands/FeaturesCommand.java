@@ -24,7 +24,6 @@ import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackExecutor;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackTargetResolver;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackBackupResolver;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackService;
-import tech.kayys.aqli.cli.commands.features.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldKindCatalog;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator.ScaffoldDefinition;
