@@ -21,6 +21,7 @@ import tech.kayys.aqli.cli.commands.features.install.FeatureSourcePackageProvena
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockRepairService;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockVerifier;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallTargetResolver;
+import tech.kayys.aqli.cli.commands.features.install.FeaturePackageJarConsistencyValidator;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
@@ -3206,68 +3207,13 @@ public class FeaturesCommand implements Runnable {
     private static List<String> packageJarConsistencyWarnings(
             ExtensionPackageReader.PackageReport packageReport,
             FeatureJarReport report) {
-        if (packageReport == null || report == null || !report.hasManifest()) {
+        if (report == null || !report.hasManifest()) {
             return List.of();
         }
-        List<String> warnings = new ArrayList<>();
-        Map<String, Object> packageManifest = packageReport.manifest() == null
-                ? Map.of()
-                : packageReport.manifest();
-        Map<String, Object> jarManifest = report.manifest();
-        appendPackageJarFieldWarning(packageManifest, jarManifest, "id", warnings);
-        appendPackageJarFieldWarning(packageManifest, jarManifest, "name", warnings);
-        appendPackageJarFieldWarning(packageManifest, jarManifest, "version", warnings);
-        appendPackageJarRequiresWarnings(packageManifest, jarManifest, warnings);
-        Map<String, Object> artifact = ExtensionPackageReader.packageJarArtifact(packageManifest);
-        String expectedManifest = manifestValue(artifact, "manifest");
-        if (!expectedManifest.isBlank()
-                && report.manifestEntryName() != null
-                && !expectedManifest.equals(report.manifestEntryName())) {
-            warnings.add("Extension package artifact manifest differs from jar manifest entry: package "
-                    + expectedManifest + ", jar " + report.manifestEntryName());
-        }
-        return List.copyOf(warnings);
-    }
-
-    private static void appendPackageJarFieldWarning(
-            Map<String, Object> packageManifest,
-            Map<String, Object> jarManifest,
-            String key,
-            List<String> warnings) {
-        String packageValue = manifestValue(packageManifest, key);
-        if (packageValue.isBlank()) {
-            return;
-        }
-        String jarValue = manifestValue(jarManifest, key);
-        if (!packageValue.equals(jarValue)) {
-            warnings.add("Extension package " + key + " differs from jar manifest " + key + ": package "
-                    + packageValue + ", jar " + firstNonBlank(jarValue, "<blank>"));
-        }
-    }
-
-    private static void appendPackageJarRequiresWarnings(
-            Map<String, Object> packageManifest,
-            Map<String, Object> jarManifest,
-            List<String> warnings) {
-        Map<String, String> packageRequires = stringMap(packageManifest.get("requires"));
-        if (packageRequires.isEmpty()) {
-            return;
-        }
-        Map<String, String> jarRequires = stringMap(jarManifest.get("requires"));
-        for (Map.Entry<String, String> entry : packageRequires.entrySet()) {
-            String key = entry.getKey();
-            String packageValue = entry.getValue();
-            if (!jarRequires.containsKey(key)) {
-                warnings.add("Extension package requires." + key + " is missing from jar manifest requires");
-                continue;
-            }
-            String jarValue = jarRequires.get(key);
-            if (!packageValue.equals(jarValue)) {
-                warnings.add("Extension package requires." + key
-                        + " differs from jar manifest requires." + key + ": package "
-                        + packageValue + ", jar " + firstNonBlank(jarValue, "<blank>"));
-            }
-        }
+        return FeaturePackageJarConsistencyValidator.validate(
+                packageReport == null ? null : packageReport.manifest(),
+                report.manifest(),
+                report.manifestEntryName());
     }
 
     private static FeatureJarValidation validateJar(FeatureJarReport report, boolean strict) {
