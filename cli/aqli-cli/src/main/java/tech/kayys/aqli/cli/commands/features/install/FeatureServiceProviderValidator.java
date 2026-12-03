@@ -36,7 +36,7 @@ public final class FeatureServiceProviderValidator {
                 if (!seen.add(provider)) {
                     duplicates.add(provider);
                 }
-                if (!isJavaClassName(provider)) {
+                if (!FeatureJavaClassNameValidator.isValid(provider)) {
                     errors.add(entry.label() + " is not a valid Java class name: " + provider);
                 } else if (Boolean.FALSE.equals(knownClasses.get(provider))) {
                     errors.add(entry.label() + " class not found in jar: " + provider);
@@ -47,26 +47,6 @@ public final class FeatureServiceProviderValidator {
         return new Result(warnings, errors);
     }
 
-    private static boolean isJavaClassName(String value) {
-        if (value == null || value.isBlank() || value.contains("..")) {
-            return false;
-        }
-        String[] parts = value.split("\\.");
-        if (parts.length == 0) {
-            return false;
-        }
-        for (String part : parts) {
-            if (part.isBlank() || !Character.isJavaIdentifierStart(part.charAt(0))) {
-                return false;
-            }
-            for (int i = 1; i < part.length(); i++) {
-                if (!Character.isJavaIdentifierPart(part.charAt(i))) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
 
     public record ServiceEntry(
             boolean present,
