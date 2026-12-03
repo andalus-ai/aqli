@@ -3324,11 +3324,11 @@ public class FeaturesCommand implements Runnable {
                 Set.of("TEXT", "IMAGE", "AUDIO", "VIDEO", "STRUCTURED"));
         warnings.addAll(schema.warnings());
         errors.addAll(schema.errors());
+        FeatureRuntimeContext runtime = runtimeCompatibilityContext();
         ManifestRuntimeCompatibilityValidator.Result compatibility = ManifestRuntimeCompatibilityValidator.validate(
                 manifest,
                 new ManifestRuntimeCompatibilityValidator.RuntimeContext(
-                        runtimeCompatibilityContext().aqliVersion(),
-                        runtimeCompatibilityContext().javaVersion()));
+                        runtime.aqliVersion(), runtime.javaVersion()));
         warnings.addAll(compatibility.warnings());
         errors.addAll(compatibility.errors());
         if (manifestCapabilities(manifest).isEmpty()) {
