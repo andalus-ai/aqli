@@ -16,6 +16,12 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 /**
  * Persists image metadata sidecars and validates the integrity of their output artifacts.
  * CLI option interpretation and presentation remain in the command layer.
+ *
+ * <p>Operations replace complete sidecar documents. A refresh reads the existing document,
+ * updates integrity fields, and then writes the replacement; concurrent refreshes or writes to
+ * the same sidecar are not serialized and may overwrite one another. Callers that require
+ * read-modify-write isolation must coordinate the complete store operation, not only the final
+ * filesystem replacement.
  */
 public final class ImageMetadataSidecarStore {
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -25,6 +31,17 @@ public final class ImageMetadataSidecarStore {
 
     public static WriteResult write(WriteRequest request) throws Exception {
         return MediaMetadataSidecarFiles.withSidecarLock(request.sidecarPath(),
+                () -> writeUnlocked(request));
+    }
+
+    private static WriteResult writeUnlocked(WriteRequest request) throws Exception {
+        Path imagePath = request.imagePath().toAbsolutePath().normalize();
+        Path sidecarPath = request.sidecarPath().toAbsolutePath().normalize();
+        if (imagePath.equals(sidecarPath)) {
+            return new WriteResult(sidecarPath, true);
+        }
+        MediaMetadataSidecarFiles.createSidecarParentDirectories(sidecarPath);
+        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
                 () -> writeUnlocked(request));
     }
 
@@ -100,6 +117,12 @@ public final class ImageMetadataSidecarStore {
     }
 
     public static RefreshResult refresh(Path sidecarPath, Path outputOverride) throws Exception {
+        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
+                () -> refreshUnlocked(sidecarPath, outputOverride));
+    }
+
+    private static RefreshResult refreshUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
+        requireRegularFile(sidecarPath, "image metadata file not found: ");
         return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
                 () -> refreshUnlocked(sidecarPath, outputOverride));
     }
