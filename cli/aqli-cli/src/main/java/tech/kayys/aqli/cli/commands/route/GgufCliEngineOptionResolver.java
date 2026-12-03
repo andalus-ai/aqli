@@ -10,6 +10,17 @@ public final class GgufCliEngineOptionResolver {
     private GgufCliEngineOptionResolver() {
     }
 
+    public static boolean isExplicit(
+            boolean benchmark,
+            boolean javaNative,
+            boolean llamaCpp,
+            String engine) {
+        return benchmark
+                || javaNative
+                || llamaCpp
+                || (engine != null && !engine.isBlank());
+    }
+
     public static String resolve(
             boolean benchmark,
             boolean javaNative,
