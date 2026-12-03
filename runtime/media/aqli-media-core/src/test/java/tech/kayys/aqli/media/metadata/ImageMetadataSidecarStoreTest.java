@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import tech.kayys.aqli.media.metadata.MediaMetadataSidecarFiles;
 import tech.kayys.aqli.media.integrity.MediaFileIntegrity;
 
+
 class ImageMetadataSidecarStoreTest {
     @TempDir
     Path tempDir;
@@ -82,6 +83,26 @@ class ImageMetadataSidecarStoreTest {
         assertEquals(image.toAbsolutePath().normalize(), result.sidecarPath());
         assertEquals("image-bytes", Files.readString(image));
         assertFalse(Files.exists(tempDir.resolve(".generated.png.lock")));
+    }
+
+    @Test
+    void leavesSidecarUnchangedWhenRefreshCannotFindOutput() throws Exception {
+        Path sidecar = tempDir.resolve("metadata.json");
+        String original = """
+                {
+                  "type": "aqli_image_metadata",
+                  "schema_version": 1,
+                  "output_path": "missing.png",
+                  "model": "preserve-this-model",
+                  "metadata": {"custom": "preserve-this-value"}
+                }
+                """;
+        Files.writeString(sidecar, original);
+
+        assertThrows(ImageMetadataSidecarStore.ImageMetadataSidecarException.class,
+                () -> ImageMetadataSidecarStore.refresh(sidecar, null));
+
+        assertEquals(original, Files.readString(sidecar));
     }
 
     @Test
@@ -240,71 +261,43 @@ class ImageMetadataSidecarStoreTest {
         assertEquals(MediaFileIntegrity.sha256Hex(image), payload.path("output_sha256").asText());
     }
 
-
     @Test
     void imageStoreWaitsForAnotherProcessesSidecarTransaction() throws Exception {
         Path output = tempDir.resolve("cross-process.png");
         Path sidecar = tempDir.resolve("cross-process-metadata.json");
-        Path release = tempDir.resolve("release-store-writer");
         Path started = tempDir.resolve("store-writer-started");
         Path completed = tempDir.resolve("store-writer-completed");
         Files.writeString(output, "cross-process-image-output");
-
         String java = Path.of(System.getProperty("java.home"), "bin",
                 System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java").toString();
-        String testClasses = Path.of(StoreWriteProcess.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI()).toString();
-        String storeClasses = Path.of(ImageMetadataSidecarStore.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI()).toString();
-        String lockClasses = Path.of(MediaMetadataSidecarFiles.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI()).toString();
-        String integrityClasses = Path.of(MediaFileIntegrity.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI()).toString();
-        String jacksonClasses = String.join(File.pathSeparator,
-                Path.of(ObjectMapper.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString(),
-                Path.of(JsonFactory.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString(),
-                Path.of(JsonProperty.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString());
         String classpath = String.join(File.pathSeparator, System.getProperty("java.class.path"),
-                testClasses, storeClasses, lockClasses, integrityClasses, jacksonClasses);
-
+                codeSource(StoreWriteProcess.class), codeSource(ImageMetadataSidecarStore.class),
+                codeSource(MediaMetadataSidecarFiles.class), codeSource(MediaFileIntegrity.class),
+                codeSource(ObjectMapper.class), codeSource(JsonFactory.class), codeSource(JsonProperty.class));
+        Process[] child = new Process[1];
         try {
             MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> {
-                Process child = new ProcessBuilder(java, "-cp", classpath,
-                        StoreWriteProcess.class.getName(), output.toString(), sidecar.toString(),
-                        started.toString(), completed.toString())
-                        .redirectErrorStream(true).start();
-                try {
-                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-                    while (!Files.exists(started) && child.isAlive() && System.nanoTime() < deadline) {
-                        Thread.sleep(20);
-                    }
-                    assertTrue(Files.exists(started), "child process should start its store write");
-                    Thread.sleep(200);
-                    assertFalse(Files.exists(completed),
-                            "store write must wait while another process owns the sidecar transaction");
-                } catch (Exception failure) {
-                    child.destroyForcibly();
-                    throw failure;
-                }
-                Files.writeString(release, "release");
-                try {
-                    if (!child.waitFor(10, TimeUnit.SECONDS)) {
-                        child.destroyForcibly();
-                        throw new IOException("child store writer timed out");
-                    }
-                    assertEquals(0, child.exitValue());
-                    assertTrue(Files.exists(completed));
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    child.destroyForcibly();
-                    throw new IOException("interrupted while waiting for child store writer", interrupted);
-                }
+                child[0] = new ProcessBuilder(java, "-cp", classpath, StoreWriteProcess.class.getName(),
+                        output.toString(), sidecar.toString(), started.toString(), completed.toString())
+                        .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                awaitFile(started, child[0], "child process should start its store write");
+                pause(200, "interrupted while checking cross-process store lock contention");
+                assertFalse(Files.exists(completed),
+                        "store write must wait while another process owns the sidecar transaction");
                 return null;
             });
+            try {
+                assertTrue(child[0].waitFor(10, TimeUnit.SECONDS),
+                        "child store writer should finish after lock release");
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException("interrupted while waiting for child store writer", interrupted);
+            }
+            assertEquals(0, child[0].exitValue());
+            assertTrue(Files.exists(completed));
         } finally {
-            Files.writeString(release, "release");
+            terminate(child[0]);
         }
-
         JsonNode payload = mapper.readTree(sidecar.toFile());
         assertEquals("child-model", payload.path("model").asText());
         assertEquals("child-provider", payload.path("provider").asText());
@@ -327,6 +320,30 @@ class ImageMetadataSidecarStoreTest {
                         List.of("child"), "child replay", Map.of("origin", "child")));
             Files.createFile(completed);
         }
+    }
+
+    @Test
+    void releasesSidecarTransactionWhenAtomicWriteFails() throws Exception {
+        Path output = tempDir.resolve("generated.png");
+        Path sidecarDirectory = Files.createDirectory(tempDir.resolve("metadata.json"));
+        Files.writeString(output, "image-bytes");
+        assertThrows(IOException.class, () -> ImageMetadataSidecarStore.write(
+                new ImageMetadataSidecarStore.WriteRequest(output, sidecarDirectory, "demo", "java", "standalone",
+                        "prompt", "png", null, null, null, null, null, List.of(), "aqli run --model demo", Map.of())));
+        assertEquals("released",
+                MediaMetadataSidecarFiles.withSidecarLock(sidecarDirectory, () -> "released"));
+        assertTrue(Files.isDirectory(sidecarDirectory));
+    }
+
+
+    @Test
+    void missingSidecarRefreshDoesNotCreateLockFile() {
+        Path sidecar = tempDir.resolve("missing-image-metadata.json");
+
+        assertThrows(ImageMetadataSidecarStore.ImageMetadataSidecarException.class,
+                () -> ImageMetadataSidecarStore.refresh(sidecar, null));
+
+        assertFalse(Files.exists(tempDir.resolve(".missing-image-metadata.json.lock")));
     }
 
 }

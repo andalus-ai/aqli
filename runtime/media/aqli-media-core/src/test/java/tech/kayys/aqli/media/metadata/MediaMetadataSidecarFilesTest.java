@@ -13,6 +13,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CountDownLatch;
@@ -25,6 +30,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class MediaMetadataSidecarFilesTest {
 
     @TempDir
@@ -211,7 +217,9 @@ class MediaMetadataSidecarFilesTest {
 
             @Override
             public void replace(Path source, Path target) throws IOException {
-                Files.move(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                synchronized (replacementLock) {
+                    Files.move(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
             }
 
             @Override
@@ -468,6 +476,82 @@ class MediaMetadataSidecarFilesTest {
     }
 
     @Test
+    void sidecarLockSerializesConcurrentOperationsAndRetainsLockFile() throws Exception {
+        Path sidecar = tempDir.resolve("metadata.json");
+        CountDownLatch firstEntered = new CountDownLatch(1);
+        CountDownLatch secondAttempting = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+        CountDownLatch secondEntered = new CountDownLatch(1);
+        AtomicInteger activeOperations = new AtomicInteger();
+        AtomicInteger maximumConcurrentOperations = new AtomicInteger();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first = executor.submit(() -> {
+                try {
+                    MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> {
+                        int active = activeOperations.incrementAndGet();
+                        maximumConcurrentOperations.accumulateAndGet(active, Math::max);
+                        firstEntered.countDown();
+                        try {
+                            if (!releaseFirst.await(10, TimeUnit.SECONDS)) {
+                                throw new IOException("timed out waiting to release first sidecar operation");
+                            }
+                        } finally {
+                            activeOperations.decrementAndGet();
+                        }
+                        return null;
+                    });
+                } catch (Exception failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+
+            assertTrue(firstEntered.await(10, TimeUnit.SECONDS), "first operation should acquire the lock");
+            Future<?> second = executor.submit(() -> {
+                secondAttempting.countDown();
+                try {
+                    MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> {
+                        int active = activeOperations.incrementAndGet();
+                        maximumConcurrentOperations.accumulateAndGet(active, Math::max);
+                        secondEntered.countDown();
+                        activeOperations.decrementAndGet();
+                        return null;
+                    });
+                } catch (Exception failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+
+            assertTrue(secondAttempting.await(10, TimeUnit.SECONDS));
+            assertEquals(1, secondEntered.getCount(), "second operation must wait while first holds the lock");
+            releaseFirst.countDown();
+            first.get(10, TimeUnit.SECONDS);
+            second.get(10, TimeUnit.SECONDS);
+        } finally {
+            releaseFirst.countDown();
+            executor.shutdownNow();
+        }
+
+        assertEquals(1, maximumConcurrentOperations.get(), "operations for one sidecar must not overlap");
+        assertTrue(Files.exists(tempDir.resolve(".metadata.json.lock")),
+                "stable lock file must remain to preserve cross-process coordination");
+    }
+
+    @Test
+    void sidecarLockIsReleasedWhenOperationFails() throws Exception {
+        Path sidecar = tempDir.resolve("metadata.json");
+        IOException expected = new IOException("forced sidecar operation failure");
+
+        IOException thrown = assertThrows(IOException.class,
+                () -> MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> {
+                    throw expected;
+                }));
+
+        assertSame(expected, thrown);
+        assertEquals("completed", MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> "completed"));
+    }
+
+    @Test
     void writesUtf8ContentBeforeReplacingDestination() throws Exception {
         Path sidecar = tempDir.resolve("metadata.json");
         String content = "{\"prompt\":\"こんにちは 🌳\"}";
@@ -476,4 +560,54 @@ class MediaMetadataSidecarFilesTest {
 
         assertEquals(content, Files.readString(sidecar));
     }
+
+void sidecarLockIsReleasedWhenAtomicReplacementFails() throws Exception {
+        Path destinationDirectory = Files.createDirectory(tempDir.resolve("blocked-sidecar.json"));
+
+        assertThrows(IOException.class, () -> MediaMetadataSidecarFiles.withSidecarLock(
+                destinationDirectory, () -> {
+                    MediaMetadataSidecarFiles.writeWithAtomicMoveFallback(destinationDirectory, "content");
+                    return null;
+                }));
+
+        assertEquals("released",
+                MediaMetadataSidecarFiles.withSidecarLock(destinationDirectory, () -> "released"));
+        assertTrue(Files.isDirectory(destinationDirectory));
+    }
+
+
+void sidecarLockRejectsSymbolicLinkLockFile() throws Exception {
+        Path sidecar = tempDir.resolve("metadata.json");
+        Path externalFile = tempDir.resolve("external-target");
+        Path lockFile = tempDir.resolve(".metadata.json.lock");
+        Files.writeString(externalFile, "must-not-be-opened-for-locking");
+        try {
+            Files.createSymbolicLink(lockFile, externalFile);
+        } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
+            assumeTrue(false, "symbolic links are unavailable on this filesystem");
+        }
+
+        assertThrows(IOException.class,
+                () -> MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> "unreachable"));
+        assertEquals("must-not-be-opened-for-locking", Files.readString(externalFile));
+    }
+
+
+void sidecarLockResolvesSymbolicLinkParentToCanonicalLockFile() throws Exception {
+        Path realDirectory = Files.createDirectory(tempDir.resolve("real"));
+        Path aliasDirectory = tempDir.resolve("alias");
+        try {
+            Files.createSymbolicLink(aliasDirectory, realDirectory);
+        } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
+            assumeTrue(false, "symbolic links are unavailable on this filesystem");
+        }
+
+        MediaMetadataSidecarFiles.withSidecarLock(aliasDirectory.resolve("metadata.json"), () -> "locked");
+
+        assertTrue(Files.exists(realDirectory.resolve(".metadata.json.lock")));
+        try (java.util.stream.Stream<Path> files = Files.list(realDirectory)) {
+            assertEquals(1, files.count(), "only the canonical lock file should be created");
+        }
+    }
+
 }
