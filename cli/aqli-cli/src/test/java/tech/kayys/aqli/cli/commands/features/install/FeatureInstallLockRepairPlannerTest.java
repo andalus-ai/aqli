@@ -69,7 +69,7 @@ class FeatureInstallLockRepairPlannerTest {
                 List.of(new FeatureInstallLockRepairPlanner.JarState(
                         jar, previous, entry(jar, "same-hash"), preserved, "")), "", false);
 
-        assertFalse(plan.changed());
+        assertTrue(plan.changed());
         assertEquals(preserved, plan.entries().get("plugin.jar"));
         assertOperation(plan, "lock_enrich_package", "changed");
     }
