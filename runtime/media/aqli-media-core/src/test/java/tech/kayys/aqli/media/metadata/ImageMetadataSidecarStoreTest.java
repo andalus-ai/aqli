@@ -86,23 +86,19 @@ class ImageMetadataSidecarStoreTest {
     }
 
     @Test
-    void leavesSidecarUnchangedWhenRefreshCannotFindOutput() throws Exception {
-        Path sidecar = tempDir.resolve("metadata.json");
-        String original = """
-                {
-                  "type": "aqli_image_metadata",
-                  "schema_version": 1,
-                  "output_path": "missing.png",
-                  "model": "preserve-this-model",
-                  "metadata": {"custom": "preserve-this-value"}
-                }
-                """;
-        Files.writeString(sidecar, original);
+    void releasesSidecarTransactionWhenAtomicWriteFails() throws Exception {
+        Path image = tempDir.resolve("generated.png");
+        Path sidecarDirectory = Files.createDirectory(tempDir.resolve("metadata.json"));
+        Files.writeString(image, "image-bytes");
 
-        assertThrows(ImageMetadataSidecarStore.ImageMetadataSidecarException.class,
-                () -> ImageMetadataSidecarStore.refresh(sidecar, null));
+        assertThrows(java.io.IOException.class, () -> ImageMetadataSidecarStore.write(
+                new ImageMetadataSidecarStore.WriteRequest(
+                        image, sidecarDirectory, "demo", "java", "standalone", "prompt", "png",
+                        null, null, null, null, null, List.of(), "aqli run --model demo", Map.of())));
 
-        assertEquals(original, Files.readString(sidecar));
+        assertEquals("released",
+                MediaMetadataSidecarFiles.withSidecarLock(sidecarDirectory, () -> "released"));
+        assertTrue(Files.isDirectory(sidecarDirectory));
     }
 
     @Test

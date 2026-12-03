@@ -36,17 +36,6 @@ public final class ImageMetadataSidecarStore {
             return new WriteResult(sidecarPath, true);
         }
         MediaMetadataSidecarFiles.createSidecarParentDirectories(sidecarPath);
-        return MediaMetadataSidecarFiles.withSidecarLock(request.sidecarPath(),
-                () -> writeUnlocked(request));
-    }
-
-    private static WriteResult writeUnlocked(WriteRequest request) throws Exception {
-        Path imagePath = request.imagePath().toAbsolutePath().normalize();
-        Path sidecarPath = request.sidecarPath().toAbsolutePath().normalize();
-        if (imagePath.equals(sidecarPath)) {
-            return new WriteResult(sidecarPath, true);
-        }
-        MediaMetadataSidecarFiles.createSidecarParentDirectories(sidecarPath);
         return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
                 () -> writeUnlocked(request));
     }
@@ -88,6 +77,10 @@ public final class ImageMetadataSidecarStore {
     }
 
     public static VerificationResult verify(Path sidecarPath, Path outputOverride) throws Exception {
+        return verifyUnlocked(sidecarPath, outputOverride);
+    }
+
+    private static VerificationResult verifyUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
         requireRegularFile(sidecarPath, "Error: image metadata file not found: ");
         JsonNode root = readObject(sidecarPath, "Error: invalid image metadata file: ");
 
