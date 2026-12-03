@@ -249,7 +249,10 @@ public final class FeatureInstallLockRepairPlanner {
             List<Operation> operations,
             boolean changed) {
         public Plan {
-            entries = copyEntries(entries);
+            Map<String, Map<String, Object>> immutable = new LinkedHashMap<>();
+            copyEntries(entries).forEach((key, value) ->
+                    immutable.put(key, java.util.Collections.unmodifiableMap(value)));
+            entries = java.util.Collections.unmodifiableMap(immutable);
             operations = operations == null ? List.of() : List.copyOf(operations);
         }
     }
