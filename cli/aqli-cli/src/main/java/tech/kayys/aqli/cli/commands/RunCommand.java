@@ -1879,7 +1879,7 @@ public class RunCommand implements Runnable {
     }
 
     boolean shouldUseStandaloneGgufRun() {
-        return StandaloneRunPolicy.shouldUseGgufStandalone(
+        return GgufStandaloneRunPolicy.shouldUse(new GgufStandaloneRunPolicy.Request(
                 routeReportOptions.enabled(),
                 prompt,
                 providerId,
@@ -1892,7 +1892,7 @@ public class RunCommand implements Runnable {
                 isGgufFormat(format),
                 RunModelPathPolicy.looksLikeGgufPath(modelFile),
                 RunModelPathPolicy.looksLikeGgufPath(modelPath),
-                RunModelPathPolicy.looksLikeGgufPath(modelId));
+                RunModelPathPolicy.looksLikeGgufPath(modelId)));
     }
 
     String[] buildStandaloneGgufStandaloneRunnerArgs() {
