@@ -26,13 +26,13 @@ final class LiteRtStandaloneRunCoordinator {
             String providerId,
             String localPath,
             boolean simpleTextRun) {
-        return StandaloneRunPolicy.shouldUseLiteRtStandalone(
+        return LiteRtStandaloneRunPolicy.shouldUse(new LiteRtStandaloneRunPolicy.Request(
                 routeReportJson,
                 enabled,
                 prompt,
                 providerId,
                 isLiteRtModelFile(localPath),
-                simpleTextRun);
+                simpleTextRun));
     }
 
     static boolean execute(
