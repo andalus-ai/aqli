@@ -22,6 +22,7 @@ import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockRepairSer
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockVerifier;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallTargetResolver;
 import tech.kayys.aqli.cli.commands.features.install.FeaturePackageJarConsistencyValidator;
+import tech.kayys.aqli.cli.commands.features.install.FeatureJavaClassNameValidator;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
@@ -3487,7 +3488,7 @@ public class FeaturesCommand implements Runnable {
                 if (FeatureAdapterKinds.PIPELINE.equals(kind) || MODEL_FAMILY_KIND.equals(kind)) {
                     warnings.add(prefix + " is missing 'class'");
                 }
-            } else if (!isJavaClassName(className)) {
+            } else if (!FeatureJavaClassNameValidator.isValid(className)) {
                 warnings.add(prefix + " class is not a valid Java class name: " + className);
             } else if (Boolean.FALSE.equals(report.classPresence().get(className))) {
                 warnings.add(prefix + " class not found in jar: " + className);
@@ -4520,26 +4521,6 @@ public class FeaturesCommand implements Runnable {
         return value != null && value.matches("[a-z0-9][a-z0-9._-]*");
     }
 
-    private static boolean isJavaClassName(String value) {
-        if (value == null || value.isBlank() || value.contains("..")) {
-            return false;
-        }
-        String[] parts = value.split("\\.");
-        if (parts.length == 0) {
-            return false;
-        }
-        for (String part : parts) {
-            if (part.isBlank() || !Character.isJavaIdentifierStart(part.charAt(0))) {
-                return false;
-            }
-            for (int i = 1; i < part.length(); i++) {
-                if (!Character.isJavaIdentifierPart(part.charAt(i))) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
 
     private static String simpleClassName(String className) {
         int dot = className == null ? -1 : className.lastIndexOf('.');
