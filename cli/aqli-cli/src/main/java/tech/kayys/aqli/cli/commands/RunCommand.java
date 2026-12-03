@@ -1946,23 +1946,24 @@ public class RunCommand implements Runnable {
     }
 
     private boolean isSimpleStandaloneTextRun() {
-        return isBlank(systemPromptOptions.systemPrompt())
-                && isBlank(textRunOptions.grammar())
-                && isBlank(conversationSessionOptions.sessionId())
-                && isBlank(toolInvocationOptions.toolChoice())
-                && isBlank(retrievalContextOptions.embeddingModel())
-                && isBlank(visionInputOptions.inputImagePath())
-                && isEmpty(toolInvocationOptions.toolFiles())
-                && isEmpty(toolInvocationOptions.mcpTools())
-                && isEmpty(retrievalContextOptions.contexts())
-                && isEmpty(retrievalContextOptions.files())
-                && isEmpty(visionInputOptions.inputImagePaths())
-                && !responseDeliveryOptions.jsonOutput()
-                && !responseDeliveryOptions.openAiSse()
-                && !visionInputOptions.ocrMode()
-                && !ocrOutputOptions.structuredJson()
-                && isBlank(ocrOutputOptions.jsonOutputPath())
-                && isBlank(ocrOutputOptions.overlayOutputPath());
+        return StandaloneTextRunPolicy.isEligible(new StandaloneTextRunPolicy.Request(
+                systemPromptOptions.systemPrompt(),
+                textRunOptions.grammar(),
+                conversationSessionOptions.sessionId(),
+                toolInvocationOptions.toolChoice(),
+                retrievalContextOptions.embeddingModel(),
+                visionInputOptions.inputImagePath(),
+                isEmpty(toolInvocationOptions.toolFiles()),
+                isEmpty(toolInvocationOptions.mcpTools()),
+                isEmpty(retrievalContextOptions.contexts()),
+                isEmpty(retrievalContextOptions.files()),
+                isEmpty(visionInputOptions.inputImagePaths()),
+                responseDeliveryOptions.jsonOutput(),
+                responseDeliveryOptions.openAiSse(),
+                visionInputOptions.ocrMode(),
+                ocrOutputOptions.structuredJson(),
+                ocrOutputOptions.jsonOutputPath(),
+                ocrOutputOptions.overlayOutputPath()));
     }
 
 
