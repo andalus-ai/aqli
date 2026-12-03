@@ -18,7 +18,6 @@ import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
 import tech.kayys.aqli.cli.commands.features.install.FeatureSourcePackageProvenanceEnricher;
-import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockRepairPlanner;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockRepairService;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockVerifier;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
