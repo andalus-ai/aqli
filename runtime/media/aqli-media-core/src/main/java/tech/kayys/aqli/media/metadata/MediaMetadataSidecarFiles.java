@@ -56,6 +56,12 @@ public final class MediaMetadataSidecarFiles {
      * not serialize callers or protect read-modify-write sequences performed before this method is
      * called. Callers that need to prevent lost updates must coordinate the complete transaction.
      *
+     * <p>Each invocation creates its own sibling temporary file, so concurrent invocations do not
+     * share temporary state. When multiple invocations target the same destination, each successful
+     * replacement publishes one complete payload; the last successful move wins. This method does
+     * not serialize callers or protect read-modify-write sequences performed before this method is
+     * called. Callers that need to prevent lost updates must coordinate the complete transaction.
+     *
      * <p>The temporary file contents are forced before replacement. The parent directory is not
      * synchronized, so this method does not promise directory-entry durability across power loss.
      */
@@ -80,18 +86,17 @@ public final class MediaMetadataSidecarFiles {
     /**
      * Runs a complete sidecar operation under a JVM-local and operating-system file lock.
      * The hidden sibling lock file is intentionally retained: deleting it can split concurrent
-     * processes across different inodes. Network filesystems may provide different lock semantics.
+     * processes across different inodes. Parent-directory aliases are resolved before selecting
+     * the lock identity. Network filesystems may provide different lock semantics.
      */
     public static <T> T withSidecarLock(Path destination, SidecarOperation<T> operation) throws Exception {
         Objects.requireNonNull(destination, "destination");
         Objects.requireNonNull(operation, "operation");
+
         Path target = destination.toAbsolutePath().normalize();
         Path parent = target.getParent();
         if (parent == null || target.getFileName() == null) {
             throw new IOException("sidecar destination must be a file path: " + destination);
-        }
-        if (!Files.isDirectory(parent)) {
-            throw new IOException("sidecar parent directory does not exist: " + parent);
         }
 
         Path canonicalParent = parent.toRealPath();
