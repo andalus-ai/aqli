@@ -11,7 +11,6 @@ import tech.kayys.aqli.cli.commands.route.ExecutionRouteTerminalRenderer;
 import tech.kayys.aqli.cli.commands.route.GgufRouteAliasPolicy;
 import tech.kayys.aqli.cli.commands.route.SafetensorEngineHintPolicy;
 import tech.kayys.aqli.cli.commands.route.GgufCliEngineOptionResolver;
-import tech.kayys.aqli.cli.commands.route.GgufCliBackendOptionResolver;
 import tech.kayys.aqli.cli.commands.audio.TtsCliOptionsValidator.AudioQualityPreset;
 import tech.kayys.aqli.sdk.route.*;
 import tech.kayys.aqli.safetensor.engine.route.*;
