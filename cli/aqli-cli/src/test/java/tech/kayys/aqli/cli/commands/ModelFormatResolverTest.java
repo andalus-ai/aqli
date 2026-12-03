@@ -37,7 +37,6 @@ class ModelFormatResolverTest {
         assertFalse(ModelFormatResolver.looksLikeOnnxModelReference(null));
     }
 
-
     @Test
     void appliesOnnxResolutionPrecedenceWithoutOverridingExplicitChoices() {
         assertTrue(ModelFormatResolver.shouldPreferOnnxResolution("hf:onnx-community/model", null, null));
@@ -53,11 +52,24 @@ class ModelFormatResolverTest {
     }
 
     @Test
-    void mapsFormatsToDefaultProvidersAndNormalizesProviderAliases() {
+    void mapsCanonicalFormatsAndEverySupportedAliasToDefaultProviders() {
+        assertEquals("gguf", ModelFormatResolver.providerForFormat("GGUF"));
         assertEquals("safetensor", ModelFormatResolver.providerForFormat("safetensors"));
+        assertEquals("safetensor", ModelFormatResolver.providerForFormat("SafeTensor"));
         assertEquals("libtorch", ModelFormatResolver.providerForFormat("torchscript"));
+        assertEquals("libtorch", ModelFormatResolver.providerForFormat("PTH"));
+        assertEquals("libtorch", ModelFormatResolver.providerForFormat("pt"));
+        assertEquals("libtorch", ModelFormatResolver.providerForFormat("pytorch"));
         assertEquals("litert", ModelFormatResolver.providerForFormat("tflite"));
+        assertEquals("litert", ModelFormatResolver.providerForFormat("LiteRTLM"));
+        assertEquals("litert", ModelFormatResolver.providerForFormat("task"));
+        assertEquals("onnx", ModelFormatResolver.providerForFormat("ONNX"));
         assertNull(ModelFormatResolver.providerForFormat("unknown"));
+        assertNull(ModelFormatResolver.providerForFormat(" "));
+    }
+
+    @Test
+    void normalizesProviderAliases() {
         assertEquals("libtorch", ModelFormatResolver.normalizeProvider(" PyTorch "));
         assertEquals("cuda", ModelFormatResolver.normalizeProvider("CUDA"));
         assertNull(ModelFormatResolver.normalizeProvider(null));
