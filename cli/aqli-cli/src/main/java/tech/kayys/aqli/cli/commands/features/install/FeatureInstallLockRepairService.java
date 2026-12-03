@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -155,7 +156,7 @@ public final class FeatureInstallLockRepairService {
 
     public record JarInspection(boolean readable, Map<String, Object> entry, String error) {
         public JarInspection {
-            entry = entry == null ? Map.of() : Map.copyOf(entry);
+            entry = entry == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(entry));
             error = error == null ? "" : error;
         }
 
