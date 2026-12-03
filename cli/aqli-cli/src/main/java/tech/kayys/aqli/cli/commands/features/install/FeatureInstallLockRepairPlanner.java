@@ -214,7 +214,44 @@ public final class FeatureInstallLockRepairPlanner {
     }
 
     private static Map<String, Object> copyEntry(Map<String, Object> entry) {
-        return entry == null ? new LinkedHashMap<>() : new LinkedHashMap<>(entry);
+        Map<String, Object> copy = new LinkedHashMap<>();
+        if (entry != null) entry.forEach((key, value) -> copy.put(key, copyValue(value)));
+        return copy;
+    }
+
+    private static Object copyValue(Object value) {
+        if (value instanceof Map<?, ?> raw) {
+            Map<String, Object> copy = new LinkedHashMap<>();
+            raw.forEach((key, item) -> {
+                if (key != null) copy.put(String.valueOf(key), copyValue(item));
+            });
+            return copy;
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(FeatureInstallLockRepairPlanner::copyValue)
+                    .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        }
+        return value;
+    }
+
+    private static Map<String, Object> immutableEntry(Map<String, Object> entry) {
+        Map<String, Object> immutable = new LinkedHashMap<>();
+        if (entry != null) entry.forEach((key, value) -> immutable.put(key, immutableValue(value)));
+        return java.util.Collections.unmodifiableMap(immutable);
+    }
+
+    private static Object immutableValue(Object value) {
+        if (value instanceof Map<?, ?> raw) {
+            Map<String, Object> immutable = new LinkedHashMap<>();
+            raw.forEach((key, item) -> {
+                if (key != null) immutable.put(String.valueOf(key), immutableValue(item));
+            });
+            return java.util.Collections.unmodifiableMap(immutable);
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(FeatureInstallLockRepairPlanner::immutableValue).toList();
+        }
+        return value;
     }
 
     public record JarState(
@@ -250,8 +287,7 @@ public final class FeatureInstallLockRepairPlanner {
             boolean changed) {
         public Plan {
             Map<String, Map<String, Object>> immutable = new LinkedHashMap<>();
-            copyEntries(entries).forEach((key, value) ->
-                    immutable.put(key, java.util.Collections.unmodifiableMap(value)));
+            if (entries != null) entries.forEach((key, value) -> immutable.put(key, immutableEntry(value)));
             entries = java.util.Collections.unmodifiableMap(immutable);
             operations = operations == null ? List.of() : List.copyOf(operations);
         }
