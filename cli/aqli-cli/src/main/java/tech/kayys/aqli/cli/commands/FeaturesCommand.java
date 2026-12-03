@@ -22,6 +22,7 @@ import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockRepairSer
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockVerifier;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallTargetResolver;
 import tech.kayys.aqli.cli.commands.features.install.FeaturePackageJarConsistencyValidator;
+import tech.kayys.aqli.cli.commands.features.install.ManifestSchemaValidator;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
@@ -3249,36 +3250,24 @@ public class FeaturesCommand implements Runnable {
                         + ", " + ADAPTER_SERVICE_ENTRY
                         + ", or " + MODEL_FAMILY_SERVICE_ENTRY);
             }
-        } else if (report.providers().isEmpty()) {
-            errors.add("Extension jar service entry has no providers");
-        } else {
-            validateServiceProviders(report.providers(), report.classPresence(),
-                    "Extension service provider", warnings, errors);
         }
-        if (report.hasAdapterServiceEntry()) {
-            if (report.adapterProviders().isEmpty()) {
-                errors.add("Extension adapter service entry has no providers");
-            } else {
-                validateServiceProviders(report.adapterProviders(), report.classPresence(),
-                        "Extension adapter provider", warnings, errors);
-            }
-        }
-        if (report.hasModelFamilyServiceEntry()) {
-            if (report.modelFamilyProviders().isEmpty()) {
-                errors.add("Extension model-family service entry has no providers");
-            } else {
-                validateServiceProviders(report.modelFamilyProviders(), report.classPresence(),
-                        "Extension model-family provider", warnings, errors);
-            }
-        }
-        if (report.hasAqliPluginServiceEntry()) {
-            if (report.aqliPluginProviders().isEmpty()) {
-                errors.add("Extension AqliPlugin service entry has no providers");
-            } else {
-                validateServiceProviders(report.aqliPluginProviders(), report.classPresence(),
-                        "Extension AqliPlugin provider", warnings, errors);
-            }
-        }
+        FeatureServiceProviderValidator.Result serviceValidation = FeatureServiceProviderValidator.validate(
+                List.of(
+                        new FeatureServiceProviderValidator.ServiceEntry(
+                                report.hasServiceEntry(), report.providers(),
+                                "Extension service provider", "Extension jar service entry has no providers"),
+                        new FeatureServiceProviderValidator.ServiceEntry(
+                                report.hasAdapterServiceEntry(), report.adapterProviders(),
+                                "Extension adapter provider", "Extension adapter service entry has no providers"),
+                        new FeatureServiceProviderValidator.ServiceEntry(
+                                report.hasModelFamilyServiceEntry(), report.modelFamilyProviders(),
+                                "Extension model-family provider", "Extension model-family service entry has no providers"),
+                        new FeatureServiceProviderValidator.ServiceEntry(
+                                report.hasAqliPluginServiceEntry(), report.aqliPluginProviders(),
+                                "Extension AqliPlugin provider", "Extension AqliPlugin service entry has no providers")),
+                report.classPresence());
+        warnings.addAll(serviceValidation.warnings());
+        errors.addAll(serviceValidation.errors());
         if (hasManifestModelFamilies) {
             if (!report.hasAqliPluginServiceEntry()) {
                 warnings.add("Model-family plugin jar has no " + AQLI_PLUGIN_SERVICE_ENTRY
@@ -3313,52 +3302,14 @@ public class FeaturesCommand implements Runnable {
             FeatureJarReport report,
             List<String> warnings,
             List<String> errors) {
-        if (report.pluginDescriptorError() != null && !report.pluginDescriptorError().isBlank()) {
-            errors.add("Plugin descriptor is not valid JSON: " + report.pluginDescriptorError());
-            return;
-        }
-        if (!report.hasPluginDescriptor()) {
-            return;
-        }
-        Map<String, Object> descriptor = report.pluginDescriptor();
-        String id = manifestValue(descriptor, "id");
-        if (id.isBlank()) {
-            warnings.add("Plugin descriptor is missing 'id'");
-        }
-        String mainClass = manifestValue(descriptor, "mainClass");
-        if (mainClass.isBlank()) {
-            warnings.add("Plugin descriptor is missing 'mainClass'");
-        } else if (!isJavaClassName(mainClass)) {
-            errors.add("Plugin descriptor mainClass is not a valid Java class name: " + mainClass);
-        } else if (Boolean.FALSE.equals(report.classPresence().get(mainClass))) {
-            errors.add("Plugin descriptor mainClass not found in jar: " + mainClass);
-        }
-        if (!mainClass.isBlank()
-                && report.hasAqliPluginServiceEntry()
-                && !report.aqliPluginProviders().contains(mainClass)) {
-            warnings.add("Plugin descriptor mainClass is not listed in AqliPlugin service providers: " + mainClass);
-        }
-    }
-
-    private static void validateServiceProviders(
-            List<String> providers,
-            Map<String, Boolean> classPresence,
-            String label,
-            List<String> warnings,
-            List<String> errors) {
-        Set<String> seen = new LinkedHashSet<>();
-        Set<String> duplicates = new LinkedHashSet<>();
-        for (String provider : providers) {
-            if (!seen.add(provider)) {
-                duplicates.add(provider);
-            }
-            if (!isJavaClassName(provider)) {
-                errors.add(label + " is not a valid Java class name: " + provider);
-            } else if (Boolean.FALSE.equals(classPresence.get(provider))) {
-                errors.add(label + " class not found in jar: " + provider);
-            }
-        }
-        duplicates.forEach(provider -> warnings.add(label + " is duplicated: " + provider));
+        FeaturePluginDescriptorValidator.Result validation = FeaturePluginDescriptorValidator.validate(
+                report.pluginDescriptor(),
+                report.pluginDescriptorError(),
+                report.classPresence(),
+                report.hasAqliPluginServiceEntry(),
+                report.aqliPluginProviders());
+        warnings.addAll(validation.warnings());
+        errors.addAll(validation.errors());
     }
 
     private static void validateManifest(
@@ -3366,20 +3317,22 @@ public class FeaturesCommand implements Runnable {
             List<String> warnings,
             List<String> errors) {
         Map<String, Object> manifest = report.manifest();
-        warnIfMissing(manifest, warnings, "id");
-        warnIfMissing(manifest, warnings, "name");
-        warnIfMissing(manifest, warnings, "version");
-        String featureId = manifestValue(manifest, "id");
-        if (!featureId.isBlank() && !isFeatureId(featureId)) {
-            warnings.add("Extension manifest id should use lowercase letters, numbers, dot, underscore, or dash: " + featureId);
-        }
-        validateManifestRequires(manifest, warnings, errors);
-        List<Map<String, Object>> capabilities = manifestCapabilities(manifest);
-        if (capabilities.isEmpty()) {
-            warnings.add("Extension manifest has no pipelines, model_families, capabilities, or adapters");
+        ManifestSchemaValidator.Result schema = ManifestSchemaValidator.validate(
+                manifest,
+                report.classPresence(),
+                Set.of("TEXT", "IMAGE", "AUDIO", "VIDEO", "STRUCTURED"));
+        warnings.addAll(schema.warnings());
+        errors.addAll(schema.errors());
+        FeatureRuntimeContext runtime = runtimeCompatibilityContext();
+        ManifestRuntimeCompatibilityValidator.Result compatibility = ManifestRuntimeCompatibilityValidator.validate(
+                manifest,
+                new ManifestRuntimeCompatibilityValidator.RuntimeContext(
+                        runtime.aqliVersion(), runtime.javaVersion()));
+        warnings.addAll(compatibility.warnings());
+        errors.addAll(compatibility.errors());
+        if (manifestCapabilities(manifest).isEmpty()) {
             return;
         }
-        validateManifestCapabilities(capabilities, report, warnings);
         List<String> pipelineClasses = manifestPipelineClasses(manifest);
         if (!pipelineClasses.isEmpty()) {
             for (String provider : report.providers()) {
@@ -3430,149 +3383,6 @@ public class FeaturesCommand implements Runnable {
                 warnings.add("Plugin descriptor mainClass is not listed in manifest model_families: "
                         + pluginMainClass);
             }
-        }
-    }
-
-    private static void validateManifestRequires(
-            Map<String, Object> manifest,
-            List<String> warnings,
-            List<String> errors) {
-        Object rawRequires = manifest == null ? null : manifest.get("requires");
-        if (rawRequires == null) {
-            warnings.add("Extension manifest has no 'requires' compatibility metadata");
-            return;
-        }
-        if (!(rawRequires instanceof Map<?, ?> rawMap)) {
-            warnings.add("Extension manifest 'requires' should be an object");
-            return;
-        }
-
-        Map<String, Object> requires = new LinkedHashMap<>();
-        rawMap.forEach((key, value) -> {
-            if (key != null) {
-                requires.put(String.valueOf(key).trim(), value);
-            }
-        });
-        FeatureRuntimeContext runtime = runtimeCompatibilityContext();
-        boolean hasAqliRequirement = false;
-        hasAqliRequirement |= validateVersionRequirement(
-                requires, "aqli", runtime.aqliVersion(), "Aqli", warnings, errors);
-        hasAqliRequirement |= validateVersionRequirement(
-                requires, "aqli_runtime", runtime.aqliVersion(), "Aqli runtime", warnings, errors);
-        hasAqliRequirement |= validateVersionRequirement(
-                requires, "aqli_cli", runtime.aqliVersion(), "Aqli CLI", warnings, errors);
-        hasAqliRequirement |= validateVersionRequirement(
-                requires, "aqli_spi", runtime.aqliVersion(), "Aqli SPI", warnings, errors);
-        if (!hasAqliRequirement) {
-            warnings.add("Extension manifest 'requires' does not declare Aqli runtime or SPI compatibility");
-        }
-        validateVersionRequirement(requires, "java", runtime.javaVersion(), "Java", warnings, errors);
-    }
-
-    private static boolean validateVersionRequirement(
-            Map<String, Object> requires,
-            String key,
-            String actual,
-            String label,
-            List<String> warnings,
-            List<String> errors) {
-        if (requires == null || !requires.containsKey(key)) {
-            return false;
-        }
-        String requirement = String.valueOf(requires.get(key) == null ? "" : requires.get(key)).trim();
-        if (requirement.isBlank()) {
-            warnings.add("Extension manifest requires." + key + " is blank");
-            return true;
-        }
-        VersionRequirementCheck check = checkVersionRequirement(actual, requirement);
-        if (!check.understood()) {
-            warnings.add("Extension requires " + key + " version '" + requirement
-                    + "' but Aqli could not parse this constraint; current " + label + " version is " + actual);
-        } else if (!check.compatible()) {
-            errors.add("Extension requires " + key + " " + requirement
-                    + " but current " + label + " version is " + actual);
-        }
-        return true;
-    }
-
-    private static void validateManifestPipelines(
-            List<Map<String, Object>> pipelines,
-            FeatureJarReport report,
-            List<String> warnings) {
-        validateManifestCapabilities(pipelines, report, warnings);
-    }
-
-    private static void validateManifestCapabilities(
-            List<Map<String, Object>> capabilities,
-            FeatureJarReport report,
-            List<String> warnings) {
-        Set<String> pipelineIds = new LinkedHashSet<>();
-        Set<String> duplicateIds = new LinkedHashSet<>();
-        for (int i = 0; i < capabilities.size(); i++) {
-            Map<String, Object> capability = capabilities.get(i);
-            String source = firstNonBlank(manifestValue(capability, "_manifest_source"), "capabilities");
-            String kind = manifestCapabilityKind(capability);
-            String prefix = "Extension manifest " + source + "[" + i + "]";
-            String id = manifestValue(capability, "id");
-            if (id.isBlank()) {
-                warnings.add(prefix + " is missing 'id'");
-            } else {
-                String duplicateKey = kind + ":" + id;
-                if (!pipelineIds.add(duplicateKey)) {
-                    duplicateIds.add(duplicateKey);
-                }
-                if (!isFeatureId(id)) {
-                    warnings.add(prefix + " id should use lowercase letters, numbers, dot, underscore, or dash: " + id);
-                }
-            }
-            String rawKind = firstNonBlank(
-                    manifestValue(capability, "kind"),
-                    manifestValue(capability, "type"),
-                    manifestValue(capability, "domain"));
-            if (!rawKind.isBlank() && !rawKind.equals(kind)) {
-                warnings.add(prefix + " kind should normalize cleanly to lowercase letters, numbers, dot, or dash: " + rawKind);
-            }
-            String className = manifestValue(capability, "class");
-            if (className.isBlank()) {
-                if (FeatureAdapterKinds.PIPELINE.equals(kind) || MODEL_FAMILY_KIND.equals(kind)) {
-                    warnings.add(prefix + " is missing 'class'");
-                }
-            } else if (!isJavaClassName(className)) {
-                warnings.add(prefix + " class is not a valid Java class name: " + className);
-            } else if (Boolean.FALSE.equals(report.classPresence().get(className))) {
-                warnings.add(prefix + " class not found in jar: " + className);
-            }
-            if (FeatureAdapterKinds.PIPELINE.equals(kind)) {
-                validateManifestModalities(capability, "inputs", prefix, warnings);
-                validateManifestModalities(capability, "outputs", prefix, warnings);
-            }
-        }
-        duplicateIds.forEach(id -> warnings.add("Extension manifest capability id is duplicated for kind: " + id));
-    }
-
-    private static void validateManifestModalities(
-            Map<String, Object> pipeline,
-            String key,
-            String prefix,
-            List<String> warnings) {
-        List<String> values = manifestStringList(pipeline.get(key));
-        if (values.isEmpty()) {
-            warnings.add(prefix + " has no '" + key + "' modalities");
-            return;
-        }
-        for (String value : values) {
-            String normalized = value.replace('-', '_').toUpperCase(Locale.ROOT);
-            try {
-                ModalityType.valueOf(normalized);
-            } catch (IllegalArgumentException e) {
-                warnings.add(prefix + " has unknown " + key + " modality: " + value);
-            }
-        }
-    }
-
-    private static void warnIfMissing(Map<String, Object> manifest, List<String> warnings, String key) {
-        if (manifestValue(manifest, key).isBlank()) {
-            warnings.add("Extension manifest is missing '" + key + "'");
         }
     }
 
@@ -4369,112 +4179,6 @@ public class FeaturesCommand implements Runnable {
         return "runtime".equalsIgnoreCase(imageCode) || !imageKind.isBlank();
     }
 
-    private static VersionRequirementCheck checkVersionRequirement(String actual, String requirement) {
-        String trimmed = requirement == null ? "" : requirement.trim();
-        if (trimmed.isBlank() || "*".equals(trimmed)) {
-            return new VersionRequirementCheck(true, true);
-        }
-        if (trimmed.contains("||")) {
-            return new VersionRequirementCheck(false, false);
-        }
-        for (String rawPart : trimmed.split(",")) {
-            String part = rawPart.trim();
-            if (part.isEmpty()) {
-                continue;
-            }
-            VersionRequirementCheck check = checkSingleVersionRequirement(actual, part);
-            if (!check.understood() || !check.compatible()) {
-                return check;
-            }
-        }
-        return new VersionRequirementCheck(true, true);
-    }
-
-    private static VersionRequirementCheck checkSingleVersionRequirement(String actual, String requirement) {
-        String operator = "";
-        String expected = requirement;
-        for (String candidate : List.of(">=", "<=", "==", "=", ">", "<")) {
-            if (requirement.startsWith(candidate)) {
-                operator = candidate;
-                expected = requirement.substring(candidate.length()).trim();
-                break;
-            }
-        }
-        if (expected.isBlank()) {
-            return new VersionRequirementCheck(false, false);
-        }
-        if (operator.isBlank() && hasVersionWildcard(expected)) {
-            return new VersionRequirementCheck(versionWildcardMatches(actual, expected), true);
-        }
-        SimpleVersion actualVersion = SimpleVersion.parse(actual);
-        SimpleVersion expectedVersion = SimpleVersion.parse(expected);
-        if (!actualVersion.parsed() || !expectedVersion.parsed()) {
-            if (operator.isBlank() || "=".equals(operator) || "==".equals(operator)) {
-                return new VersionRequirementCheck(normalizeVersionText(actual).equals(normalizeVersionText(expected)), true);
-            }
-            return new VersionRequirementCheck(false, false);
-        }
-        int comparison = actualVersion.compareTo(expectedVersion);
-        boolean compatible = switch (operator) {
-            case ">" -> comparison > 0;
-            case ">=" -> comparison >= 0;
-            case "<" -> comparison < 0;
-            case "<=" -> comparison <= 0;
-            case "=", "==" -> comparison == 0;
-            default -> false;
-        };
-        if (operator.isBlank()) {
-            compatible = comparison == 0;
-        }
-        return new VersionRequirementCheck(compatible, true);
-    }
-
-    private static boolean hasVersionWildcard(String value) {
-        return value != null && (value.contains("*") || value.toLowerCase(Locale.ROOT).contains("x"));
-    }
-
-    private static boolean versionWildcardMatches(String actual, String expected) {
-        List<String> actualParts = versionCore(actual);
-        List<String> expectedParts = versionCore(expected);
-        if (actualParts.isEmpty() || expectedParts.isEmpty()) {
-            return false;
-        }
-        for (int i = 0; i < expectedParts.size(); i++) {
-            String expectedPart = expectedParts.get(i).toLowerCase(Locale.ROOT);
-            if ("*".equals(expectedPart) || "x".equals(expectedPart)) {
-                return true;
-            }
-            if (i >= actualParts.size() || !expectedPart.equals(actualParts.get(i))) {
-                return false;
-            }
-        }
-        return actualParts.size() == expectedParts.size();
-    }
-
-    private static List<String> versionCore(String value) {
-        String normalized = normalizeVersionText(value);
-        if (normalized.isBlank()) {
-            return List.of();
-        }
-        String core = normalized.split("[-+]", 2)[0];
-        List<String> parts = new ArrayList<>();
-        for (String part : core.split("\\.")) {
-            String text = part.trim().toLowerCase(Locale.ROOT);
-            if (!text.isBlank()) {
-                parts.add(text);
-            }
-        }
-        return parts;
-    }
-
-    private static String normalizeVersionText(String value) {
-        String text = value == null ? "" : value.trim();
-        if (text.startsWith("v") || text.startsWith("V")) {
-            text = text.substring(1);
-        }
-        return text;
-    }
-
     private static boolean matchesTarget(Path root, FeatureJarReport report, String rawTarget) {
         Map<String, Object> pluginDescriptor = report.pluginDescriptor();
         FeatureArtifactTargetMatcher.ArtifactIdentity identity =
@@ -4566,30 +4270,7 @@ public class FeaturesCommand implements Runnable {
         return List.copyOf(new ArrayList<>(new LinkedHashSet<>(kinds)));
     }
 
-    private static boolean isFeatureId(String value) {
-        return value != null && value.matches("[a-z0-9][a-z0-9._-]*");
-    }
 
-    private static boolean isJavaClassName(String value) {
-        if (value == null || value.isBlank() || value.contains("..")) {
-            return false;
-        }
-        String[] parts = value.split("\\.");
-        if (parts.length == 0) {
-            return false;
-        }
-        for (String part : parts) {
-            if (part.isBlank() || !Character.isJavaIdentifierStart(part.charAt(0))) {
-                return false;
-            }
-            for (int i = 1; i < part.length(); i++) {
-                if (!Character.isJavaIdentifierPart(part.charAt(i))) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
 
     private static String simpleClassName(String className) {
         int dot = className == null ? -1 : className.lastIndexOf('.');
@@ -5721,58 +5402,6 @@ public class FeaturesCommand implements Runnable {
     private record VersionRequirementCheck(
             boolean compatible,
             boolean understood) {
-    }
-
-    private record SimpleVersion(
-            int major,
-            int minor,
-            int patch,
-            boolean parsed) implements Comparable<SimpleVersion> {
-        static SimpleVersion parse(String value) {
-            List<String> parts = versionCore(value);
-            if (parts.isEmpty()) {
-                return new SimpleVersion(0, 0, 0, false);
-            }
-            int major = parseVersionPart(parts, 0);
-            int minor = parseVersionPart(parts, 1);
-            int patch = parseVersionPart(parts, 2);
-            boolean parsed = major >= 0
-                    && (parts.size() < 2 || minor >= 0)
-                    && (parts.size() < 3 || patch >= 0);
-            return new SimpleVersion(
-                    Math.max(major, 0),
-                    Math.max(minor, 0),
-                    Math.max(patch, 0),
-                    parsed);
-        }
-
-        private static int parseVersionPart(List<String> parts, int index) {
-            if (index >= parts.size()) {
-                return 0;
-            }
-            String value = parts.get(index);
-            if (!value.matches("\\d+")) {
-                return -1;
-            }
-            try {
-                return Integer.parseInt(value);
-            } catch (NumberFormatException e) {
-                return -1;
-            }
-        }
-
-        @Override
-        public int compareTo(SimpleVersion other) {
-            int majorCompare = Integer.compare(major, other.major);
-            if (majorCompare != 0) {
-                return majorCompare;
-            }
-            int minorCompare = Integer.compare(minor, other.minor);
-            if (minorCompare != 0) {
-                return minorCompare;
-            }
-            return Integer.compare(patch, other.patch);
-        }
     }
 
     private record FeatureJarValidation(
