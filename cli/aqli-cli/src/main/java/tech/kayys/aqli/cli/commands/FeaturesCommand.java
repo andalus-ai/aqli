@@ -13,6 +13,7 @@ import tech.kayys.aqli.cli.util.ExternalPluginClasspath;
 import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
+import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
@@ -5231,66 +5232,20 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static boolean matchesTarget(Path root, FeatureJarReport report, String rawTarget) {
-        String target = rawTarget == null ? "" : rawTarget.trim();
-        if (target.isEmpty()) {
-            return false;
-        }
-        Path path = normalize(Path.of(report.path()));
-        String filename = path.getFileName() == null ? "" : path.getFileName().toString();
-        String stem = filename.endsWith(".jar") ? filename.substring(0, filename.length() - 4) : filename;
-        if (target.equals(filename) || target.equals(stem) || target.equals(path.toString())) {
-            return true;
-        }
-        try {
-            Path targetPath = normalize(Path.of(target));
-            if (targetPath.equals(path) && targetPath.startsWith(root)) {
-                return true;
-            }
-        } catch (InvalidPathException ignored) {
-            // Fall through to manifest/provider matching.
-        }
-        if (target.equals(manifestValue(report.manifest(), "id"))) {
-            return true;
-        }
         Map<String, Object> pluginDescriptor = report.pluginDescriptor();
-        if (target.equals(manifestValue(pluginDescriptor, "id"))) {
-            return true;
-        }
-        String pluginMainClass = manifestValue(pluginDescriptor, "mainClass");
-        if (target.equals(pluginMainClass) || target.equals(simpleClassName(pluginMainClass))) {
-            return true;
-        }
-        for (String provider : report.providers()) {
-            if (target.equals(provider) || target.equals(simpleClassName(provider))) {
-                return true;
-            }
-        }
-        for (String provider : report.adapterProviders()) {
-            if (target.equals(provider) || target.equals(simpleClassName(provider))) {
-                return true;
-            }
-        }
-        for (String provider : report.modelFamilyProviders()) {
-            if (target.equals(provider) || target.equals(simpleClassName(provider))) {
-                return true;
-            }
-        }
-        for (String provider : report.aqliPluginProviders()) {
-            if (target.equals(provider) || target.equals(simpleClassName(provider))) {
-                return true;
-            }
-        }
-        for (String familyId : manifestModelFamilyIds(report.manifest())) {
-            if (target.equals(familyId) || target.equals("model-family/" + familyId)) {
-                return true;
-            }
-        }
-        for (String capabilityId : manifestCapabilityIds(report.manifest())) {
-            if (target.equals(capabilityId)) {
-                return true;
-            }
-        }
-        return false;
+        FeatureArtifactTargetMatcher.ArtifactIdentity identity =
+                new FeatureArtifactTargetMatcher.ArtifactIdentity(
+                        report.path(),
+                        manifestValue(report.manifest(), "id"),
+                        manifestValue(pluginDescriptor, "id"),
+                        manifestValue(pluginDescriptor, "mainClass"),
+                        report.providers(),
+                        report.adapterProviders(),
+                        report.modelFamilyProviders(),
+                        report.aqliPluginProviders(),
+                        manifestModelFamilyIds(report.manifest()),
+                        manifestCapabilityIds(report.manifest()));
+        return FeatureArtifactTargetMatcher.matches(root, rawTarget, identity);
     }
 
     private static List<String> manifestPipelineIds(Map<String, Object> manifest) {
