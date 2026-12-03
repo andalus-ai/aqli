@@ -24,7 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-
+import tech.kayys.aqli.media.metadata.MediaMetadataSidecarFiles;
 import tech.kayys.aqli.media.integrity.MediaFileIntegrity;
 
 
@@ -83,6 +83,26 @@ class ImageMetadataSidecarStoreTest {
         assertEquals(image.toAbsolutePath().normalize(), result.sidecarPath());
         assertEquals("image-bytes", Files.readString(image));
         assertFalse(Files.exists(tempDir.resolve(".generated.png.lock")));
+    }
+
+    @Test
+    void leavesSidecarUnchangedWhenRefreshCannotFindOutput() throws Exception {
+        Path sidecar = tempDir.resolve("metadata.json");
+        String original = """
+                {
+                  "type": "aqli_image_metadata",
+                  "schema_version": 1,
+                  "output_path": "missing.png",
+                  "model": "preserve-this-model",
+                  "metadata": {"custom": "preserve-this-value"}
+                }
+                """;
+        Files.writeString(sidecar, original);
+
+        assertThrows(ImageMetadataSidecarStore.ImageMetadataSidecarException.class,
+                () -> ImageMetadataSidecarStore.refresh(sidecar, null));
+
+        assertEquals(original, Files.readString(sidecar));
     }
 
     @Test
@@ -285,48 +305,19 @@ class ImageMetadataSidecarStoreTest {
         assertEquals(MediaFileIntegrity.sha256Hex(output), payload.path("output_sha256").asText());
     }
 
-    private static void awaitFile(Path marker, Process process, String message) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (!Files.exists(marker) && process.isAlive() && System.nanoTime() < deadline) {
-            pause(20, "interrupted while waiting for child process marker");
-        }
-        assertTrue(Files.exists(marker), message);
-    }
-
-    private static void pause(long millis, String message) throws IOException {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IOException(message, interrupted);
-        }
-    }
-
-    private static void terminate(Process process) {
-        if (process == null) return;
-        if (process.isAlive()) process.destroyForcibly();
-        try {
-            process.waitFor(5, TimeUnit.SECONDS);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    private static String codeSource(Class<?> type) throws Exception {
-        return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
-    }
-
     public static final class StoreWriteProcess {
-        private StoreWriteProcess() {}
+        private StoreWriteProcess() {
+        }
+
         public static void main(String[] args) throws Exception {
             Path output = Path.of(args[0]);
             Path sidecar = Path.of(args[1]);
             Path started = Path.of(args[2]);
             Path completed = Path.of(args[3]);
             Files.createFile(started);
-            ImageMetadataSidecarStore.write(new ImageMetadataSidecarStore.WriteRequest(output, sidecar,
-                    "child-model", "child-provider", "standalone", "child-prompt", "png", "child-seed",
-                    20, 5.0, 256, 128, List.of("child"), "child replay", Map.of("origin", "child")));
+            ImageMetadataSidecarStore.write(new ImageMetadataSidecarStore.WriteRequest(output, sidecar, "child-model", "child-provider",
+                        "standalone", "child-prompt", "png", "child-seed", 20, 5.0, 256, 128,
+                        List.of("child"), "child replay", Map.of("origin", "child")));
             Files.createFile(completed);
         }
     }
