@@ -30,7 +30,7 @@ class FeaturePluginDescriptorValidatorTest {
     @Test
     void warnsForMissingIdentityAndMainClass() {
         FeaturePluginDescriptorValidator.Result result = FeaturePluginDescriptorValidator.validate(
-                Map.of(), null, Map.of(), false, List.of());
+                Map.of("version", "1"), null, Map.of(), false, List.of());
 
         assertEquals(List.of(
                 "Plugin descriptor is missing 'id'",
