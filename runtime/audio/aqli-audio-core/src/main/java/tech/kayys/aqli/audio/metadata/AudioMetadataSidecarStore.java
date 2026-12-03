@@ -16,6 +16,12 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 /**
  * Reads and writes audio metadata sidecars and validates their referenced output artifacts.
  * CLI option interpretation and presentation remain in the command layer.
+ *
+ * <p>Operations replace complete sidecar documents. A refresh reads the existing document,
+ * updates integrity fields, and then writes the replacement; concurrent refreshes or writes to
+ * the same sidecar are not serialized and may overwrite one another. Callers that require
+ * read-modify-write isolation must coordinate the complete store operation, not only the final
+ * filesystem replacement.
  */
 public final class AudioMetadataSidecarStore {
 
@@ -41,7 +47,12 @@ public final class AudioMetadataSidecarStore {
         if (audioPath.equals(sidecarPath)) {
             return new WriteResult(sidecarPath, true);
         }
+        MediaMetadataSidecarFiles.createSidecarParentDirectories(sidecarPath);
+        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
+                () -> writeUnlocked(request));
+    }
 
+    private static WriteResult writeUnlocked(WriteRequest request) throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("type", "aqli_audio_metadata");
         payload.put("schema_version", 2);

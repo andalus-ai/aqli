@@ -36,6 +36,9 @@ public final class TextGenerationRequestMapper {
                 .streaming(streaming)
                 .toolChoice(toExecutionToolChoice(request.toolChoice()))
                 .metadata(request.metadata());
+        if (request.toolCallProtocol() != null) {
+            builder.toolCallProtocol(request.toolCallProtocol());
+        }
         if (request.apiKey() != null && !request.apiKey().isBlank()) {
             builder.apiKey(request.apiKey());
         }
