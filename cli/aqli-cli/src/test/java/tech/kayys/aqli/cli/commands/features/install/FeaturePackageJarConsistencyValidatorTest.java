@@ -49,8 +49,8 @@ class FeaturePackageJarConsistencyValidatorTest {
                 packageManifest, jarManifest, "META-INF/aqli/extension.json");
 
         assertEquals(2, warnings.size());
-        assertTrue(warnings.get(0).contains("requires.java"));
-        assertTrue(warnings.get(1).contains("requires.aqli"));
+        assertTrue(warnings.stream().anyMatch(warning -> warning.contains("requires.java")));
+        assertTrue(warnings.stream().anyMatch(warning -> warning.contains("requires.aqli")));
     }
 
     @Test
