@@ -23,6 +23,7 @@ import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockVerifier;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallTargetResolver;
 import tech.kayys.aqli.cli.commands.features.install.FeaturePackageJarConsistencyValidator;
 import tech.kayys.aqli.cli.commands.features.install.FeatureJavaClassNameValidator;
+import tech.kayys.aqli.cli.commands.features.install.ManifestSchemaValidator;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
@@ -3317,20 +3318,16 @@ public class FeaturesCommand implements Runnable {
             List<String> warnings,
             List<String> errors) {
         Map<String, Object> manifest = report.manifest();
-        warnIfMissing(manifest, warnings, "id");
-        warnIfMissing(manifest, warnings, "name");
-        warnIfMissing(manifest, warnings, "version");
-        String featureId = manifestValue(manifest, "id");
-        if (!featureId.isBlank() && !isFeatureId(featureId)) {
-            warnings.add("Extension manifest id should use lowercase letters, numbers, dot, underscore, or dash: " + featureId);
-        }
+        ManifestSchemaValidator.Result schema = ManifestSchemaValidator.validate(
+                manifest,
+                report.classPresence(),
+                Set.of("TEXT", "IMAGE", "AUDIO", "VIDEO", "STRUCTURED"));
+        warnings.addAll(schema.warnings());
+        errors.addAll(schema.errors());
         validateManifestRequires(manifest, warnings, errors);
-        List<Map<String, Object>> capabilities = manifestCapabilities(manifest);
-        if (capabilities.isEmpty()) {
-            warnings.add("Extension manifest has no pipelines, model_families, capabilities, or adapters");
+        if (manifestCapabilities(manifest).isEmpty()) {
             return;
         }
-        validateManifestCapabilities(capabilities, report, warnings);
         List<String> pipelineClasses = manifestPipelineClasses(manifest);
         if (!pipelineClasses.isEmpty()) {
             for (String provider : report.providers()) {
@@ -3444,87 +3441,6 @@ public class FeaturesCommand implements Runnable {
                     + " but current " + label + " version is " + actual);
         }
         return true;
-    }
-
-    private static void validateManifestPipelines(
-            List<Map<String, Object>> pipelines,
-            FeatureJarReport report,
-            List<String> warnings) {
-        validateManifestCapabilities(pipelines, report, warnings);
-    }
-
-    private static void validateManifestCapabilities(
-            List<Map<String, Object>> capabilities,
-            FeatureJarReport report,
-            List<String> warnings) {
-        Set<String> pipelineIds = new LinkedHashSet<>();
-        Set<String> duplicateIds = new LinkedHashSet<>();
-        for (int i = 0; i < capabilities.size(); i++) {
-            Map<String, Object> capability = capabilities.get(i);
-            String source = firstNonBlank(manifestValue(capability, "_manifest_source"), "capabilities");
-            String kind = manifestCapabilityKind(capability);
-            String prefix = "Extension manifest " + source + "[" + i + "]";
-            String id = manifestValue(capability, "id");
-            if (id.isBlank()) {
-                warnings.add(prefix + " is missing 'id'");
-            } else {
-                String duplicateKey = kind + ":" + id;
-                if (!pipelineIds.add(duplicateKey)) {
-                    duplicateIds.add(duplicateKey);
-                }
-                if (!isFeatureId(id)) {
-                    warnings.add(prefix + " id should use lowercase letters, numbers, dot, underscore, or dash: " + id);
-                }
-            }
-            String rawKind = firstNonBlank(
-                    manifestValue(capability, "kind"),
-                    manifestValue(capability, "type"),
-                    manifestValue(capability, "domain"));
-            if (!rawKind.isBlank() && !rawKind.equals(kind)) {
-                warnings.add(prefix + " kind should normalize cleanly to lowercase letters, numbers, dot, or dash: " + rawKind);
-            }
-            String className = manifestValue(capability, "class");
-            if (className.isBlank()) {
-                if (FeatureAdapterKinds.PIPELINE.equals(kind) || MODEL_FAMILY_KIND.equals(kind)) {
-                    warnings.add(prefix + " is missing 'class'");
-                }
-            } else if (!FeatureJavaClassNameValidator.isValid(className)) {
-                warnings.add(prefix + " class is not a valid Java class name: " + className);
-            } else if (Boolean.FALSE.equals(report.classPresence().get(className))) {
-                warnings.add(prefix + " class not found in jar: " + className);
-            }
-            if (FeatureAdapterKinds.PIPELINE.equals(kind)) {
-                validateManifestModalities(capability, "inputs", prefix, warnings);
-                validateManifestModalities(capability, "outputs", prefix, warnings);
-            }
-        }
-        duplicateIds.forEach(id -> warnings.add("Extension manifest capability id is duplicated for kind: " + id));
-    }
-
-    private static void validateManifestModalities(
-            Map<String, Object> pipeline,
-            String key,
-            String prefix,
-            List<String> warnings) {
-        List<String> values = manifestStringList(pipeline.get(key));
-        if (values.isEmpty()) {
-            warnings.add(prefix + " has no '" + key + "' modalities");
-            return;
-        }
-        for (String value : values) {
-            String normalized = value.replace('-', '_').toUpperCase(Locale.ROOT);
-            try {
-                ModalityType.valueOf(normalized);
-            } catch (IllegalArgumentException e) {
-                warnings.add(prefix + " has unknown " + key + " modality: " + value);
-            }
-        }
-    }
-
-    private static void warnIfMissing(Map<String, Object> manifest, List<String> warnings, String key) {
-        if (manifestValue(manifest, key).isBlank()) {
-            warnings.add("Extension manifest is missing '" + key + "'");
-        }
     }
 
     private static List<Path> runtimeFeatureRoots() {
@@ -4517,9 +4433,6 @@ public class FeaturesCommand implements Runnable {
         return List.copyOf(new ArrayList<>(new LinkedHashSet<>(kinds)));
     }
 
-    private static boolean isFeatureId(String value) {
-        return value != null && value.matches("[a-z0-9][a-z0-9._-]*");
-    }
 
 
     private static String simpleClassName(String className) {
