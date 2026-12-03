@@ -1900,16 +1900,7 @@ public class RunCommand implements Runnable {
     }
 
     String[] buildStandaloneGgufStandaloneRunnerArgs(boolean suppressBanner) {
-        String engine = GgufCliEngineOptionResolver.resolve(
-                engineSelectionOptions.benchmark(),
-                engineSelectionOptions.javaNative(),
-                engineSelectionOptions.llamaCpp(),
-                engineSelectionOptions.engine());
-        String backend = GgufCliBackendOptionResolver.resolve(
-                engineSelectionOptions.backend(),
-                parentCommand != null && parentCommand.isUseCpu(),
-                parentCommand == null ? null : parentCommand.platform());
-        return GgufStandaloneRunArguments.toArgs(new GgufStandaloneRunArguments.Options(
+        return GgufStandaloneRunArgumentsFactory.toArgs(new GgufStandaloneRunArgumentsFactory.Request(
                 modelFile,
                 modelPath,
                 modelId,
@@ -1918,8 +1909,13 @@ public class RunCommand implements Runnable {
                 textRunOptions.temperature(),
                 textRunOptions.topK(),
                 textRunOptions.topP(),
-                engine,
-                backend,
+                engineSelectionOptions.benchmark(),
+                engineSelectionOptions.javaNative(),
+                engineSelectionOptions.llamaCpp(),
+                engineSelectionOptions.engine(),
+                engineSelectionOptions.backend(),
+                parentCommand != null && parentCommand.isUseCpu(),
+                parentCommand == null ? null : parentCommand.platform(),
                 providerId,
                 suppressBanner || isNoBanner(),
                 isNoInfo(),
