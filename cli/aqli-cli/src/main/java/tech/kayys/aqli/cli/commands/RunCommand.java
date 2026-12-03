@@ -1939,10 +1939,11 @@ public class RunCommand implements Runnable {
     }
 
     private boolean hasExplicitGgufEngine() {
-        return engineSelectionOptions.javaNative()
-                || engineSelectionOptions.llamaCpp()
-                || engineSelectionOptions.benchmark()
-                || (engineSelectionOptions.engine() != null && !engineSelectionOptions.engine().isBlank());
+        return GgufCliEngineOptionResolver.isExplicit(
+                engineSelectionOptions.benchmark(),
+                engineSelectionOptions.javaNative(),
+                engineSelectionOptions.llamaCpp(),
+                engineSelectionOptions.engine());
     }
 
     private boolean isSimpleStandaloneTextRun() {
