@@ -11,7 +11,6 @@ import tech.kayys.aqli.cli.commands.route.ExecutionRouteTerminalRenderer;
 import tech.kayys.aqli.cli.commands.route.GgufRouteAliasPolicy;
 import tech.kayys.aqli.cli.commands.route.SafetensorEngineHintPolicy;
 import tech.kayys.aqli.cli.commands.route.GgufCliEngineOptionResolver;
-import tech.kayys.aqli.cli.commands.route.GgufCliBackendOptionResolver;
 import tech.kayys.aqli.cli.commands.audio.TtsCliOptionsValidator.AudioQualityPreset;
 import tech.kayys.aqli.sdk.route.*;
 import tech.kayys.aqli.safetensor.engine.route.*;
@@ -1900,16 +1899,7 @@ public class RunCommand implements Runnable {
     }
 
     String[] buildStandaloneGgufStandaloneRunnerArgs(boolean suppressBanner) {
-        String engine = GgufCliEngineOptionResolver.resolve(
-                engineSelectionOptions.benchmark(),
-                engineSelectionOptions.javaNative(),
-                engineSelectionOptions.llamaCpp(),
-                engineSelectionOptions.engine());
-        String backend = GgufCliBackendOptionResolver.resolve(
-                engineSelectionOptions.backend(),
-                parentCommand != null && parentCommand.isUseCpu(),
-                parentCommand == null ? null : parentCommand.platform());
-        return GgufStandaloneRunArguments.toArgs(new GgufStandaloneRunArguments.Options(
+        return GgufStandaloneRunArgumentsFactory.toArgs(new GgufStandaloneRunArgumentsFactory.Request(
                 modelFile,
                 modelPath,
                 modelId,
@@ -1918,8 +1908,13 @@ public class RunCommand implements Runnable {
                 textRunOptions.temperature(),
                 textRunOptions.topK(),
                 textRunOptions.topP(),
-                engine,
-                backend,
+                engineSelectionOptions.benchmark(),
+                engineSelectionOptions.javaNative(),
+                engineSelectionOptions.llamaCpp(),
+                engineSelectionOptions.engine(),
+                engineSelectionOptions.backend(),
+                parentCommand != null && parentCommand.isUseCpu(),
+                parentCommand == null ? null : parentCommand.platform(),
                 providerId,
                 suppressBanner || isNoBanner(),
                 isNoInfo(),
@@ -1944,30 +1939,32 @@ public class RunCommand implements Runnable {
     }
 
     private boolean hasExplicitGgufEngine() {
-        return engineSelectionOptions.javaNative()
-                || engineSelectionOptions.llamaCpp()
-                || engineSelectionOptions.benchmark()
-                || (engineSelectionOptions.engine() != null && !engineSelectionOptions.engine().isBlank());
+        return GgufCliEngineOptionResolver.isExplicit(
+                engineSelectionOptions.benchmark(),
+                engineSelectionOptions.javaNative(),
+                engineSelectionOptions.llamaCpp(),
+                engineSelectionOptions.engine());
     }
 
     private boolean isSimpleStandaloneTextRun() {
-        return isBlank(systemPromptOptions.systemPrompt())
-                && isBlank(textRunOptions.grammar())
-                && isBlank(conversationSessionOptions.sessionId())
-                && isBlank(toolInvocationOptions.toolChoice())
-                && isBlank(retrievalContextOptions.embeddingModel())
-                && isBlank(visionInputOptions.inputImagePath())
-                && isEmpty(toolInvocationOptions.toolFiles())
-                && isEmpty(toolInvocationOptions.mcpTools())
-                && isEmpty(retrievalContextOptions.contexts())
-                && isEmpty(retrievalContextOptions.files())
-                && isEmpty(visionInputOptions.inputImagePaths())
-                && !responseDeliveryOptions.jsonOutput()
-                && !responseDeliveryOptions.openAiSse()
-                && !visionInputOptions.ocrMode()
-                && !ocrOutputOptions.structuredJson()
-                && isBlank(ocrOutputOptions.jsonOutputPath())
-                && isBlank(ocrOutputOptions.overlayOutputPath());
+        return StandaloneTextRunPolicy.isEligible(new StandaloneTextRunPolicy.Request(
+                systemPromptOptions.systemPrompt(),
+                textRunOptions.grammar(),
+                conversationSessionOptions.sessionId(),
+                toolInvocationOptions.toolChoice(),
+                retrievalContextOptions.embeddingModel(),
+                visionInputOptions.inputImagePath(),
+                isEmpty(toolInvocationOptions.toolFiles()),
+                isEmpty(toolInvocationOptions.mcpTools()),
+                isEmpty(retrievalContextOptions.contexts()),
+                isEmpty(retrievalContextOptions.files()),
+                isEmpty(visionInputOptions.inputImagePaths()),
+                responseDeliveryOptions.jsonOutput(),
+                responseDeliveryOptions.openAiSse(),
+                visionInputOptions.ocrMode(),
+                ocrOutputOptions.structuredJson(),
+                ocrOutputOptions.jsonOutputPath(),
+                ocrOutputOptions.overlayOutputPath()));
     }
 
 

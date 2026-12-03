@@ -17,6 +17,8 @@ import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
+import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockRepairPlanner;
+import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockVerifier;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
@@ -24,7 +26,6 @@ import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackExecutor;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackTargetResolver;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackBackupResolver;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackService;
-import tech.kayys.aqli.cli.commands.features.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldKindCatalog;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator.ScaffoldDefinition;
@@ -2121,98 +2122,43 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static List<FeatureRepairOperation> repairInstallLockPlan(FeatureRepairPlan plan, boolean dryRun) {
-        List<FeatureRepairOperation> operations = new ArrayList<>();
         FeatureInstallLockState state = readInstallLock(plan.root);
-        Map<String, Map<String, Object>> repaired = new LinkedHashMap<>(state.features());
-        Set<String> seenJars = new LinkedHashSet<>();
-        boolean changed = false;
-        if (state.error() != null && !state.error().isBlank()) {
-            changed = true;
-            operations.add(new FeatureRepairOperation(
-                    plan.root.toString(),
-                    installLockPath(plan.root).toString(),
-                    "lock_recreate",
-                    dryRun ? "would_change" : "changed",
-                    state.error()));
-        }
-
+        List<FeatureInstallLockRepairPlanner.JarState> jarStates = new ArrayList<>();
         for (Path jar : plan.jars.stream().sorted().toList()) {
-            String filename = jar.getFileName() == null ? jar.toString() : jar.getFileName().toString();
-            seenJars.add(filename);
             FeatureJarReport report = inspectJar(jar);
             if (report.error() != null && !report.error().isBlank()) {
-                operations.add(new FeatureRepairOperation(
-                        plan.root.toString(),
-                        jar.toString(),
-                        "skip_unreadable",
-                        "skipped",
-                        "Extension jar is not readable: " + report.error()));
+                jarStates.add(FeatureInstallLockRepairPlanner.JarState.unreadable(jar, report.error()));
                 continue;
             }
+            String filename = jar.getFileName() == null ? jar.toString() : jar.getFileName().toString();
             Map<String, Object> current = installLockEntry(jar, report);
-            Map<String, Object> previous = repaired.get(filename);
-            if (previous == null || previous.isEmpty()) {
-                repaired.put(filename, current);
-                changed = true;
-                operations.add(new FeatureRepairOperation(
-                        plan.root.toString(),
-                        jar.toString(),
-                        "lock_add",
-                        dryRun ? "would_change" : "changed",
-                        "Extension jar was not tracked in install lock"));
-            } else if (!sameInstallLockEntry(previous, current)) {
-                Map<String, Object> next = repairedInstallLockEntry(jar, previous, current);
-                repaired.put(filename, next);
-                changed = true;
-                boolean tokenizerOnly = sameInstallLockEntryExceptTokenizerMetadata(previous, current);
-                operations.add(new FeatureRepairOperation(
-                        plan.root.toString(),
-                        jar.toString(),
-                        tokenizerOnly ? "lock_refresh_tokenizer_metadata" : "lock_refresh",
-                        dryRun ? "would_change" : "changed",
-                        tokenizerOnly
-                                ? "Extension jar tokenizer metadata was missing or stale in install lock"
-                                : "Extension jar metadata differs from install lock"));
-            } else {
-                Map<String, Object> next = repairedInstallLockEntry(jar, previous, previous);
-                if (!previous.equals(next)) {
-                    repaired.put(filename, next);
-                    changed = true;
-                    operations.add(new FeatureRepairOperation(
-                            plan.root.toString(),
-                            jar.toString(),
-                            "lock_enrich_package",
-                            dryRun ? "would_change" : "changed",
-                            "Extension install lock source package provenance was enriched"));
-                } else {
-                    operations.add(new FeatureRepairOperation(
-                            plan.root.toString(),
-                            jar.toString(),
-                            "lock_keep",
-                            "unchanged",
-                            "Extension jar already matches install lock"));
-                }
-            }
+            Map<String, Object> previous = state.features().get(filename);
+            Map<String, Object> refreshed = repairedInstallLockEntry(jar, previous, current);
+            Map<String, Object> preserved = repairedInstallLockEntry(jar, previous, previous);
+            jarStates.add(new FeatureInstallLockRepairPlanner.JarState(
+                    jar, current, refreshed, preserved, ""));
         }
 
-        if (plan.fullDirectory) {
-            for (String filename : new ArrayList<>(repaired.keySet())) {
-                if (!seenJars.contains(filename)) {
-                    repaired.remove(filename);
-                    changed = true;
-                    operations.add(new FeatureRepairOperation(
-                            plan.root.toString(),
-                            normalize(plan.root.resolve(filename)).toString(),
-                            "lock_remove_stale",
-                            dryRun ? "would_change" : "changed",
-                            "Install lock referenced a jar that is no longer present"));
-                }
-            }
+        FeatureInstallLockRepairPlanner.Plan repairPlan = FeatureInstallLockRepairPlanner.plan(
+                plan.root,
+                installLockPath(plan.root),
+                state.features(),
+                plan.fullDirectory,
+                jarStates,
+                state.error(),
+                dryRun);
+        List<FeatureRepairOperation> operations = new ArrayList<>();
+        for (FeatureInstallLockRepairPlanner.Operation operation : repairPlan.operations()) {
+            operations.add(new FeatureRepairOperation(
+                    plan.root.toString(),
+                    operation.path().toString(),
+                    operation.action(),
+                    operation.status(),
+                    operation.message()));
         }
-
-        if (changed && !dryRun) {
+        if (repairPlan.changed() && !dryRun) {
             try {
-                writeInstallLock(plan.root, repaired);
+                writeInstallLock(plan.root, repairPlan.entries());
             } catch (Exception e) {
                 operations.add(FeatureRepairOperation.error(plan.root, installLockPath(plan.root),
                         "write_failed", "Failed to write install lock: " + e.getMessage()));
@@ -2359,67 +2305,6 @@ public class FeaturesCommand implements Runnable {
         T get() throws Exception;
     }
 
-    private static boolean sameInstallLockEntry(Map<String, Object> previous, Map<String, Object> current) {
-        if (previous == null || current == null) {
-            return false;
-        }
-        return stringValue(previous.get("sha256")).equalsIgnoreCase(stringValue(current.get("sha256")))
-                && longValue(previous.get("size_bytes"), -1L) == longValue(current.get("size_bytes"), -2L)
-                && stringValue(previous.get("path")).equals(stringValue(current.get("path")))
-                && manifestStringList(previous.get("providers")).equals(manifestStringList(current.get("providers")))
-                && manifestStringList(previous.get("adapter_providers")).equals(manifestStringList(current.get("adapter_providers")))
-                && manifestStringList(previous.get("model_family_providers")).equals(manifestStringList(current.get("model_family_providers")))
-                && manifestStringList(previous.get("aqli_plugin_providers")).equals(manifestStringList(current.get("aqli_plugin_providers")))
-                && stringValue(previous.get("plugin_id")).equals(stringValue(current.get("plugin_id")))
-                && stringValue(previous.get("plugin_name")).equals(stringValue(current.get("plugin_name")))
-                && stringValue(previous.get("plugin_version")).equals(stringValue(current.get("plugin_version")))
-                && stringValue(previous.get("plugin_main_class")).equals(stringValue(current.get("plugin_main_class")))
-                && stringValue(previous.get("plugin_tokenizer_kind")).equals(stringValue(current.get("plugin_tokenizer_kind")))
-                && manifestStringList(previous.get("plugin_tokenizer_kinds")).equals(manifestStringList(current.get("plugin_tokenizer_kinds")))
-                && stringValue(previous.get("plugin_tokenizer_metadata_status")).equals(stringValue(current.get("plugin_tokenizer_metadata_status")))
-                && stringValue(previous.get("plugin_tokenizer_metadata_pending_reason")).equals(stringValue(current.get("plugin_tokenizer_metadata_pending_reason")))
-                && stringValue(previous.get("feature_id")).equals(stringValue(current.get("feature_id")))
-                && stringValue(previous.get("feature_name")).equals(stringValue(current.get("feature_name")))
-                && stringValue(previous.get("feature_version")).equals(stringValue(current.get("feature_version")))
-                && manifestStringList(previous.get("pipelines")).equals(manifestStringList(current.get("pipelines")))
-                && manifestStringList(previous.get("model_family_ids")).equals(manifestStringList(current.get("model_family_ids")))
-                && manifestStringList(previous.get("model_family_tokenizer_kinds")).equals(manifestStringList(current.get("model_family_tokenizer_kinds")))
-                && manifestStringList(previous.get("model_family_tokenizer_metadata_statuses")).equals(manifestStringList(current.get("model_family_tokenizer_metadata_statuses")))
-                && objectMap(previous.get("model_family_tokenizer_metadata_pending_reasons")).equals(objectMap(current.get("model_family_tokenizer_metadata_pending_reasons")))
-                && stringValue(previous.get("tokenizer_kind")).equals(stringValue(current.get("tokenizer_kind")))
-                && manifestStringList(previous.get("tokenizer_kinds")).equals(manifestStringList(current.get("tokenizer_kinds")))
-                && stringValue(previous.get("tokenizer_metadata_status")).equals(stringValue(current.get("tokenizer_metadata_status")))
-                && stringValue(previous.get("tokenizer_metadata_pending_reason")).equals(stringValue(current.get("tokenizer_metadata_pending_reason")))
-                && manifestStringList(previous.get("capabilities")).equals(manifestStringList(current.get("capabilities")))
-                && manifestStringList(previous.get("capability_kinds")).equals(manifestStringList(current.get("capability_kinds")));
-    }
-
-    private static boolean sameInstallLockEntryExceptTokenizerMetadata(
-            Map<String, Object> previous,
-            Map<String, Object> current) {
-        if (previous == null || current == null) {
-            return false;
-        }
-        return stringValue(previous.get("sha256")).equalsIgnoreCase(stringValue(current.get("sha256")))
-                && longValue(previous.get("size_bytes"), -1L) == longValue(current.get("size_bytes"), -2L)
-                && stringValue(previous.get("path")).equals(stringValue(current.get("path")))
-                && manifestStringList(previous.get("providers")).equals(manifestStringList(current.get("providers")))
-                && manifestStringList(previous.get("adapter_providers")).equals(manifestStringList(current.get("adapter_providers")))
-                && manifestStringList(previous.get("model_family_providers")).equals(manifestStringList(current.get("model_family_providers")))
-                && manifestStringList(previous.get("aqli_plugin_providers")).equals(manifestStringList(current.get("aqli_plugin_providers")))
-                && stringValue(previous.get("plugin_id")).equals(stringValue(current.get("plugin_id")))
-                && stringValue(previous.get("plugin_name")).equals(stringValue(current.get("plugin_name")))
-                && stringValue(previous.get("plugin_version")).equals(stringValue(current.get("plugin_version")))
-                && stringValue(previous.get("plugin_main_class")).equals(stringValue(current.get("plugin_main_class")))
-                && stringValue(previous.get("feature_id")).equals(stringValue(current.get("feature_id")))
-                && stringValue(previous.get("feature_name")).equals(stringValue(current.get("feature_name")))
-                && stringValue(previous.get("feature_version")).equals(stringValue(current.get("feature_version")))
-                && manifestStringList(previous.get("pipelines")).equals(manifestStringList(current.get("pipelines")))
-                && manifestStringList(previous.get("model_family_ids")).equals(manifestStringList(current.get("model_family_ids")))
-                && manifestStringList(previous.get("capabilities")).equals(manifestStringList(current.get("capabilities")))
-                && manifestStringList(previous.get("capability_kinds")).equals(manifestStringList(current.get("capability_kinds")));
-    }
-
     private static List<FeatureRow> scannedFeatureRows(FeatureDoctorReport report) {
         if (report == null || report.jars().isEmpty()) {
             return List.of();
@@ -2559,90 +2444,9 @@ public class FeaturesCommand implements Runnable {
         if (entry == null || entry.isEmpty()) {
             return report.withInstallLock(Map.of(), warnings);
         }
-        String expectedHash = String.valueOf(entry.getOrDefault("sha256", "")).trim();
-        if (!expectedHash.isBlank()) {
-            try {
-                String actualHash = sha256(jarPath);
-                if (!expectedHash.equalsIgnoreCase(actualHash)) {
-                    warnings.add("Extension jar checksum differs from install lock: expected "
-                            + shortHash(expectedHash) + ", actual " + shortHash(actualHash));
-                }
-            } catch (Exception e) {
-                warnings.add("Extension jar checksum could not be verified: " + e.getMessage());
-            }
-        }
-        long expectedSize = longValue(entry.get("size_bytes"), -1L);
-        if (expectedSize >= 0) {
-            try {
-                long actualSize = Files.size(jarPath);
-                if (expectedSize != actualSize) {
-                    warnings.add("Extension jar size differs from install lock: expected "
-                            + expectedSize + " bytes, actual " + actualSize + " bytes");
-                }
-            } catch (Exception e) {
-                warnings.add("Extension jar size could not be verified: " + e.getMessage());
-            }
-        }
-        String lockedPath = String.valueOf(entry.getOrDefault("path", "")).trim();
-        if (!lockedPath.isBlank()) {
-            try {
-                Path expectedPath = normalize(Path.of(lockedPath));
-                if (!expectedPath.equals(jarPath)) {
-                    warnings.add("Extension jar path differs from install lock: expected "
-                            + expectedPath + ", actual " + jarPath);
-                }
-            } catch (InvalidPathException e) {
-                warnings.add("Extension install lock path is invalid: " + lockedPath);
-            }
-        }
-        appendSourcePackageWarnings(entry, warnings);
-        appendTokenizerInstallLockWarnings(entry, installLockEntry(jarPath, report), warnings);
+        warnings.addAll(FeatureInstallLockVerifier.verify(
+                jarPath, entry, installLockEntry(jarPath, report)));
         return report.withInstallLock(entry, warnings);
-    }
-
-    private static void appendTokenizerInstallLockWarnings(
-            Map<String, Object> lockEntry,
-            Map<String, Object> currentEntry,
-            List<String> warnings) {
-        if (!hasTokenizerMetadata(currentEntry)) {
-            return;
-        }
-        if (!hasTokenizerMetadata(lockEntry)) {
-            warnings.add("Extension install lock is missing tokenizer metadata; run aqli extensions doctor --repair");
-            return;
-        }
-        if (!tokenizerMetadataMatches(lockEntry, currentEntry)) {
-            warnings.add("Extension install lock tokenizer metadata differs from jar metadata; run aqli extensions doctor --repair");
-        }
-    }
-
-    private static boolean hasTokenizerMetadata(Map<String, Object> entry) {
-        return entry != null
-                && (!stringValue(entry.get("plugin_tokenizer_kind")).isBlank()
-                || !manifestStringList(entry.get("plugin_tokenizer_kinds")).isEmpty()
-                || !stringValue(entry.get("plugin_tokenizer_metadata_status")).isBlank()
-                || !stringValue(entry.get("plugin_tokenizer_metadata_pending_reason")).isBlank()
-                || !manifestStringList(entry.get("model_family_tokenizer_kinds")).isEmpty()
-                || !manifestStringList(entry.get("model_family_tokenizer_metadata_statuses")).isEmpty()
-                || !objectMap(entry.get("model_family_tokenizer_metadata_pending_reasons")).isEmpty()
-                || !stringValue(entry.get("tokenizer_kind")).isBlank()
-                || !manifestStringList(entry.get("tokenizer_kinds")).isEmpty()
-                || !stringValue(entry.get("tokenizer_metadata_status")).isBlank()
-                || !stringValue(entry.get("tokenizer_metadata_pending_reason")).isBlank());
-    }
-
-    private static boolean tokenizerMetadataMatches(Map<String, Object> left, Map<String, Object> right) {
-        return stringValue(left.get("plugin_tokenizer_kind")).equals(stringValue(right.get("plugin_tokenizer_kind")))
-                && manifestStringList(left.get("plugin_tokenizer_kinds")).equals(manifestStringList(right.get("plugin_tokenizer_kinds")))
-                && stringValue(left.get("plugin_tokenizer_metadata_status")).equals(stringValue(right.get("plugin_tokenizer_metadata_status")))
-                && stringValue(left.get("plugin_tokenizer_metadata_pending_reason")).equals(stringValue(right.get("plugin_tokenizer_metadata_pending_reason")))
-                && manifestStringList(left.get("model_family_tokenizer_kinds")).equals(manifestStringList(right.get("model_family_tokenizer_kinds")))
-                && manifestStringList(left.get("model_family_tokenizer_metadata_statuses")).equals(manifestStringList(right.get("model_family_tokenizer_metadata_statuses")))
-                && objectMap(left.get("model_family_tokenizer_metadata_pending_reasons")).equals(objectMap(right.get("model_family_tokenizer_metadata_pending_reasons")))
-                && stringValue(left.get("tokenizer_kind")).equals(stringValue(right.get("tokenizer_kind")))
-                && manifestStringList(left.get("tokenizer_kinds")).equals(manifestStringList(right.get("tokenizer_kinds")))
-                && stringValue(left.get("tokenizer_metadata_status")).equals(stringValue(right.get("tokenizer_metadata_status")))
-                && stringValue(left.get("tokenizer_metadata_pending_reason")).equals(stringValue(right.get("tokenizer_metadata_pending_reason")));
     }
 
     private static String tokenizerInstallLockStatus(FeatureJarReport jar) {
@@ -2650,201 +2454,7 @@ public class FeaturesCommand implements Runnable {
             return "not_applicable";
         }
         Map<String, Object> currentEntry = installLockEntry(normalize(Path.of(jar.path())), jar);
-        if (!hasTokenizerMetadata(currentEntry)) {
-            return "not_applicable";
-        }
-        if (!hasTokenizerMetadata(jar.installLock())) {
-            return "missing";
-        }
-        return tokenizerMetadataMatches(jar.installLock(), currentEntry) ? "ok" : "stale";
-    }
-
-    private static void appendSourcePackageWarnings(Map<String, Object> lockEntry, List<String> warnings) {
-        if (!(lockEntry.get("source_package") instanceof Map<?, ?> rawPackage)) {
-            return;
-        }
-        String packagePathText = stringValue(rawPackage.get("path")).trim();
-        if (packagePathText.isBlank()) {
-            return;
-        }
-        Path packagePath;
-        try {
-            packagePath = normalize(Path.of(packagePathText));
-        } catch (InvalidPathException e) {
-            warnings.add("Extension source package path from install lock is invalid: " + packagePathText);
-            return;
-        }
-        if (!Files.exists(packagePath)) {
-            return;
-        }
-        if (!Files.isRegularFile(packagePath)) {
-            warnings.add("Extension source package path from install lock is not a file: " + packagePath);
-            return;
-        }
-        String expectedHash = stringValue(rawPackage.get("sha256")).trim();
-        if (!expectedHash.isBlank()) {
-            try {
-                String actualHash = sha256(packagePath);
-                if (!expectedHash.equalsIgnoreCase(actualHash)) {
-                    warnings.add("Extension source package checksum differs from install lock: expected "
-                            + shortHash(expectedHash) + ", actual " + shortHash(actualHash));
-                }
-            } catch (Exception e) {
-                warnings.add("Extension source package checksum could not be verified: " + e.getMessage());
-            }
-        }
-        long expectedSize = longValue(rawPackage.get("size_bytes"), -1L);
-        if (expectedSize >= 0) {
-            try {
-                long actualSize = Files.size(packagePath);
-                if (expectedSize != actualSize) {
-                    warnings.add("Extension source package size differs from install lock: expected "
-                            + expectedSize + " bytes, actual " + actualSize + " bytes");
-                }
-            } catch (Exception e) {
-                warnings.add("Extension source package size could not be verified: " + e.getMessage());
-            }
-        }
-        appendSourcePackageArtifactLockWarnings(lockEntry, rawPackage, warnings);
-        appendSourcePackageStructureWarnings(packagePath, rawPackage, warnings);
-    }
-
-    private static void appendSourcePackageArtifactLockWarnings(
-            Map<String, Object> lockEntry,
-            Map<?, ?> rawPackage,
-            List<String> warnings) {
-        String expectedHash = stringValue(rawPackage.get("artifact_sha256"));
-        String installedHash = stringValue(lockEntry.get("sha256"));
-        if (!expectedHash.isBlank() && !installedHash.isBlank() && !expectedHash.equalsIgnoreCase(installedHash)) {
-            warnings.add("Extension source package artifact checksum differs from installed jar lock: expected "
-                    + shortHash(expectedHash) + ", installed " + shortHash(installedHash));
-        }
-        long expectedSize = longValue(rawPackage.get("artifact_size_bytes"), -1L);
-        long installedSize = longValue(lockEntry.get("size_bytes"), -1L);
-        if (expectedSize >= 0 && installedSize >= 0 && expectedSize != installedSize) {
-            warnings.add("Extension source package artifact size differs from installed jar lock: expected "
-                    + expectedSize + " bytes, installed " + installedSize + " bytes");
-        }
-    }
-
-    private static void appendSourcePackageStructureWarnings(
-            Path packagePath,
-            Map<?, ?> rawPackage,
-            List<String> warnings) {
-        try (ZipFile zip = new ZipFile(packagePath.toFile())) {
-            String expectedManifestEntry = stringValue(rawPackage.get("manifest_entry"));
-            ZipEntry manifestEntry = null;
-            if (!expectedManifestEntry.isBlank()) {
-                manifestEntry = zip.getEntry(expectedManifestEntry);
-                if (manifestEntry == null || manifestEntry.isDirectory()) {
-                    warnings.add("Extension source package descriptor entry is missing: " + expectedManifestEntry);
-                    manifestEntry = null;
-                }
-            }
-            if (manifestEntry == null) {
-                try {
-                    manifestEntry = ExtensionPackageReader.findPackageManifestEntry(zip);
-                } catch (Exception e) {
-                    warnings.add("Extension source package descriptor could not be found: " + e.getMessage());
-                    return;
-                }
-            }
-
-            Map<String, Object> packageManifest;
-            try {
-                packageManifest = ExtensionPackageReader.readZipJsonObject(zip, manifestEntry);
-            } catch (Exception e) {
-                warnings.add("Extension source package descriptor could not be read: " + e.getMessage());
-                return;
-            }
-            appendSourcePackageManifestWarning(rawPackage, packageManifest, "id", warnings);
-            appendSourcePackageManifestWarning(rawPackage, packageManifest, "name", warnings);
-            appendSourcePackageManifestWarning(rawPackage, packageManifest, "version", warnings);
-            appendSourcePackageManifestWarning(rawPackage, packageManifest, "kind", warnings);
-            appendSourcePackageRequiresWarning(rawPackage, packageManifest, warnings);
-
-            String expectedArtifactEntry = stringValue(rawPackage.get("artifact_entry"));
-            if (!expectedArtifactEntry.isBlank()) {
-                ZipEntry artifactEntry = zip.getEntry(expectedArtifactEntry);
-                if (artifactEntry == null || artifactEntry.isDirectory()) {
-                    warnings.add("Extension source package jar artifact entry is missing: " + expectedArtifactEntry);
-                } else {
-                    appendSourcePackageArtifactEntryWarnings(zip, artifactEntry, rawPackage, warnings);
-                }
-            } else {
-                try {
-                    String inferredEntry = ExtensionPackageReader.safeZipEntryName(
-                            ExtensionPackageReader.zipEntryRoot(manifestEntry.getName()),
-                            ExtensionPackageReader.packageJarArtifactPath(packageManifest));
-                    ZipEntry artifactEntry = zip.getEntry(inferredEntry);
-                    if (artifactEntry == null || artifactEntry.isDirectory()) {
-                        warnings.add("Extension source package jar artifact entry is missing: " + inferredEntry);
-                    } else {
-                        appendSourcePackageArtifactEntryWarnings(zip, artifactEntry, rawPackage, warnings);
-                    }
-                } catch (Exception e) {
-                    warnings.add("Extension source package jar artifact could not be inferred: " + e.getMessage());
-                }
-            }
-        } catch (Exception e) {
-            warnings.add("Extension source package structure could not be verified: " + e.getMessage());
-        }
-    }
-
-    private static void appendSourcePackageArtifactEntryWarnings(
-            ZipFile zip,
-            ZipEntry artifactEntry,
-            Map<?, ?> rawPackage,
-            List<String> warnings) {
-        long expectedSize = longValue(rawPackage.get("artifact_size_bytes"), -1L);
-        long actualSize = artifactEntry.getSize();
-        if (expectedSize >= 0 && actualSize >= 0 && expectedSize != actualSize) {
-            warnings.add("Extension source package jar artifact size differs from install lock: expected "
-                    + expectedSize + " bytes, actual " + actualSize + " bytes");
-        }
-        String expectedHash = stringValue(rawPackage.get("artifact_sha256"));
-        if (!expectedHash.isBlank()) {
-            try {
-                String actualHash = sha256(zip, artifactEntry);
-                if (!expectedHash.equalsIgnoreCase(actualHash)) {
-                    warnings.add("Extension source package jar artifact checksum differs from install lock: expected "
-                            + shortHash(expectedHash) + ", actual " + shortHash(actualHash));
-                }
-            } catch (Exception e) {
-                warnings.add("Extension source package jar artifact checksum could not be verified: " + e.getMessage());
-            }
-        }
-    }
-
-    private static void appendSourcePackageManifestWarning(
-            Map<?, ?> rawPackage,
-            Map<String, Object> packageManifest,
-            String key,
-            List<String> warnings) {
-        String expected = stringValue(rawPackage.get(key));
-        if (expected.isBlank()) {
-            return;
-        }
-        String actual = manifestValue(packageManifest, key);
-        if (!expected.equals(actual)) {
-            warnings.add("Extension source package " + key + " differs from install lock: expected "
-                    + expected + ", actual " + firstNonBlank(actual, "<blank>"));
-        }
-    }
-
-    private static void appendSourcePackageRequiresWarning(
-            Map<?, ?> rawPackage,
-            Map<String, Object> packageManifest,
-            List<String> warnings) {
-        Map<String, String> expected = stringMap(rawPackage.get("requires"));
-        if (expected.isEmpty()) {
-            return;
-        }
-        Map<String, String> actual = stringMap(packageManifest.get("requires"));
-        if (!expected.equals(actual)) {
-            warnings.add("Extension source package requires differs from install lock: expected "
-                    + expected + ", actual " + actual);
-        }
+        return FeatureInstallLockVerifier.tokenizerStatus(jar.installLock(), currentEntry);
     }
 
     private static Map<String, String> stringMap(Object value) {
