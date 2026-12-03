@@ -17,7 +17,8 @@ import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
-import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockRepairPlanner;
+import tech.kayys.aqli.cli.commands.features.install.FeatureSourcePackageProvenanceEnricher;
+import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockRepairService;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockVerifier;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
@@ -2085,224 +2086,27 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
-        Map<Path, FeatureRepairPlan> plans = new LinkedHashMap<>();
-        List<FeatureRepairOperation> operations = new ArrayList<>();
-        for (Path root : roots) {
-            Path normalizedRoot = normalize(root);
-            if (Files.isRegularFile(normalizedRoot) && isJar(normalizedRoot)) {
-                Path parent = normalizedRoot.getParent();
-                Path featureDir = parent == null ? normalize(Path.of(".")) : normalize(parent);
-                plans.computeIfAbsent(featureDir, FeatureRepairPlan::new).jars.add(normalizedRoot);
-            } else if (Files.isDirectory(normalizedRoot)) {
-                FeatureRepairPlan plan = plans.computeIfAbsent(normalizedRoot, FeatureRepairPlan::new);
-                plan.fullDirectory = true;
-                try (var stream = Files.list(normalizedRoot)) {
-                    stream.filter(path -> Files.isRegularFile(path) && isJar(path))
-                            .map(FeaturesCommand::normalize)
-                            .sorted()
-                            .forEach(plan.jars::add);
-                } catch (Exception e) {
-                    operations.add(FeatureRepairOperation.error(normalizedRoot, normalizedRoot,
-                            "scan_failed", "Failed to scan extension directory: " + e.getMessage()));
-                }
-            } else {
-                operations.add(new FeatureRepairOperation(
-                        normalizedRoot.toString(),
-                        normalizedRoot.toString(),
-                        "skip_root",
-                        "skipped",
-                        "Extension root is not a readable jar or directory"));
-            }
-        }
-
-        for (FeatureRepairPlan plan : plans.values()) {
-            operations.addAll(repairInstallLockPlan(plan, dryRun));
-        }
+        FeatureInstallLockRepairService.Report report = FeatureInstallLockRepairService.repair(
+                roots,
+                dryRun,
+                jar -> {
+                    FeatureJarReport inspected = inspectJar(jar);
+                    if (inspected.error() != null && !inspected.error().isBlank()) {
+                        return FeatureInstallLockRepairService.JarInspection.unreadable(inspected.error());
+                    }
+                    return FeatureInstallLockRepairService.JarInspection.readable(installLockEntry(jar, inspected));
+                },
+                FeatureSourcePackageProvenanceEnricher::enrich,
+                runtimeCompatibilityContext().toMap());
+        List<FeatureRepairOperation> operations = report.operations().stream()
+                .map(operation -> new FeatureRepairOperation(
+                        operation.root().toString(),
+                        operation.path().toString(),
+                        operation.action(),
+                        operation.status(),
+                        operation.message()))
+                .toList();
         return new FeatureRepairReport(dryRun, operations);
-    }
-
-    private static List<FeatureRepairOperation> repairInstallLockPlan(FeatureRepairPlan plan, boolean dryRun) {
-        FeatureInstallLockState state = readInstallLock(plan.root);
-        List<FeatureInstallLockRepairPlanner.JarState> jarStates = new ArrayList<>();
-        for (Path jar : plan.jars.stream().sorted().toList()) {
-            FeatureJarReport report = inspectJar(jar);
-            if (report.error() != null && !report.error().isBlank()) {
-                jarStates.add(FeatureInstallLockRepairPlanner.JarState.unreadable(jar, report.error()));
-                continue;
-            }
-            String filename = jar.getFileName() == null ? jar.toString() : jar.getFileName().toString();
-            Map<String, Object> current = installLockEntry(jar, report);
-            Map<String, Object> previous = state.features().get(filename);
-            Map<String, Object> refreshed = repairedInstallLockEntry(jar, previous, current);
-            Map<String, Object> preserved = repairedInstallLockEntry(jar, previous, previous);
-            jarStates.add(new FeatureInstallLockRepairPlanner.JarState(
-                    jar, current, refreshed, preserved, ""));
-        }
-
-        FeatureInstallLockRepairPlanner.Plan repairPlan = FeatureInstallLockRepairPlanner.plan(
-                plan.root,
-                installLockPath(plan.root),
-                state.features(),
-                plan.fullDirectory,
-                jarStates,
-                state.error(),
-                dryRun);
-        List<FeatureRepairOperation> operations = new ArrayList<>();
-        for (FeatureInstallLockRepairPlanner.Operation operation : repairPlan.operations()) {
-            operations.add(new FeatureRepairOperation(
-                    plan.root.toString(),
-                    operation.path().toString(),
-                    operation.action(),
-                    operation.status(),
-                    operation.message()));
-        }
-        if (repairPlan.changed() && !dryRun) {
-            try {
-                writeInstallLock(plan.root, repairPlan.entries());
-            } catch (Exception e) {
-                operations.add(FeatureRepairOperation.error(plan.root, installLockPath(plan.root),
-                        "write_failed", "Failed to write install lock: " + e.getMessage()));
-            }
-        }
-        return operations;
-    }
-
-    private static Map<String, Object> repairedInstallLockEntry(
-            Path jarPath,
-            Map<String, Object> previous,
-            Map<String, Object> base) {
-        Map<String, Object> next = new LinkedHashMap<>(base == null ? Map.of() : base);
-        if (previous == null || !(previous.get("source_package") instanceof Map<?, ?> rawPackage)) {
-            return next;
-        }
-        Map<String, Object> sourcePackage = enrichSourcePackageLock(rawPackage);
-        if (sourcePackage.isEmpty()) {
-            return next;
-        }
-        String currentJarHash = stringValue(next.get("sha256"));
-        String previousJarHash = stringValue(previous.get("sha256"));
-        String packageArtifactHash = stringValue(sourcePackage.get("artifact_sha256"));
-        boolean sameJar = !currentJarHash.isBlank() && currentJarHash.equalsIgnoreCase(previousJarHash);
-        boolean packageMatchesJar = !currentJarHash.isBlank()
-                && !packageArtifactHash.isBlank()
-                && currentJarHash.equalsIgnoreCase(packageArtifactHash);
-        if (sameJar || packageMatchesJar) {
-            next.put("source_package", sourcePackage);
-        }
-        return next;
-    }
-
-    private static Map<String, Object> enrichSourcePackageLock(Map<?, ?> rawPackage) {
-        Map<String, Object> sourcePackage = objectMap(rawPackage);
-        String packagePathText = stringValue(sourcePackage.get("path"));
-        if (packagePathText.isBlank()) {
-            return sourcePackage;
-        }
-        Path packagePath;
-        try {
-            packagePath = normalize(Path.of(packagePathText));
-        } catch (InvalidPathException e) {
-            return sourcePackage;
-        }
-        if (!Files.isRegularFile(packagePath)) {
-            return sourcePackage;
-        }
-        putIfMissing(sourcePackage, "size_bytes", () -> Files.size(packagePath));
-        putIfMissing(sourcePackage, "sha256", () -> sha256(packagePath));
-
-        try (ZipFile zip = new ZipFile(packagePath.toFile())) {
-            ZipEntry manifestEntry = sourcePackageManifestEntry(zip, sourcePackage);
-            if (manifestEntry == null) {
-                return sourcePackage;
-            }
-            putIfMissing(sourcePackage, "manifest_entry", manifestEntry::getName);
-            Map<String, Object> packageManifest = ExtensionPackageReader.readZipJsonObject(zip, manifestEntry);
-            putManifestIfMissing(sourcePackage, packageManifest, "id");
-            putManifestIfMissing(sourcePackage, packageManifest, "name");
-            putManifestIfMissing(sourcePackage, packageManifest, "version");
-            putManifestIfMissing(sourcePackage, packageManifest, "kind");
-            if (!sourcePackage.containsKey("requires") && packageManifest.get("requires") instanceof Map<?, ?> rawRequires) {
-                sourcePackage.put("requires", objectMap(rawRequires));
-            }
-            ZipEntry artifactEntry = sourcePackageArtifactEntry(zip, manifestEntry, packageManifest, sourcePackage);
-            if (artifactEntry != null) {
-                putIfMissing(sourcePackage, "artifact_entry", artifactEntry::getName);
-                putIfMissing(sourcePackage, "artifact_size_bytes", artifactEntry::getSize);
-                putIfMissing(sourcePackage, "artifact_sha256", () -> sha256(zip, artifactEntry));
-            }
-        } catch (Exception ignored) {
-            return sourcePackage;
-        }
-        return sourcePackage;
-    }
-
-    private static ZipEntry sourcePackageManifestEntry(ZipFile zip, Map<String, Object> sourcePackage) {
-        String entryName = stringValue(sourcePackage.get("manifest_entry"));
-        if (!entryName.isBlank()) {
-            ZipEntry entry = zip.getEntry(entryName);
-            if (entry != null && !entry.isDirectory()) {
-                return entry;
-            }
-        }
-        try {
-            return ExtensionPackageReader.findPackageManifestEntry(zip);
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    private static ZipEntry sourcePackageArtifactEntry(
-            ZipFile zip,
-            ZipEntry manifestEntry,
-            Map<String, Object> packageManifest,
-            Map<String, Object> sourcePackage) {
-        String entryName = stringValue(sourcePackage.get("artifact_entry"));
-        if (!entryName.isBlank()) {
-            ZipEntry entry = zip.getEntry(entryName);
-            if (entry != null && !entry.isDirectory()) {
-                return entry;
-            }
-        }
-        try {
-            ZipEntry entry = zip.getEntry(ExtensionPackageReader.safeZipEntryName(
-                    ExtensionPackageReader.zipEntryRoot(manifestEntry.getName()),
-                    ExtensionPackageReader.packageJarArtifactPath(packageManifest)));
-            return entry == null || entry.isDirectory() ? null : entry;
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    private static void putManifestIfMissing(
-            Map<String, Object> target,
-            Map<String, Object> manifest,
-            String key) {
-        String value = manifestValue(manifest, key);
-        if (!value.isBlank() && !target.containsKey(key)) {
-            target.put(key, value);
-        }
-    }
-
-    private static void putIfMissing(
-            Map<String, Object> target,
-            String key,
-            CheckedSupplier<?> supplier) {
-        if (target.containsKey(key)) {
-            return;
-        }
-        try {
-            Object value = supplier.get();
-            if (value != null) {
-                target.put(key, value);
-            }
-        } catch (Exception ignored) {
-            // Repair should not fail just because optional provenance could not be enriched.
-        }
-    }
-
-    @FunctionalInterface
-    private interface CheckedSupplier<T> {
-        T get() throws Exception;
     }
 
     private static List<FeatureRow> scannedFeatureRows(FeatureDoctorReport report) {
