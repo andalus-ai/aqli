@@ -36,7 +36,12 @@ public final class AudioMetadataSidecarStore {
         if (audioPath.equals(sidecarPath)) {
             return new WriteResult(sidecarPath, true);
         }
+        MediaMetadataSidecarFiles.createSidecarParentDirectories(sidecarPath);
+        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
+                () -> writeUnlocked(request));
+    }
 
+    private static WriteResult writeUnlocked(WriteRequest request) throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("type", "aqli_audio_metadata");
         payload.put("schema_version", 2);
@@ -64,6 +69,10 @@ public final class AudioMetadataSidecarStore {
     }
 
     public static VerificationResult verify(Path sidecarPath, Path outputOverride) throws Exception {
+        return verifyUnlocked(sidecarPath, outputOverride);
+    }
+
+    private static VerificationResult verifyUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
         requireRegularFile(sidecarPath, "audio metadata file not found: ");
         JsonNode root = readObject(sidecarPath, "invalid audio metadata file: ");
 
@@ -92,6 +101,12 @@ public final class AudioMetadataSidecarStore {
     }
 
     public static RefreshResult refresh(Path sidecarPath, Path outputOverride) throws Exception {
+        requireRegularFile(sidecarPath, "audio metadata file not found: ");
+        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
+                () -> refreshUnlocked(sidecarPath, outputOverride));
+    }
+
+    private static RefreshResult refreshUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
         requireRegularFile(sidecarPath, "audio metadata file not found: ");
         JsonNode rootNode = readObject(sidecarPath, "invalid audio metadata file: ");
         ObjectNode root = (ObjectNode) rootNode;
