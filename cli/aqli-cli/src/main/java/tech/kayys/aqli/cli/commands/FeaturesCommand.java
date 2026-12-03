@@ -1,4 +1,6 @@
 package tech.kayys.aqli.cli.commands;
+
+import tech.kayys.aqli.cli.commands.features.inspection.FeatureJarInspector;
 import tech.kayys.aqli.sdk.route.*;
 import tech.kayys.aqli.safetensor.engine.route.*;
 
@@ -13,7 +15,16 @@ import tech.kayys.aqli.cli.util.ExternalPluginClasspath;
 import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
+import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
+import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
+import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
+import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
+import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackExecutor;
+import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackTargetResolver;
+import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackBackupResolver;
+import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackService;
+import tech.kayys.aqli.cli.commands.features.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldKindCatalog;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator;
 import tech.kayys.aqli.cli.commands.features.scaffold.ScaffoldContentGenerator.ScaffoldDefinition;
@@ -38,7 +49,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.jar.JarFile;
 import java.util.regex.Pattern;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
@@ -64,7 +74,7 @@ import java.util.zip.ZipFile;
                 FeaturesCommand.PruneLegacy.class,
                 FeaturesCommand.Remove.class,
                 FeaturesCommand.Detach.class,
-                FeaturesCommand.Rollback.class,
+                RollbackCommand.class,
                 FeaturesCommand.Backups.class
         })
 public class FeaturesCommand implements Runnable {
@@ -1164,138 +1174,137 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    @Command(name = "rollback", aliases = { "restore" }, mixinStandardHelpOptions = true,
-            description = "Restore an installed extension or model-family plugin jar from its latest rollback backup")
-    public static class Rollback implements Callable<Integer> {
-        @Parameters(index = "0", paramLabel = "<target>",
-                description = "Jar filename, extension id, feature id, pipeline id, provider class, or removed jar filename")
-        String target;
-
-        @Option(names = { "--dir" }, description = "Extension directory to restore into (default: ~/.aqli/extensions)")
-        String featureDir;
-
-        @Option(names = { "--plugin-dir" },
-                description = "Plugin directory to restore model-family plugin jars into, such as ~/.aqli/plugins")
-        String pluginDir;
-
-        @Option(names = { "--backup" }, description = "Specific backup jar filename or path to restore (default: latest)")
-        String backup;
-
-        @Option(names = { "--dry-run" }, description = "Print the rollback without restoring the jar")
-        boolean dryRun;
-
-        @Option(names = { "--json" }, description = "Print rollback result as JSON")
-        boolean json;
-
-        @Override
-        public Integer call() {
-            try {
-                boolean explicitPluginDir = pluginDir != null && !pluginDir.isBlank();
-                boolean explicitFeatureDir = featureDir != null && !featureDir.isBlank();
-                if (explicitPluginDir && explicitFeatureDir) {
-                    throw new IllegalArgumentException("Use either --dir for extension rollback or --plugin-dir for plugin rollback, not both");
-                }
-                boolean pluginRollback = explicitPluginDir;
-                Path root = pluginRollback ? pluginDirectory(pluginDir) : installDirectory(featureDir);
-                if (!Files.isDirectory(root)) {
-                    throw new IllegalArgumentException((pluginRollback ? "Plugin" : "Extension")
-                            + " directory does not exist: " + root);
-                }
-
-                Path targetPath;
-                String filename;
-                Path backupPath;
-                try {
-                    targetPath = resolveRollbackTarget(root, target);
-                    filename = targetPath.getFileName() == null ? targetPath.toString() : targetPath.getFileName().toString();
-                    try {
-                        backupPath = selectFeatureBackup(root, filename, backup);
-                    } catch (IllegalArgumentException e) {
-                        FeatureBackupSelection selection = selectFeatureBackupByMetadata(root, target, backup);
-                        if (selection == null) {
-                            throw e;
-                        }
-                        targetPath = selection.targetPath();
-                        filename = targetPath.getFileName() == null ? targetPath.toString() : targetPath.getFileName().toString();
-                        backupPath = selection.backupPath();
-                    }
-                } catch (IllegalArgumentException e) {
-                    FeatureBackupSelection selection = selectFeatureBackupByMetadata(root, target, backup);
-                    if (selection == null) {
-                        throw e;
-                    }
-                    targetPath = selection.targetPath();
-                    filename = targetPath.getFileName() == null ? targetPath.toString() : targetPath.getFileName().toString();
-                    backupPath = selection.backupPath();
-                }
-                FeatureJarReport backupReport = inspectJar(backupPath);
-                if (!isRollbackFilenameTarget(target, targetPath) && !matchesTarget(root, backupReport, target)) {
-                    FeatureBackupSelection selection = selectFeatureBackupByMetadata(root, target, backup);
-                    if (selection == null) {
-                        throw new IllegalArgumentException("No rollback backup matched feature target: " + target);
-                    }
-                    targetPath = selection.targetPath();
-                    filename = targetPath.getFileName() == null ? targetPath.toString() : targetPath.getFileName().toString();
-                    backupPath = selection.backupPath();
-                    backupReport = inspectJar(backupPath);
-                }
-                if (backupReport.error() != null && !backupReport.error().isBlank()) {
-                    throw new IllegalArgumentException("Backup extension jar is not readable: " + backupReport.error());
-                }
-
-                FeatureBackupRecord currentBackup = null;
-                if (!dryRun) {
-                    Files.createDirectories(root);
-                    if (Files.exists(targetPath)) {
-                        currentBackup = createFeatureBackup(root, targetPath, "rollback-current");
-                    }
-                    Files.copy(backupPath, targetPath, StandardCopyOption.REPLACE_EXISTING);
-                    writeInstallLockEntry(root, targetPath, inspectJar(targetPath));
-                }
-
-                Map<String, Object> result = new LinkedHashMap<>();
-                result.put("action", "rollback");
-                result.put("rollback_mode", pluginRollback ? "plugin" : "extension");
-                result.put("target", target);
-                result.put("target_path", targetPath.toString());
-                result.put("source_backup", backupPath.toString());
-                if (pluginRollback) {
-                    result.put("plugin_dir", root.toString());
-                }
-                result.put("lockfile", installLockPath(root).toString());
-                result.put("restored", !dryRun);
-                result.put("dry_run", dryRun);
-                result.put("current_backup_created", currentBackup != null);
-                if (currentBackup != null) {
-                    result.put("current_backup", currentBackup.toMap());
-                }
-                result.put("jar", backupReport.toMap());
-                if (json) {
-                    printObjectJson(result);
-                } else {
-                    System.out.printf("%s %s jar rollback: %s%n",
-                            dryRun ? "Would restore" : "Restored",
-                            pluginRollback ? "plugin" : "extension",
-                            targetPath);
-                    System.out.printf("source backup: %s%n", backupPath);
-                    if (currentBackup != null) {
-                        System.out.printf("current backup: %s%n", currentBackup.path());
-                    } else if (dryRun && Files.exists(targetPath)) {
-                        System.out.println("current backup: would save current jar before restore");
-                    }
-                    if (backupReport.hasManifest()) {
-                        System.out.printf("manifest: %s%n", manifestSummary(backupReport.manifest()));
-                    }
-                }
-                return 0;
-            } catch (Exception e) {
-                if (json) {
-                    printErrorJson("rollback", e.getMessage());
-                } else {
-                    System.err.println("Failed to rollback extension/plugin jar: " + e.getMessage());
-                }
-                return 1;
+    static int executeRollback(
+            String target,
+            String featureDir,
+            String pluginDir,
+            String backup,
+            boolean dryRun,
+            boolean json) {
+        try {
+            boolean explicitPluginDir = pluginDir != null && !pluginDir.isBlank();
+            boolean explicitFeatureDir = featureDir != null && !featureDir.isBlank();
+            if (explicitPluginDir && explicitFeatureDir) {
+                throw new IllegalArgumentException("Use either --dir for extension rollback or --plugin-dir for plugin rollback, not both");
             }
+            boolean pluginRollback = explicitPluginDir;
+            Path root = pluginRollback ? pluginDirectory(pluginDir) : installDirectory(featureDir);
+            FeatureRollbackService.Result<FeatureJarReport, FeatureBackupRecord> rollback =
+                    FeatureRollbackService.execute(
+                            new FeatureRollbackService.Request(root, target, backup, dryRun, pluginRollback),
+                            new FeatureRollbackService.Operations<>() {
+                                @Override
+                                public Path resolveTarget(Path rollbackRoot, String requestedTarget) throws java.io.IOException {
+                                    List<Path> matches = installedJars(rollbackRoot).stream()
+                                            .filter(jar -> matchesTarget(rollbackRoot, inspectJar(jar), requestedTarget))
+                                            .toList();
+                                    return FeatureRollbackTargetResolver.resolve(rollbackRoot, requestedTarget, matches);
+                                }
+
+                                @Override
+                                public Path selectBackup(Path rollbackRoot, String filename, String requestedBackup)
+                                        throws java.io.IOException {
+                                    return FeatureRollbackBackupResolver.selectByFilename(
+                                            rollbackRoot, filename, requestedBackup);
+                                }
+
+                                @Override
+                                public FeatureRollbackService.Selection selectByMetadata(
+                                        Path rollbackRoot, String requestedTarget, String requestedBackup)
+                                        throws java.io.IOException {
+                                    return FeatureRollbackBackupResolver.selectByMetadata(
+                                            rollbackRoot,
+                                            requestedBackup,
+                                            candidate -> matchesTarget(rollbackRoot, inspectJar(candidate), requestedTarget))
+                                            .map(selection -> new FeatureRollbackService.Selection(
+                                                    selection.targetPath(), selection.backupPath()))
+                                            .orElse(null);
+                                }
+
+                                @Override
+                                public FeatureJarReport inspect(Path backupPath) {
+                                    return inspectJar(backupPath);
+                                }
+
+                                @Override
+                                public boolean isFilenameTarget(String requestedTarget, Path targetPath) {
+                                    return FeatureRollbackTargetResolver.isFilenameTarget(requestedTarget, targetPath);
+                                }
+
+                                @Override
+                                public boolean matchesTarget(Path rollbackRoot, FeatureJarReport report, String requestedTarget) {
+                                    return FeaturesCommand.matchesTarget(rollbackRoot, report, requestedTarget);
+                                }
+
+                                @Override
+                                public String inspectionError(FeatureJarReport report) {
+                                    return report.error();
+                                }
+
+                                @Override
+                                public FeatureBackupRecord restore(
+                                        Path rollbackRoot, Path targetPath, Path backupPath, boolean preview)
+                                        throws java.io.IOException {
+                                    FeatureRollbackExecutor.Result<FeatureBackupRecord> execution =
+                                            FeatureRollbackExecutor.execute(
+                                                    rollbackRoot,
+                                                    targetPath,
+                                                    backupPath,
+                                                    preview,
+                                                    (rootPath, installedJar) -> createFeatureBackup(
+                                                            rootPath, installedJar, "rollback-current"),
+                                                    (rootPath, restoredJar) -> writeInstallLockEntry(
+                                                            rootPath, restoredJar, inspectJar(restoredJar)));
+                                    return execution.currentBackup();
+                                }
+                            });
+
+            Path targetPath = rollback.targetPath();
+            Path backupPath = rollback.backupPath();
+            FeatureJarReport backupReport = rollback.backupReport();
+            FeatureBackupRecord currentBackup = rollback.currentBackup();
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("action", "rollback");
+            result.put("rollback_mode", pluginRollback ? "plugin" : "extension");
+            result.put("target", target);
+            result.put("target_path", targetPath.toString());
+            result.put("source_backup", backupPath.toString());
+            if (pluginRollback) {
+                result.put("plugin_dir", root.toString());
+            }
+            result.put("lockfile", installLockPath(root).toString());
+            result.put("restored", !dryRun);
+            result.put("dry_run", dryRun);
+            result.put("current_backup_created", currentBackup != null);
+            if (currentBackup != null) {
+                result.put("current_backup", currentBackup.toMap());
+            }
+            result.put("jar", backupReport.toMap());
+            if (json) {
+                printObjectJson(result);
+            } else {
+                System.out.printf("%s %s jar rollback: %s%n",
+                        dryRun ? "Would restore" : "Restored",
+                        pluginRollback ? "plugin" : "extension",
+                        targetPath);
+                System.out.printf("source backup: %s%n", backupPath);
+                if (currentBackup != null) {
+                    System.out.printf("current backup: %s%n", currentBackup.path());
+                } else if (dryRun && Files.exists(targetPath)) {
+                    System.out.println("current backup: would save current jar before restore");
+                }
+                if (backupReport.hasManifest()) {
+                    System.out.printf("manifest: %s%n", manifestSummary(backupReport.manifest()));
+                }
+            }
+            return 0;
+        } catch (Exception e) {
+            if (json) {
+                printErrorJson("rollback", e.getMessage());
+            } else {
+                System.err.println("Failed to rollback extension/plugin jar: " + e.getMessage());
+            }
+            return 1;
         }
     }
 
@@ -2493,46 +2502,27 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureJarReport inspectJar(Path jarPath) {
-        try (JarFile jar = new JarFile(jarPath.toFile())) {
-            ServiceEntry serviceEntry = readServiceEntry(jar, SERVICE_ENTRY);
-            ServiceEntry adapterServiceEntry = readServiceEntry(jar, ADAPTER_SERVICE_ENTRY);
-            ServiceEntry modelFamilyServiceEntry = readServiceEntry(jar, MODEL_FAMILY_SERVICE_ENTRY);
-            ServiceEntry aqliPluginServiceEntry = readServiceEntry(jar, AQLI_PLUGIN_SERVICE_ENTRY);
-            ManifestEntry manifestEntry = readManifestEntry(jar);
-            ManifestEntry pluginDescriptorEntry = readManifestEntry(jar, PLUGIN_DESCRIPTOR_ENTRY);
-            Map<String, Boolean> classPresence = classPresence(
-                    jar,
-                    serviceEntry.providers(),
-                    adapterServiceEntry.providers(),
-                    modelFamilyServiceEntry.providers(),
-                    aqliPluginServiceEntry.providers(),
-                    manifestEntry.manifest(),
-                    pluginDescriptorEntry.manifest());
-            return new FeatureJarReport(
-                    jarPath.toString(),
-                    serviceEntry.present(),
-                    serviceEntry.providers(),
-                    adapterServiceEntry.present(),
-                    adapterServiceEntry.providers(),
-                    modelFamilyServiceEntry.present(),
-                    modelFamilyServiceEntry.providers(),
-                    aqliPluginServiceEntry.present(),
-                    aqliPluginServiceEntry.providers(),
-                    pluginDescriptorEntry.manifest(),
-                    pluginDescriptorEntry.entryName(),
-                    pluginDescriptorEntry.error(),
-                    manifestEntry.manifest(),
-                    manifestEntry.entryName(),
-                    manifestEntry.error(),
-                    classPresence,
-                    Map.of(),
-                    List.of(),
-                    null);
-        } catch (Exception e) {
-            return new FeatureJarReport(jarPath.toString(), false, List.of(), false, List.of(), false, List.of(),
-                    false, List.of(), Map.of(), "", null, Map.of(), "", null,
-                    Map.of(), Map.of(), List.of(), e.getMessage());
-        }
+        FeatureJarInspector.Inspection inspection = FeatureJarInspector.inspect(jarPath);
+        return new FeatureJarReport(
+                inspection.path(),
+                inspection.hasServiceEntry(),
+                inspection.providers(),
+                inspection.hasAdapterServiceEntry(),
+                inspection.adapterProviders(),
+                inspection.hasModelFamilyServiceEntry(),
+                inspection.modelFamilyProviders(),
+                inspection.hasAqliPluginServiceEntry(),
+                inspection.aqliPluginProviders(),
+                inspection.pluginDescriptor(),
+                inspection.pluginDescriptorEntryName(),
+                inspection.pluginDescriptorError(),
+                inspection.manifest(),
+                inspection.manifestEntryName(),
+                inspection.manifestError(),
+                inspection.classPresence(),
+                Map.of(),
+                List.of(),
+                inspection.error());
     }
 
     private static Path installLockPath(Path featureDir) {
@@ -3311,136 +3301,14 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureBackupRecord createFeatureBackup(Path featureDir, Path jarPath, String reason) throws java.io.IOException {
-        Path rootDir = normalize(featureDir);
-        Path source = normalize(jarPath);
-        ensureInside(rootDir, source);
-        if (!Files.isRegularFile(source)) {
-            throw new java.io.IOException("Extension jar not found for backup: " + source);
-        }
-        String filename = source.getFileName() == null ? source.toString() : source.getFileName().toString();
-        Path backupDir = backupDirectory(rootDir, filename);
-        Files.createDirectories(backupDir);
-        Instant createdAt = Instant.now();
-        Path backupPath = uniqueBackupPath(backupDir, backupTimestamp(createdAt), filename);
-        Files.copy(source, backupPath);
-        FeatureJarReport report = inspectJar(backupPath);
-        Map<String, Object> jar = report.toMap();
+        FeatureBackupStore.Artifact artifact = FeatureBackupStore.copy(featureDir, jarPath, reason);
+        FeatureJarReport report = inspectJar(artifact.path());
         FeatureBackupRecord record = new FeatureBackupRecord(
-                rootDir.toString(),
-                source.toString(),
-                backupPath.toString(),
-                backupPath.resolveSibling(backupPath.getFileName().toString() + ".json").toString(),
-                filename,
-                createdAt.toString(),
-                firstNonBlank(reason, "backup"),
-                jar);
-        writeFeatureBackupMetadata(record);
+                artifact.root().toString(), artifact.sourcePath().toString(), artifact.path().toString(),
+                artifact.metadataPath().toString(), artifact.filename(), artifact.createdAt().toString(),
+                artifact.reason(), report.toMap());
+        FeatureBackupStore.writeMetadata(artifact, record.toMap());
         return record;
-    }
-
-    private static void writeFeatureBackupMetadata(FeatureBackupRecord record) throws java.io.IOException {
-        Files.writeString(
-                normalize(Path.of(record.metadataPath())),
-                new ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(record.toMap()) + System.lineSeparator(),
-                StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE,
-                StandardOpenOption.TRUNCATE_EXISTING);
-    }
-
-    private static Path backupDirectory(Path featureDir, String filename) {
-        Path rootDir = normalize(featureDir);
-        Path dir = normalize(rootDir.resolve(FEATURE_BACKUP_DIR).resolve(filename));
-        ensureInside(rootDir, dir);
-        return dir;
-    }
-
-    private static Path uniqueBackupPath(Path backupDir, String timestamp, String filename) {
-        Path candidate = normalize(backupDir.resolve(timestamp + "--" + filename));
-        int counter = 1;
-        while (Files.exists(candidate)) {
-            candidate = normalize(backupDir.resolve(timestamp + "-" + counter + "--" + filename));
-            counter++;
-        }
-        return candidate;
-    }
-
-    private static String backupTimestamp(Instant instant) {
-        return instant.toString()
-                .replace("-", "")
-                .replace(":", "")
-                .replace(".", "");
-    }
-
-    private static Path resolveRollbackTarget(Path root, String rawTarget) throws java.io.IOException {
-        String target = rawTarget == null ? "" : rawTarget.trim();
-        if (target.isBlank()) {
-            throw new IllegalArgumentException("Rollback target is required");
-        }
-        List<FeatureJarReport> matches = installedJars(root).stream()
-                .map(FeaturesCommand::inspectJar)
-                .filter(report -> matchesTarget(root, report, target))
-                .toList();
-        if (matches.size() > 1) {
-            String candidates = matches.stream()
-                    .map(FeatureJarReport::path)
-                    .reduce((left, right) -> left + ", " + right)
-                    .orElse("");
-            throw new IllegalArgumentException("Multiple extension jars matched; use an exact filename: " + candidates);
-        }
-        if (matches.size() == 1) {
-            Path path = normalize(Path.of(matches.get(0).path()));
-            ensureInside(root, path);
-            return path;
-        }
-        String filename = target;
-        try {
-            Path targetPath = Path.of(target);
-            if (targetPath.isAbsolute()) {
-                Path normalized = normalize(targetPath);
-                ensureInside(root, normalized);
-                filename = normalized.getFileName() == null ? "" : normalized.getFileName().toString();
-            } else if (!targetPath.getFileName().toString().equals(target)) {
-                throw new IllegalArgumentException("Rollback target must be an installed feature or jar filename: " + target);
-            }
-        } catch (InvalidPathException e) {
-            throw new IllegalArgumentException("Rollback target is not a valid path or feature id: " + target);
-        }
-        if (filename.isBlank()) {
-            throw new IllegalArgumentException("Rollback target does not include a jar filename: " + target);
-        }
-        if (!filename.endsWith(".jar")) {
-            filename = filename + ".jar";
-        }
-        Path path = normalize(root.resolve(filename));
-        ensureInside(root, path);
-        return path;
-    }
-
-    private static Path selectFeatureBackup(Path root, String filename, String requested) throws java.io.IOException {
-        List<Path> backups = featureBackupFiles(root, filename);
-        if (backups.isEmpty()) {
-            throw new IllegalArgumentException("No rollback backups found for: " + filename);
-        }
-        String value = requested == null ? "" : requested.trim();
-        if (value.isBlank() || "latest".equalsIgnoreCase(value)) {
-            return backups.get(0);
-        }
-        for (Path backup : backups) {
-            String backupName = backup.getFileName() == null ? "" : backup.getFileName().toString();
-            String stem = backupName.endsWith(".jar") ? backupName.substring(0, backupName.length() - 4) : backupName;
-            if (value.equals(backupName) || value.equals(stem)) {
-                return backup;
-            }
-        }
-        try {
-            Path backupPath = normalize(Path.of(value));
-            if (Files.isRegularFile(backupPath) && isJar(backupPath) && isInsideAnyBackupRoot(root, backupPath)) {
-                return backupPath;
-            }
-        } catch (InvalidPathException ignored) {
-            // Fall through to a clear error.
-        }
-        throw new IllegalArgumentException("No rollback backup matched: " + value);
     }
 
     private static List<FeatureBackupReport> inspectFeatureBackups(Path root, String rawTarget) throws java.io.IOException {
@@ -3461,7 +3329,7 @@ public class FeaturesCommand implements Runnable {
 
     private static FeatureBackupReport inspectFeatureBackup(Path root, Path backupPath) {
         Path backup = normalize(backupPath);
-        Map<String, Object> metadata = readFeatureBackupMetadata(backup);
+        Map<String, Object> metadata = FeatureBackupStore.readMetadata(backup);
         FeatureJarReport jar = inspectJar(backup);
         String filename = firstNonBlank(
                 stringValue(metadata.get("filename")),
@@ -3499,72 +3367,41 @@ public class FeaturesCommand implements Runnable {
                 error);
     }
 
-    private static Map<String, Object> readFeatureBackupMetadata(Path backupPath) {
-        Path metadata = backupPath.resolveSibling(backupPath.getFileName().toString() + ".json");
-        if (!Files.isRegularFile(metadata)) {
-            return Map.of();
-        }
-        try (var input = Files.newInputStream(metadata)) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> value = new ObjectMapper().readValue(input, Map.class);
-            return value == null ? Map.of() : new LinkedHashMap<>(value);
-        } catch (Exception ignored) {
-            return Map.of();
-        }
-    }
 
     private static FeatureBackupPruneReport pruneFeatureBackups(
             List<FeatureBackupReport> backups,
             int keep,
             boolean dryRun) {
-        Map<String, List<FeatureBackupReport>> byFilename = new LinkedHashMap<>();
-        for (FeatureBackupReport backup : backups) {
-            byFilename.computeIfAbsent(backup.filename(), ignored -> new ArrayList<>()).add(backup);
-        }
+        List<FeatureBackupRetentionPolicy.Decision> decisions = FeatureBackupRetentionPolicy.plan(
+                backups.stream()
+                        .map(backup -> new FeatureBackupRetentionPolicy.Backup(
+                                backup.path(), backup.metadataPath(), backup.filename(), backup.createdAt()))
+                        .toList(),
+                keep);
         List<FeatureBackupPruneOperation> operations = new ArrayList<>();
-        for (List<FeatureBackupReport> group : byFilename.values()) {
-            group.sort(FeaturesCommand::compareBackupReportsNewestFirst);
-            for (int index = 0; index < group.size(); index++) {
-                FeatureBackupReport backup = group.get(index);
-                if (index < keep) {
-                    operations.add(new FeatureBackupPruneOperation(
-                            backup.path(),
-                            backup.metadataPath(),
-                            backup.filename(),
-                            "keep",
-                            "unchanged",
-                            "Kept by --keep=" + keep));
-                    continue;
-                }
-                if (dryRun) {
-                    operations.add(new FeatureBackupPruneOperation(
-                            backup.path(),
-                            backup.metadataPath(),
-                            backup.filename(),
-                            "prune",
-                            "would_delete",
-                            "Older than kept backup window"));
-                    continue;
-                }
-                try {
-                    Files.deleteIfExists(Path.of(backup.path()));
-                    Files.deleteIfExists(Path.of(backup.metadataPath()));
-                    operations.add(new FeatureBackupPruneOperation(
-                            backup.path(),
-                            backup.metadataPath(),
-                            backup.filename(),
-                            "prune",
-                            "deleted",
-                            "Older than kept backup window"));
-                } catch (Exception e) {
-                    operations.add(new FeatureBackupPruneOperation(
-                            backup.path(),
-                            backup.metadataPath(),
-                            backup.filename(),
-                            "prune",
-                            "error",
-                            e.getMessage()));
-                }
+        for (FeatureBackupRetentionPolicy.Decision decision : decisions) {
+            FeatureBackupRetentionPolicy.Backup backup = decision.backup();
+            if (decision.keep()) {
+                operations.add(new FeatureBackupPruneOperation(
+                        backup.path(), backup.metadataPath(), backup.filename(),
+                        "keep", "unchanged", "Kept by --keep=" + keep));
+                continue;
+            }
+            if (dryRun) {
+                operations.add(new FeatureBackupPruneOperation(
+                        backup.path(), backup.metadataPath(), backup.filename(),
+                        "prune", "would_delete", "Older than kept backup window"));
+                continue;
+            }
+            try {
+                FeatureBackupStore.delete(Path.of(backup.path()));
+                operations.add(new FeatureBackupPruneOperation(
+                        backup.path(), backup.metadataPath(), backup.filename(),
+                        "prune", "deleted", "Older than kept backup window"));
+            } catch (Exception e) {
+                operations.add(new FeatureBackupPruneOperation(
+                        backup.path(), backup.metadataPath(), backup.filename(),
+                        "prune", "error", e.getMessage()));
             }
         }
         return new FeatureBackupPruneReport(dryRun, keep, operations);
@@ -3602,102 +3439,12 @@ public class FeaturesCommand implements Runnable {
         return matchesTarget(root, backup.jar(), target);
     }
 
-    private static FeatureBackupSelection selectFeatureBackupByMetadata(
-            Path root,
-            String rawTarget,
-            String requested) throws java.io.IOException {
-        List<Path> backups = allFeatureBackupFiles(root);
-        if (backups.isEmpty()) {
-            return null;
-        }
-        String requestedValue = requested == null ? "" : requested.trim();
-        List<Path> matches = new ArrayList<>();
-        for (Path backup : backups) {
-            if (!requestedValue.isBlank() && !"latest".equalsIgnoreCase(requestedValue) && !matchesBackupName(backup, requestedValue)) {
-                continue;
-            }
-            FeatureJarReport report = inspectJar(backup);
-            if (matchesTarget(root, report, rawTarget)) {
-                matches.add(backup);
-            }
-        }
-        if (matches.isEmpty()) {
-            return null;
-        }
-        Path backup = matches.stream()
-                .sorted((left, right) -> right.getFileName().toString().compareTo(left.getFileName().toString()))
-                .findFirst()
-                .orElseThrow();
-        Path parent = backup.getParent();
-        String filename = parent == null || parent.getFileName() == null ? "" : parent.getFileName().toString();
-        if (filename.isBlank()) {
-            return null;
-        }
-        Path targetPath = normalize(root.resolve(filename));
-        ensureInside(root, targetPath);
-        return new FeatureBackupSelection(targetPath, backup);
-    }
-
     private static int compareBackupReportsNewestFirst(FeatureBackupReport left, FeatureBackupReport right) {
         int created = right.createdAt().compareTo(left.createdAt());
         if (created != 0) {
             return created;
         }
         return right.path().compareTo(left.path());
-    }
-
-    private static boolean isRollbackFilenameTarget(String rawTarget, Path targetPath) {
-        String target = rawTarget == null ? "" : rawTarget.trim();
-        if (target.isBlank()) {
-            return false;
-        }
-        String filename = targetPath == null || targetPath.getFileName() == null ? "" : targetPath.getFileName().toString();
-        String stem = filename.endsWith(".jar") ? filename.substring(0, filename.length() - 4) : filename;
-        if (target.equals(filename) || target.equals(stem) || target.endsWith(".jar")) {
-            return true;
-        }
-        try {
-            Path path = Path.of(target);
-            return path.isAbsolute() || !path.getFileName().toString().equals(target);
-        } catch (InvalidPathException ignored) {
-            return false;
-        }
-    }
-
-    private static boolean matchesBackupName(Path backup, String requested) {
-        String value = requested == null ? "" : requested.trim();
-        if (value.isBlank()) {
-            return true;
-        }
-        String backupName = backup.getFileName() == null ? "" : backup.getFileName().toString();
-        String stem = backupName.endsWith(".jar") ? backupName.substring(0, backupName.length() - 4) : backupName;
-        if (value.equals(backupName) || value.equals(stem)) {
-            return true;
-        }
-        try {
-            return normalize(Path.of(value)).equals(backup);
-        } catch (InvalidPathException ignored) {
-            return false;
-        }
-    }
-
-    private static List<Path> featureBackupFiles(Path root, String filename) throws java.io.IOException {
-        List<Path> backups = new ArrayList<>();
-        for (Path backupRoot : backupRoots(root)) {
-            Path dir = normalize(backupRoot.resolve(filename));
-            ensureInside(normalize(root), dir);
-            if (!Files.isDirectory(dir)) {
-                continue;
-            }
-            try (var stream = Files.list(dir)) {
-                stream.filter(path -> Files.isRegularFile(path) && isJar(path))
-                        .map(FeaturesCommand::normalize)
-                        .forEach(backups::add);
-            }
-        }
-        return backups.stream()
-                .sorted((left, right) -> right.getFileName().toString().compareTo(left.getFileName().toString()))
-                .toList();
     }
 
     private static String backupTargetFilename(Path backupPath) {
@@ -3715,43 +3462,19 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static List<Path> allFeatureBackupFiles(Path root) throws java.io.IOException {
-        List<Path> backups = new ArrayList<>();
-        for (Path backupRoot : backupRoots(root)) {
-            if (!Files.isDirectory(backupRoot)) {
-                continue;
-            }
-            try (var stream = Files.walk(backupRoot, 3)) {
-                stream.filter(path -> Files.isRegularFile(path) && isJar(path))
-                        .map(FeaturesCommand::normalize)
-                        .forEach(backups::add);
-            }
-        }
-        return backups.stream()
-                .sorted((left, right) -> right.getFileName().toString().compareTo(left.getFileName().toString()))
-                .toList();
+        return FeatureBackupStore.allFiles(root);
     }
 
     private static Path backupRoot(Path featureDir) {
-        Path rootDir = normalize(featureDir);
-        Path backupRoot = normalize(rootDir.resolve(FEATURE_BACKUP_DIR));
-        ensureInside(rootDir, backupRoot);
-        return backupRoot;
+        return FeatureBackupStore.backupRoot(featureDir);
     }
 
     private static Path legacyBackupRoot(Path featureDir) {
-        Path rootDir = normalize(featureDir);
-        Path backupRoot = normalize(rootDir.resolve(LEGACY_FEATURE_BACKUP_DIR));
-        ensureInside(rootDir, backupRoot);
-        return backupRoot;
+        return FeatureBackupStore.legacyBackupRoot(featureDir);
     }
 
     private static List<Path> backupRoots(Path featureDir) {
-        return List.of(backupRoot(featureDir), legacyBackupRoot(featureDir));
-    }
-
-    private static boolean isInsideAnyBackupRoot(Path featureDir, Path backupPath) {
-        Path normalized = normalize(backupPath);
-        return backupRoots(featureDir).stream().anyMatch(normalized::startsWith);
+        return FeatureBackupStore.roots(featureDir);
     }
 
     private static void writeInstallLock(
@@ -4488,93 +4211,6 @@ public class FeaturesCommand implements Runnable {
         if (manifestValue(manifest, key).isBlank()) {
             warnings.add("Extension manifest is missing '" + key + "'");
         }
-    }
-
-    private static ServiceEntry readServiceEntry(JarFile jar, String entryName) throws java.io.IOException {
-        var entry = jar.getEntry(entryName);
-        if (entry == null) {
-            return new ServiceEntry(false, List.of());
-        }
-        try (var input = jar.getInputStream(entry)) {
-            String serviceText = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-            List<String> providers = serviceText.lines()
-                    .map(String::trim)
-                    .filter(line -> !line.isEmpty())
-                    .filter(line -> !line.startsWith("#"))
-                    .toList();
-            return new ServiceEntry(true, providers);
-        }
-    }
-
-    private static ManifestEntry readManifestEntry(JarFile jar) {
-        ManifestEntry preferred = readManifestEntry(jar, MANIFEST_ENTRY);
-        if (preferred.hasEntry()) {
-            return preferred;
-        }
-        return readManifestEntry(jar, LEGACY_MANIFEST_ENTRY);
-    }
-
-    private static ManifestEntry readManifestEntry(JarFile jar, String entryName) {
-        var entry = jar.getEntry(entryName);
-        if (entry == null) {
-            return new ManifestEntry(Map.of(), "", null);
-        }
-        try (var input = jar.getInputStream(entry)) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> manifest = new ObjectMapper().readValue(input, Map.class);
-            return new ManifestEntry(manifest == null ? Map.of() : manifest, entryName, null);
-        } catch (Exception e) {
-            return new ManifestEntry(Map.of(), entryName, e.getMessage());
-        }
-    }
-
-    private static Map<String, Boolean> classPresence(
-            JarFile jar,
-            List<String> providers,
-            List<String> adapterProviders,
-            List<String> modelFamilyProviders,
-            List<String> aqliPluginProviders,
-            Map<String, Object> manifest,
-            Map<String, Object> pluginDescriptor) {
-        Set<String> declared = new LinkedHashSet<>();
-        if (providers != null) {
-            declared.addAll(providers);
-        }
-        if (adapterProviders != null) {
-            declared.addAll(adapterProviders);
-        }
-        if (modelFamilyProviders != null) {
-            declared.addAll(modelFamilyProviders);
-        }
-        if (aqliPluginProviders != null) {
-            declared.addAll(aqliPluginProviders);
-        }
-        declared.addAll(manifestCapabilityClasses(manifest));
-        String pluginMainClass = manifestValue(pluginDescriptor, "mainClass");
-        if (!pluginMainClass.isBlank()) {
-            declared.add(pluginMainClass);
-        }
-        if (declared.isEmpty()) {
-            return Map.of();
-        }
-        Set<String> classes = new LinkedHashSet<>();
-        jar.stream()
-                .map(entry -> entry == null ? "" : entry.getName())
-                .filter(name -> name.endsWith(".class"))
-                .map(FeaturesCommand::classNameFromEntry)
-                .forEach(classes::add);
-        Map<String, Boolean> result = new LinkedHashMap<>();
-        for (String className : declared) {
-            if (className != null && !className.isBlank()) {
-                result.put(className, classes.contains(className));
-            }
-        }
-        return Map.copyOf(result);
-    }
-
-    private static String classNameFromEntry(String entryName) {
-        String withoutSuffix = entryName.substring(0, entryName.length() - ".class".length());
-        return withoutSuffix.replace('/', '.').replace('\\', '.');
     }
 
     private static List<Path> runtimeFeatureRoots() {
@@ -5492,66 +5128,20 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static boolean matchesTarget(Path root, FeatureJarReport report, String rawTarget) {
-        String target = rawTarget == null ? "" : rawTarget.trim();
-        if (target.isEmpty()) {
-            return false;
-        }
-        Path path = normalize(Path.of(report.path()));
-        String filename = path.getFileName() == null ? "" : path.getFileName().toString();
-        String stem = filename.endsWith(".jar") ? filename.substring(0, filename.length() - 4) : filename;
-        if (target.equals(filename) || target.equals(stem) || target.equals(path.toString())) {
-            return true;
-        }
-        try {
-            Path targetPath = normalize(Path.of(target));
-            if (targetPath.equals(path) && targetPath.startsWith(root)) {
-                return true;
-            }
-        } catch (InvalidPathException ignored) {
-            // Fall through to manifest/provider matching.
-        }
-        if (target.equals(manifestValue(report.manifest(), "id"))) {
-            return true;
-        }
         Map<String, Object> pluginDescriptor = report.pluginDescriptor();
-        if (target.equals(manifestValue(pluginDescriptor, "id"))) {
-            return true;
-        }
-        String pluginMainClass = manifestValue(pluginDescriptor, "mainClass");
-        if (target.equals(pluginMainClass) || target.equals(simpleClassName(pluginMainClass))) {
-            return true;
-        }
-        for (String provider : report.providers()) {
-            if (target.equals(provider) || target.equals(simpleClassName(provider))) {
-                return true;
-            }
-        }
-        for (String provider : report.adapterProviders()) {
-            if (target.equals(provider) || target.equals(simpleClassName(provider))) {
-                return true;
-            }
-        }
-        for (String provider : report.modelFamilyProviders()) {
-            if (target.equals(provider) || target.equals(simpleClassName(provider))) {
-                return true;
-            }
-        }
-        for (String provider : report.aqliPluginProviders()) {
-            if (target.equals(provider) || target.equals(simpleClassName(provider))) {
-                return true;
-            }
-        }
-        for (String familyId : manifestModelFamilyIds(report.manifest())) {
-            if (target.equals(familyId) || target.equals("model-family/" + familyId)) {
-                return true;
-            }
-        }
-        for (String capabilityId : manifestCapabilityIds(report.manifest())) {
-            if (target.equals(capabilityId)) {
-                return true;
-            }
-        }
-        return false;
+        FeatureArtifactTargetMatcher.ArtifactIdentity identity =
+                new FeatureArtifactTargetMatcher.ArtifactIdentity(
+                        report.path(),
+                        manifestValue(report.manifest(), "id"),
+                        manifestValue(pluginDescriptor, "id"),
+                        manifestValue(pluginDescriptor, "mainClass"),
+                        report.providers(),
+                        report.adapterProviders(),
+                        report.modelFamilyProviders(),
+                        report.aqliPluginProviders(),
+                        manifestModelFamilyIds(report.manifest()),
+                        manifestCapabilityIds(report.manifest()));
+        return FeatureArtifactTargetMatcher.matches(root, rawTarget, identity);
     }
 
     private static List<String> manifestPipelineIds(Map<String, Object> manifest) {
@@ -6186,11 +5776,6 @@ public class FeaturesCommand implements Runnable {
             }
             return value;
         }
-    }
-
-    private record FeatureBackupSelection(
-            Path targetPath,
-            Path backupPath) {
     }
 
     private static final class FeatureRepairPlan {
@@ -6839,22 +6424,6 @@ public class FeaturesCommand implements Runnable {
                 return minorCompare;
             }
             return Integer.compare(patch, other.patch);
-        }
-    }
-
-    private record ServiceEntry(
-            boolean present,
-            List<String> providers) {
-    }
-
-    private record ManifestEntry(
-            Map<String, Object> manifest,
-            String entryName,
-            String error) {
-        boolean hasEntry() {
-            return (entryName != null && !entryName.isBlank())
-                    || (error != null && !error.isBlank())
-                    || (manifest != null && !manifest.isEmpty());
         }
     }
 
