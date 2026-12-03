@@ -65,7 +65,7 @@ public final class FeatureInstallLockRepairPlanner {
                         dryRun ? "would_change" : "changed",
                         "Extension jar was not tracked in install lock"));
             } else if (!sameInstallLockEntry(previous, current)) {
-                repaired.put(filename, copyEntry(jar.enrichedEntry()));
+                repaired.put(filename, copyEntry(jar.refreshedEntry()));
                 changed = true;
                 boolean tokenizerOnly = sameInstallLockEntryExceptTokenizerMetadata(previous, current);
                 operations.add(new Operation(artifact,
@@ -75,7 +75,7 @@ public final class FeatureInstallLockRepairPlanner {
                                 ? "Extension jar tokenizer metadata was missing or stale in install lock"
                                 : "Extension jar metadata differs from install lock"));
             } else {
-                Map<String, Object> enriched = copyEntry(jar.enrichedEntry());
+                Map<String, Object> enriched = copyEntry(jar.preservedEntry());
                 if (!previous.equals(enriched)) {
                     repaired.put(filename, enriched);
                     changed = true;
@@ -220,18 +220,24 @@ public final class FeatureInstallLockRepairPlanner {
     public record JarState(
             Path path,
             Map<String, Object> currentEntry,
-            Map<String, Object> enrichedEntry,
+            Map<String, Object> refreshedEntry,
+            Map<String, Object> preservedEntry,
             String error) {
         public JarState {
             Objects.requireNonNull(path, "path");
-            currentEntry = currentEntry == null ? Map.of() : Map.copyOf(currentEntry);
-            enrichedEntry = enrichedEntry == null ? currentEntry : Map.copyOf(enrichedEntry);
+            currentEntry = immutableEntry(currentEntry);
+            refreshedEntry = immutableEntry(refreshedEntry == null ? currentEntry : refreshedEntry);
+            preservedEntry = immutableEntry(preservedEntry == null ? currentEntry : preservedEntry);
             error = error == null ? "" : error;
         }
 
         public static JarState unreadable(Path path, String error) {
-            return new JarState(path, Map.of(), Map.of(), error);
+            return new JarState(path, Map.of(), Map.of(), Map.of(), error);
         }
+    }
+
+    private static Map<String, Object> immutableEntry(Map<String, Object> entry) {
+        return java.util.Collections.unmodifiableMap(new LinkedHashMap<>(entry == null ? Map.of() : entry));
     }
 
     public record Operation(Path path, String action, String status, String message) {
