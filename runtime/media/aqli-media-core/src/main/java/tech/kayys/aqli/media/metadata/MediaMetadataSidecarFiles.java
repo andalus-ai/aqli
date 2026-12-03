@@ -7,6 +7,7 @@ import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -48,6 +49,12 @@ public final class MediaMetadataSidecarFiles {
      * Writes UTF-8 content to a sibling temporary file before replacing the destination.
      * The temporary file is kept on the same filesystem so an atomic move can be attempted.
      * If atomic moves are unsupported, replacement falls back to a regular, non-atomic move.
+     *
+     * <p>Each invocation creates its own sibling temporary file, so concurrent invocations do not
+     * share temporary state. When multiple invocations target the same destination, each successful
+     * replacement publishes one complete payload; the last successful move wins. This method does
+     * not serialize callers or protect read-modify-write sequences performed before this method is
+     * called. Callers that need to prevent lost updates must coordinate the complete transaction.
      *
      * <p>Each invocation creates its own sibling temporary file, so concurrent invocations do not
      * share temporary state. When multiple invocations target the same destination, each successful
