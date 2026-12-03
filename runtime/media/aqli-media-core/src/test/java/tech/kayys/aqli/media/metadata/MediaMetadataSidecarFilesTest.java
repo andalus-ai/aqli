@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.File;
 import java.io.IOException;
@@ -394,6 +395,57 @@ class MediaMetadataSidecarFilesTest {
 
 
     @Test
+    void sidecarLockIsReleasedWhenAtomicReplacementFails() throws Exception {
+        Path destinationDirectory = Files.createDirectory(tempDir.resolve("blocked-sidecar.json"));
+
+        assertThrows(IOException.class, () -> MediaMetadataSidecarFiles.withSidecarLock(
+                destinationDirectory,
+                () -> {
+                    MediaMetadataSidecarFiles.writeWithAtomicMoveFallback(destinationDirectory, "content");
+                    return null;
+                }));
+
+        assertEquals("released",
+                MediaMetadataSidecarFiles.withSidecarLock(destinationDirectory, () -> "released"));
+        assertTrue(Files.isDirectory(destinationDirectory));
+    }
+
+    @Test
+    void sidecarLockRejectsSymbolicLinkLockFile() throws Exception {
+        Path sidecar = tempDir.resolve("metadata.json");
+        Path externalFile = tempDir.resolve("external-target");
+        Path lockFile = tempDir.resolve(".metadata.json.lock");
+        Files.writeString(externalFile, "must-not-be-opened-for-locking");
+        try {
+            Files.createSymbolicLink(lockFile, externalFile);
+        } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
+            assumeTrue(false, "symbolic links are unavailable on this filesystem");
+        }
+
+        assertThrows(IOException.class,
+                () -> MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> "unreachable"));
+        assertEquals("must-not-be-opened-for-locking", Files.readString(externalFile));
+    }
+
+    @Test
+    void sidecarLockResolvesSymbolicLinkParentToCanonicalLockFile() throws Exception {
+        Path realDirectory = Files.createDirectory(tempDir.resolve("real"));
+        Path aliasDirectory = tempDir.resolve("alias");
+        try {
+            Files.createSymbolicLink(aliasDirectory, realDirectory);
+        } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
+            assumeTrue(false, "symbolic links are unavailable on this filesystem");
+        }
+
+        MediaMetadataSidecarFiles.withSidecarLock(aliasDirectory.resolve("metadata.json"), () -> "locked");
+
+        assertTrue(Files.exists(realDirectory.resolve(".metadata.json.lock")));
+        try (Stream<Path> files = Files.list(realDirectory)) {
+            assertEquals(1, files.count(), "only the canonical lock file should be created");
+        }
+    }
+
+    @Test
     void sidecarLockSerializesOperationsAcrossProcesses() throws Exception {
         Path sidecar = tempDir.resolve("cross-process.json");
         Path holderEntered = tempDir.resolve("holder-entered");
@@ -421,7 +473,7 @@ class MediaMetadataSidecarFilesTest {
                     .redirectErrorStream(true).start();
 
             awaitFile(contenderAttempting, contender, "contender process should attempt the lock");
-            Thread.sleep(150);
+            pause(150, "interrupted while checking cross-process lock contention");
             assertFalse(Files.exists(contenderEntered),
                     "a second JVM must wait while the first JVM holds the sidecar lock");
 
@@ -432,22 +484,48 @@ class MediaMetadataSidecarFilesTest {
             assertEquals(0, contender.exitValue());
             assertTrue(Files.exists(contenderEntered));
         } finally {
-            Files.writeString(releaseHolder, "release");
-            if (holder.isAlive()) {
-                holder.destroyForcibly();
+            try {
+                Files.writeString(releaseHolder, "release");
+            } finally {
+                terminate(holder);
+                terminate(contender);
             }
-            if (contender != null && contender.isAlive()) {
-                contender.destroyForcibly();
-            }
+        }
+    }
+
+    private static void terminate(Process process) {
+        if (process == null) {
+            return;
+        }
+        if (process.isAlive()) {
+            process.destroyForcibly();
+        }
+        try {
+            process.waitFor(5, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
     private static void awaitFile(Path marker, Process process, String message) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (!Files.exists(marker) && System.nanoTime() < deadline && process.isAlive()) {
-            Thread.sleep(20);
+            pause(20, "interrupted while waiting for process marker");
         }
         assertTrue(Files.exists(marker), message);
+    }
+
+    private static void pause(long millis, String message) throws IOException {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException(message, interrupted);
+        }
+    }
+
+    private static String codeSource(Class<?> type) throws Exception {
+        return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
     }
 
     public static final class SidecarLockProcess {

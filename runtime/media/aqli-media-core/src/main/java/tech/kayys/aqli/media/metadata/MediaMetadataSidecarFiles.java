@@ -99,12 +99,9 @@ public final class MediaMetadataSidecarFiles {
             throw new IOException("sidecar destination must be a file path: " + destination);
         }
 
-        // Resolve parent-directory aliases so two paths to the same directory entry share one
-        // JVM stripe and one OS lock file.
-        Path canonicalTarget = parent.toRealPath().resolve(target.getFileName());
-        Path lockPath = canonicalTarget.getParent().resolve("." + canonicalTarget.getFileName() + ".lock");
-        ReentrantLock processLock = SIDE_CAR_LOCKS[
-                Math.floorMod(canonicalTarget.hashCode(), SIDE_CAR_LOCKS.length)];
+        Path canonicalParent = parent.toRealPath();
+        Path lockPath = canonicalParent.resolve("." + target.getFileName() + ".lock");
+        ReentrantLock processLock = SIDE_CAR_LOCKS[Math.floorMod(lockPath.hashCode(), SIDE_CAR_LOCKS.length)];
         processLock.lock();
         try (FileChannel channel = FileChannel.open(lockPath,
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);

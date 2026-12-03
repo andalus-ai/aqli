@@ -1,5 +1,9 @@
 package tech.kayys.aqli.audio.metadata;
 
+import tech.kayys.aqli.media.integrity.MediaFileIntegrity;
+import tech.kayys.aqli.media.metadata.MediaMetadataSidecarFiles;
+
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -84,6 +88,22 @@ class AudioMetadataSidecarStoreTest {
         assertEquals(audio.toAbsolutePath().normalize(), result.sidecarPath());
         assertEquals("audio-bytes", Files.readString(audio));
         assertFalse(Files.exists(tempDir.resolve(".generated.wav.lock")));
+    }
+
+    @Test
+    void releasesSidecarTransactionWhenAtomicWriteFails() throws Exception {
+        Path audio = tempDir.resolve("generated.wav");
+        Path sidecarDirectory = Files.createDirectory(tempDir.resolve("metadata.json"));
+        Files.writeString(audio, "audio-bytes");
+
+        assertThrows(java.io.IOException.class, () -> AudioMetadataSidecarStore.write(
+                new AudioMetadataSidecarStore.WriteRequest(
+                        audio, sidecarDirectory, "demo", "java", "standalone", "hello", "voice-1",
+                        "wav", List.of(), "aqli run --model demo", Map.of())));
+
+        assertEquals("released",
+                MediaMetadataSidecarFiles.withSidecarLock(sidecarDirectory, () -> "released"));
+        assertTrue(Files.isDirectory(sidecarDirectory));
     }
 
     @Test
