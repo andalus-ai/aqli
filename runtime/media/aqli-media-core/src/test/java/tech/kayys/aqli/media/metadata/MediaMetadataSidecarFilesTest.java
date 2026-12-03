@@ -278,10 +278,53 @@ class MediaMetadataSidecarFilesTest {
     }
 
     @Test
+    void sidecarLockRejectsSymbolicLinkLockFile() throws Exception {
+        Path sidecar = tempDir.resolve("metadata.json");
+        Path externalFile = tempDir.resolve("external-target");
+        Path lockFile = tempDir.resolve(".metadata.json.lock");
+        Files.writeString(externalFile, "must-not-be-opened-for-locking");
+        boolean symlinkCreated;
+        try {
+            Files.createSymbolicLink(lockFile, externalFile);
+            symlinkCreated = true;
+        } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
+            symlinkCreated = false;
+        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(symlinkCreated,
+                "symbolic links are unavailable on this filesystem");
+
+        assertThrows(IOException.class,
+                () -> MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> "unreachable"));
+        assertEquals("must-not-be-opened-for-locking", Files.readString(externalFile));
+    }
+
+    @Test
+    void sidecarLockResolvesSymbolicLinkParentToCanonicalLockFile() throws Exception {
+        Path realDirectory = Files.createDirectory(tempDir.resolve("real"));
+        Path aliasDirectory = tempDir.resolve("alias");
+        boolean symlinkCreated;
+        try {
+            Files.createSymbolicLink(aliasDirectory, realDirectory);
+            symlinkCreated = true;
+        } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
+            symlinkCreated = false;
+        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(symlinkCreated,
+                "symbolic links are unavailable on this filesystem");
+
+        Path aliasedSidecar = aliasDirectory.resolve("metadata.json");
+        MediaMetadataSidecarFiles.withSidecarLock(aliasedSidecar, () -> "locked");
+
+        assertTrue(Files.exists(realDirectory.resolve(".metadata.json.lock")),
+                "the lock file should be created under the canonical parent directory");
+    }
+
+    @Test
     void sidecarLockSerializesConcurrentOperationsAndRetainsLockFile() throws Exception {
         Path sidecar = tempDir.resolve("metadata.json");
         CountDownLatch firstEntered = new CountDownLatch(1);
         CountDownLatch releaseFirst = new CountDownLatch(1);
+        CountDownLatch secondAttempting = new CountDownLatch(1);
         CountDownLatch secondEntered = new CountDownLatch(1);
         AtomicInteger active = new AtomicInteger();
         AtomicInteger maximum = new AtomicInteger();
@@ -308,6 +351,7 @@ class MediaMetadataSidecarFilesTest {
             assertTrue(firstEntered.await(10, TimeUnit.SECONDS));
             Future<?> second = executor.submit(() -> {
                 try {
+                    secondAttempting.countDown();
                     MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> {
                         maximum.accumulateAndGet(active.incrementAndGet(), Math::max);
                         secondEntered.countDown();
@@ -318,6 +362,7 @@ class MediaMetadataSidecarFilesTest {
                     throw new RuntimeException(failure);
                 }
             });
+            assertTrue(secondAttempting.await(10, TimeUnit.SECONDS));
             assertEquals(1, secondEntered.getCount(), "second operation must wait for the first lock");
             releaseFirst.countDown();
             first.get(10, TimeUnit.SECONDS);
@@ -356,7 +401,12 @@ class MediaMetadataSidecarFilesTest {
         String helperClass = "tech.kayys.aqli.media.metadata.MediaMetadataSidecarFilesTest$SidecarLockProcess";
         String java = Path.of(System.getProperty("java.home"), "bin",
                 System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java").toString();
-        String classpath = System.getProperty("java.class.path");
+        String testClasses = Path.of(SidecarLockProcess.class.getProtectionDomain()
+                .getCodeSource().getLocation().toURI()).toString();
+        String productionClasses = Path.of(MediaMetadataSidecarFiles.class.getProtectionDomain()
+                .getCodeSource().getLocation().toURI()).toString();
+        String classpath = String.join(File.pathSeparator,
+                System.getProperty("java.class.path"), testClasses, productionClasses);
 
         Process holder = new ProcessBuilder(java, "-cp", classpath, helperClass,
                 "hold", sidecar.toString(), holderEntered.toString(), releaseHolder.toString())
