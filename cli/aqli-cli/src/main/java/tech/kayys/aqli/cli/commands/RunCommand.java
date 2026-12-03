@@ -1800,12 +1800,12 @@ public class RunCommand implements Runnable {
     }
 
     boolean shouldUseStandaloneLiteRtRun(String localPath) {
-        return StandaloneRunPolicy.shouldUseLiteRtStandalone(
+        return LiteRtStandaloneRunCoordinator.shouldUse(
                 routeReportOptions.enabled(),
                 Boolean.parseBoolean(System.getProperty("aqli.cli.enable_standalone_litert_fast_path", "true")),
                 prompt,
                 providerId,
-                looksLikeLiteRtLmPath(localPath),
+                localPath,
                 isSimpleStandaloneTextRun());
     }
 
@@ -1815,11 +1815,14 @@ public class RunCommand implements Runnable {
     }
 
     private boolean tryStandaloneLiteRtRun(String localPath) {
-        if (!shouldUseStandaloneLiteRtRun(localPath)) {
-            return false;
-        }
-        return StandaloneLiteRtRunExecutor.execute(
-                buildStandaloneLiteRtRunArgs(localPath),
+        return LiteRtStandaloneRunCoordinator.execute(
+                routeReportOptions.enabled(),
+                Boolean.parseBoolean(System.getProperty("aqli.cli.enable_standalone_litert_fast_path", "true")),
+                prompt,
+                providerId,
+                localPath,
+                isSimpleStandaloneTextRun(),
+                this::buildStandaloneLiteRtRunArgs,
                 LiteRtLmStandaloneRunner::run,
                 this::requestProcessExit,
                 System::exit);
@@ -1830,30 +1833,24 @@ public class RunCommand implements Runnable {
     }
 
     private boolean tryCachedGemma4MobileQatLiteRtRun(boolean providerExplicit, String requestedProviderId) {
-        if (!shouldUseCachedGemma4MobileQatLiteRtRun(providerExplicit, requestedProviderId)) {
-            return false;
-        }
-        Optional<LocalModelIndex.Entry> indexed = findSafetensorIndexEntry(modelId);
-        if (indexed.isEmpty()) {
-            return false;
-        }
-        LocalModelIndex.Entry entry = indexed.get();
-        DirectSafetensorRoutePolicy.AlternateRuntimeSelection selection =
-                DirectSafetensorRoutePolicy.selectCachedGemma4MobileQatLiteRtAlternateRuntime(
-                        "safetensor",
-                        entry.path,
-                        entry.path,
-                        providerExplicit,
-                        preferAlternateRuntime);
-        if (!selection.selected()) {
-            return false;
-        }
-        providerId = selection.provider();
-        return StandaloneLiteRtRunExecutor.execute(
-                buildStandaloneLiteRtRunArgs(selection.localPath()),
+        CachedGemma4LiteRtRunCoordinator.Result result = CachedGemma4LiteRtRunCoordinator.execute(
+                shouldUseCachedGemma4MobileQatLiteRtRun(providerExplicit, requestedProviderId),
+                modelId,
+                providerExplicit,
+                preferAlternateRuntime,
+                this::findCachedGemma4MobileQatLiteRtPath,
+                this::buildStandaloneLiteRtRunArgs,
                 LiteRtLmStandaloneRunner::run,
                 this::requestProcessExit,
                 System::exit);
+        if (result.selected()) {
+            providerId = result.providerId();
+        }
+        return result.handled();
+    }
+
+    private Optional<String> findCachedGemma4MobileQatLiteRtPath(String modelRef) {
+        return findSafetensorIndexEntry(modelRef).map(entry -> entry.path);
     }
 
     boolean shouldUseCachedGemma4MobileQatLiteRtRun(boolean providerExplicit) {
@@ -1937,19 +1934,13 @@ public class RunCommand implements Runnable {
         if (!shouldUseStandaloneGgufRun()) {
             return false;
         }
-        int status = GgufStandaloneRunner.run(buildStandaloneGgufStandaloneRunnerArgs(suppressBanner));
-        if (GgufStandaloneRunner.isFallbackToFullCliStatus(status)) {
-            return false;
-        }
-        if (status == 0) {
-            if (GgufStandaloneRunner.hardExitAfterRun()) {
-                GgufStandaloneRunner.hardExitProcess(0);
-            }
-            requestProcessExit();
-            return true;
-        }
-        System.exit(status);
-        return true;
+        return GgufStandaloneRunExecutor.execute(
+                buildStandaloneGgufStandaloneRunnerArgs(suppressBanner),
+                GgufStandaloneRunner::run,
+                this::requestProcessExit,
+                System::exit,
+                GgufStandaloneRunner::hardExitAfterRun,
+                GgufStandaloneRunner::hardExitProcess);
     }
 
     private boolean hasExplicitGgufEngine() {
@@ -1979,19 +1970,6 @@ public class RunCommand implements Runnable {
                 && isBlank(ocrOutputOptions.overlayOutputPath());
     }
 
-
-    private static boolean looksLikeLiteRtLmPath(String localPath) {
-        if (localPath == null || localPath.isBlank()) {
-            return false;
-        }
-        try {
-            Path path = Path.of(localPath);
-            return Files.isRegularFile(path)
-                    && path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".litertlm");
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
