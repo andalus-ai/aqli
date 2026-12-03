@@ -256,3 +256,19 @@ Before completing a structural refactor, verify:
 
 Before cross-cutting cleanup, consult [the codebase quality audit](docs/architecture/CODEBASE_QUALITY_AUDIT.md) and the existing ownership/migration plans in `docs/architecture/`. Extend the owning plan instead of creating competing inventories or parallel migration roadmaps.
 
+
+
+## Andalus model-orchestration boundary
+
+The approved cross-project boundary is documented in `docs/architecture/ANDALUS_MODEL_ORCHESTRATION_INTEGRATION.md`.
+
+- Andalus owns cross-provider application-level provider/model selection, capability matching, routing modes, global/application budgets, policy evaluation, and multi-model workflow planning. AQLI is an execution runtime, not the cross-provider application router.
+- AQLI remains independently usable through its SDK, CLI, REST/gRPC and embedded/runtime APIs. Never add an AQLI dependency on Andalus.
+- AQLI owns its runtime-local model inventory, repository/download/cache, artifact verification, load/unload/warmup lifecycle, exact-model runtime resolution, inference execution, streaming/cancellation, admission, scheduling, batching, hardware/device selection, and operational telemetry.
+- Distinguish AQLI's local model registry/scheduler from Andalus's federated provider/model catalog and cross-provider router. Similar names do not imply shared ownership.
+- Report verified model and runtime capabilities, modality constraints, context/output limits, resource requirements, readiness, availability, and normalized usage to the integration adapter. Capability declarations must be evidence-based and versioned.
+- When Andalus supplies a resolved AQLI model identity, execute that identity or return a structured error. Never silently substitute another model. Local safety/admission controls may reject work and must explain the rejection.
+- Do not add application-wide budgets, cross-provider candidate ranking, cross-application workflow DAGs, or product-specific agent workflows to AQLI.
+- Reuse Aljabr's canonical engine-neutral inference and compute contracts. AQLI owns serving lifecycle/policy; Aljabr owns reusable tensor, numerical, model and compute primitives. Do not duplicate Aljabr contracts.
+- Keep the Andalus-facing adapter thin and outside AQLI implementation internals. Preserve authenticated tenant/security context; never trust caller-provided tenant identity.
+- Add contract tests for exact-model execution, capability mismatch, unavailable/unloaded models, admission rejection, cancellation, streaming, usage reporting, and no-silent-substitution behavior.

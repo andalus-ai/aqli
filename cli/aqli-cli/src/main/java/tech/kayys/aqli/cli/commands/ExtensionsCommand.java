@@ -1,6 +1,7 @@
 package tech.kayys.aqli.cli.commands;
 
 import tech.kayys.aqli.cli.commands.modules.report.UnifiedRuntimeReadinessReport;
+import tech.kayys.aqli.cli.commands.modules.report.PluginDirectoryScopeReport;
 
 import tech.kayys.aqli.cli.util.RouteBenchmarkCacheReportContract;
 import tech.kayys.aqli.sdk.route.*;
@@ -38,7 +39,6 @@ import tech.kayys.aqli.cli.util.UnifiedRuntimeRequirementReports;
 import tech.kayys.aqli.cli.util.UnifiedRuntimeRequirementResolver;
 import tech.kayys.aqli.plugin.core.ExtensionAvailability;
 import tech.kayys.aqli.plugin.core.ExtensionAvailabilityContractReport;
-import tech.kayys.aqli.plugin.core.ExtensionAvailabilityContractViolation;
 import tech.kayys.aqli.plugin.core.ExtensionAvailabilityRegistry;
 import tech.kayys.aqli.plugin.kernel.KernelPlatform;
 import tech.kayys.aqli.plugin.kernel.KernelPlatformDetector;
@@ -67,7 +67,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.Predicate;
 
 /**
  * Show built-in modules, runner plugins, and kernel platform info.
@@ -372,7 +371,7 @@ public class ExtensionsCommand implements Runnable {
         report.put("classpath", classpath);
 
         report.put("pluginGates", pluginGatesReport(snapshot.pluginGates()));
-        report.put("extensionGate", extensionAvailabilityGateReport(snapshot.extensionGate()));
+        report.put("extensionGate", ExtensionAvailabilityReport.gateReport(snapshot.extensionGate(), failOnExtensionGate));
         report.put("modelFamilyGate", ModelFamilyBundleReport.gate(snapshot.modelFamilyGate(), failOnModelFamilyGate));
         report.put("pluginDirectoryReadiness", PluginDirectoryReadinessReports.report(
                 snapshot.pluginDirectoryInspection()));
@@ -384,8 +383,8 @@ public class ExtensionsCommand implements Runnable {
 
         Map<String, Object> extensionSummary = new LinkedHashMap<>();
         extensionSummary.put("registryScope", pluginScope.registryScope());
-        extensionSummary.put("totals", extensionAvailabilityTotals(snapshot.extensions()));
-        extensionSummary.put("ids", extensionIds(snapshot.extensions()));
+        extensionSummary.put("totals", ExtensionAvailabilityReport.totals(snapshot.extensions()));
+        extensionSummary.put("ids", ExtensionAvailabilityReport.ids(snapshot.extensions()));
         extensionSummary.put("contractViolations", snapshot.extensionRegistry().contractReport().summaries());
         report.put("extensions", extensionSummary);
 
@@ -407,7 +406,7 @@ public class ExtensionsCommand implements Runnable {
         modelFamilySummary.put("productionSafety", ModelFamilyBundleReport.productionSafety(snapshot.manifest()));
         modelFamilySummary.put("catalogReadiness", ModelFamilyBundleReport.catalogReadiness(snapshot.manifest()));
         modelFamilySummary.put("capabilityTotals",
-                modelFamilyCapabilityTotals(snapshot.modelFamilyRegistry().capabilityMatrix()));
+                ModelFamilyCapabilityReport.capabilityTotals(snapshot.modelFamilyRegistry().capabilityMatrix()));
         modelFamilySummary.put("directSafetensor",
                 modelFamilyRuntimeCompatibilitySummaryReport(snapshot.directSafetensorSummary()));
         report.put("modelFamilies", modelFamilySummary);
@@ -434,24 +433,9 @@ public class ExtensionsCommand implements Runnable {
     private Map<String, Object> pluginDirectoryReport() {
         ExternalPluginClasspath.PluginDirectoryReport directories = ExternalPluginClasspath
                 .pluginDirectoryReport(externalPluginDirectories);
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("commandDirectories", ExternalPluginClasspath.display(directories.commandDirectories()));
-        report.put("configuredDirectories", ExternalPluginClasspath.display(directories.configuredDirectories()));
-        report.put("activeDirectories", ExternalPluginClasspath.display(directories.activeDirectories()));
-        report.put("defaultDirectory", directories.defaultDirectory().toString());
-        report.put("defaultDirectoryExists", directories.defaultDirectoryExists());
-        report.put("defaultDirectoryAutoloadEnabled", directories.defaultDirectoryAutoloadEnabled());
-        report.put("defaultDirectoryActive", directories.defaultDirectoryActive());
-        report.put("jarReadiness", PluginDirectoryReadinessReports.report(
-                ExternalPluginClasspath.inspectPluginDirectories(externalPluginDirectories)));
-        if (directories.defaultDirectoryExists() && !directories.defaultDirectoryAutoloadEnabled()
-                && directories.commandDirectories().isEmpty()) {
-            report.put("hint", "Pass --plugin-dir " + directories.defaultDirectory()
-                    + " or set AQLI_PLUGIN_AUTOLOAD_DEFAULT_DIR=true to load the default plugin directory.");
-        } else {
-            report.put("hint", null);
-        }
-        return report;
+        return PluginDirectoryScopeReport.report(
+                directories,
+                ExternalPluginClasspath.inspectPluginDirectories(externalPluginDirectories));
     }
 
     
@@ -591,7 +575,7 @@ public class ExtensionsCommand implements Runnable {
                         registry),
                 failOnModelFamilyGate);
         report.put("runtimeCompatibility", modelFamilyBundleRuntimeCompatibilityReport(manifest, registry));
-        report.put("tokenizerCoverage", modelFamilyTokenizerCoverageReport(
+        report.put("tokenizerCoverage", ModelFamilyCapabilityReport.tokenizerCoverageReport(
                 discoveredFamilies,
                 manifest.families(),
                 manifest.tokenizerMetadataPendingFamilies(),
@@ -709,10 +693,10 @@ public class ExtensionsCommand implements Runnable {
                 .map(this::modelFamilyPluginReport)
                 .toList());
         section.put("capabilityMatrix", matrix.stream()
-                .map(this::modelFamilyCapabilityMatrixReport)
+                .map(ModelFamilyCapabilityReport::capabilityMatrixEntry)
                 .toList());
-        section.put("capabilityTotals", modelFamilyCapabilityTotals(matrix));
-        section.put("tokenizerCoverage", modelFamilyTokenizerCoverageReport(families));
+        section.put("capabilityTotals", ModelFamilyCapabilityReport.capabilityTotals(matrix));
+        section.put("tokenizerCoverage", ModelFamilyCapabilityReport.tokenizerCoverageReport(families));
         section.put("runtimeManifests", registry.all().stream()
                 .flatMap(p -> {
                     try {
@@ -778,104 +762,6 @@ public class ExtensionsCommand implements Runnable {
                 .toList());
         value.put("metadata", report.metadata());
         return value;
-    }
-
-    private Map<String, Object> modelFamilyTokenizerCoverageReport(Map<String, ModelFamilyPlugin> families) {
-        return modelFamilyTokenizerCoverageReport(families, List.copyOf(families.keySet()));
-    }
-
-    private Map<String, Object> modelFamilyTokenizerCoverageReport(
-            Map<String, ModelFamilyPlugin> families,
-            List<String> familyIds) {
-        return modelFamilyTokenizerCoverageReport(families, familyIds, List.of(), Map.of());
-    }
-
-    private Map<String, Object> modelFamilyTokenizerCoverageReport(
-            Map<String, ModelFamilyPlugin> families,
-            List<String> familyIds,
-            List<String> pendingMetadataFamilyIds,
-            Map<String, String> pendingMetadataReasons) {
-        List<String> normalizedFamilyIds = familyIds == null
-                ? List.copyOf(families.keySet())
-                : familyIds.stream()
-                        .map(ExtensionsCommand::normalizeModelFamilyId)
-                        .distinct()
-                        .toList();
-        Set<String> normalizedPendingFamilyIds = new LinkedHashSet<>();
-        if (pendingMetadataFamilyIds != null) {
-            pendingMetadataFamilyIds.stream()
-                    .map(ExtensionsCommand::normalizeModelFamilyId)
-                    .filter(id -> !id.isBlank())
-                    .forEach(normalizedPendingFamilyIds::add);
-        }
-        Map<String, String> normalizedPendingReasons = new LinkedHashMap<>();
-        if (pendingMetadataReasons != null) {
-            pendingMetadataReasons.forEach((familyId, reason) -> {
-                String normalizedId = normalizeModelFamilyId(familyId);
-                if (!normalizedId.isBlank() && reason != null && !reason.isBlank()) {
-                    normalizedPendingReasons.put(normalizedId, reason);
-                }
-            });
-        }
-        List<String> readyFamilyIds = new ArrayList<>();
-        List<String> pendingFamilyIds = new ArrayList<>();
-        List<String> missingFamilyIds = new ArrayList<>();
-        List<String> undiscoveredFamilyIds = new ArrayList<>();
-        Map<String, Integer> tokenizerKindCounts = new java.util.TreeMap<>();
-
-        for (String familyId : normalizedFamilyIds) {
-            boolean tokenizerMetadataPending = normalizedPendingFamilyIds.contains(familyId);
-            ModelFamilyPlugin plugin = modelFamilyPluginById(families, familyId);
-            if (plugin == null) {
-                undiscoveredFamilyIds.add(familyId);
-                if (tokenizerMetadataPending) {
-                    pendingFamilyIds.add(familyId);
-                }
-                continue;
-            }
-            var report = plugin.supportReport();
-            if (report.tokenizerKinds().isEmpty()) {
-                if (tokenizerMetadataPending) {
-                    pendingFamilyIds.add(familyId);
-                } else {
-                    missingFamilyIds.add(familyId);
-                }
-                continue;
-            }
-            readyFamilyIds.add(familyId);
-            report.tokenizerKinds().forEach(kind -> {
-                String key = kind.name().toLowerCase();
-                tokenizerKindCounts.merge(key, 1, Integer::sum);
-            });
-        }
-
-        Map<String, Object> coverage = new LinkedHashMap<>();
-        coverage.put("familyCount", normalizedFamilyIds.size());
-        coverage.put("discoveredFamilyCount", normalizedFamilyIds.size() - undiscoveredFamilyIds.size());
-        coverage.put("tokenizerMetadataReadyCount", readyFamilyIds.size());
-        coverage.put("tokenizerMetadataPendingCount", pendingFamilyIds.size());
-        coverage.put("tokenizerMetadataMissingCount", missingFamilyIds.size());
-        coverage.put("undiscoveredFamilyCount", undiscoveredFamilyIds.size());
-        coverage.put("readyFamilyIds", readyFamilyIds);
-        coverage.put("pendingFamilyIds", pendingFamilyIds);
-        coverage.put("missingFamilyIds", missingFamilyIds);
-        coverage.put("undiscoveredFamilyIds", undiscoveredFamilyIds);
-        coverage.put("pendingReasons", pendingReasonsForCoverage(pendingFamilyIds, normalizedPendingReasons));
-        coverage.put("tokenizerKindCounts", new LinkedHashMap<>(tokenizerKindCounts));
-        return coverage;
-    }
-
-    private Map<String, String> pendingReasonsForCoverage(
-            List<String> pendingFamilyIds,
-            Map<String, String> pendingMetadataReasons) {
-        Map<String, String> reasons = new LinkedHashMap<>();
-        for (String familyId : pendingFamilyIds) {
-            String reason = pendingMetadataReasons.get(familyId);
-            if (reason != null && !reason.isBlank()) {
-                reasons.put(familyId, reason);
-            }
-        }
-        return reasons;
     }
 
     private Map<String, Object> modelFamilyRuntimeManifestReport(ModelFamilyRuntimeManifest manifest) {
@@ -959,41 +845,6 @@ public class ExtensionsCommand implements Runnable {
         return value;
     }
 
-    private Map<String, Object> modelFamilyCapabilityMatrixReport(ModelFamilyCapabilityMatrixEntry entry) {
-        Map<String, Object> value = new LinkedHashMap<>();
-        value.put("id", entry.id());
-        value.put("familyId", entry.familyId());
-        value.put("bundleProfile", entry.bundleProfile() != null ? entry.bundleProfile().key() : "unknown");
-        value.put("causalLm", entry.causalLm());
-        value.put("tokenizer", entry.tokenizer());
-        value.put("multimodal", entry.multimodal());
-        value.put("systemPrompt", entry.systemPrompt());
-        value.put("moe", entry.moe());
-        value.put("architectureAdapterPresent", entry.architectureAdapterPresent());
-        value.put("directSafetensorReady", entry.directSafetensorReady());
-        value.put("summary", entry.compactSummary());
-        return value;
-    }
-
-    private Map<String, Object> modelFamilyCapabilityTotals(List<ModelFamilyCapabilityMatrixEntry> matrix) {
-        Map<String, Object> totals = new LinkedHashMap<>();
-        totals.put("families", matrix.size());
-        totals.put("tokenizer", count(matrix, ModelFamilyCapabilityMatrixEntry::tokenizer));
-        totals.put("multimodal", count(matrix, ModelFamilyCapabilityMatrixEntry::multimodal));
-        totals.put("causalLm", count(matrix, ModelFamilyCapabilityMatrixEntry::causalLm));
-        totals.put("systemPrompt", count(matrix, ModelFamilyCapabilityMatrixEntry::systemPrompt));
-        totals.put("moe", count(matrix, ModelFamilyCapabilityMatrixEntry::moe));
-        totals.put("architectureAdapterFamilies",
-                count(matrix, ModelFamilyCapabilityMatrixEntry::architectureAdapterPresent));
-        totals.put("directSafetensorReady", count(matrix, ModelFamilyCapabilityMatrixEntry::directSafetensorReady));
-        return totals;
-    }
-
-    private long count(List<ModelFamilyCapabilityMatrixEntry> matrix,
-            Predicate<ModelFamilyCapabilityMatrixEntry> test) {
-        return matrix.stream().filter(test).count();
-    }
-
     private Map<String, Object> dynamicPluginSectionReport() {
         Map<String, Object> section = new LinkedHashMap<>();
         try {
@@ -1021,156 +872,12 @@ public class ExtensionsCommand implements Runnable {
             ExtensionAvailabilityRegistry registry,
             String registryScope) {
         List<ExtensionAvailability> extensions = registry.availabilityReports();
-        Map<String, Object> byId = new LinkedHashMap<>();
-        Map<String, List<Map<String, Object>>> byKind = new LinkedHashMap<>();
-        List<Map<String, Object>> reports = extensions.stream()
-                .map(this::extensionAvailabilityReport)
-                .peek(report -> {
-                    byId.put(report.get("id").toString(), report);
-                    String kind = report.get("kind").toString();
-                    byKind.computeIfAbsent(kind, ignored -> new java.util.ArrayList<>()).add(report);
-                })
-                .toList();
-
-        Map<String, Object> section = new LinkedHashMap<>();
-        section.put("extensionRegistryScope", registryScope);
-        section.put("extensions", reports);
-        section.put("byId", byId);
-        section.put("byKind", byKind);
-        section.put("totals", extensionAvailabilityTotals(extensions));
         ExtensionAvailabilityPolicy.Result policy = ExtensionAvailabilityPolicy.fromRuntimeConfiguration()
                 .evaluate(extensions);
-        section.put("policy", extensionAvailabilityPolicyReport(policy));
         ExtensionAvailabilityContractReport contract = registry.contractReport();
-        section.put("contract", extensionAvailabilityContractReport(contract));
-        section.put("contractViolations", contract.violations().stream()
-                .map(this::extensionAvailabilityContractViolationReport)
-                .toList());
-        section.put("gate", extensionAvailabilityGateReport(ExtensionAvailabilityGate.evaluate(policy, contract)));
-        return section;
-    }
-
-    private Map<String, Object> extensionAvailabilityGateReport(ExtensionAvailabilityGate gate) {
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("passed", gate.passed());
-        report.put("failed", !gate.passed());
-        report.put("status", gate.status());
-        report.put("violationCount", gate.violationCount());
-        report.put("violations", gate.violations());
-        report.put("failOnExtensionGate", failOnExtensionGate);
-        return report;
-    }
-
-    private Map<String, Object> extensionAvailabilityContractReport(ExtensionAvailabilityContractReport contract) {
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("passed", contract.passed());
-        report.put("failed", contract.failed());
-        report.put("status", contract.status());
-        report.put("violationCount", contract.violationCount());
-        report.put("summaries", contract.summaries());
-        report.put("byExtensionId", contract.byExtensionId().entrySet().stream()
-                .collect(LinkedHashMap::new,
-                        (map, entry) -> map.put(entry.getKey(), entry.getValue().stream()
-                                .map(this::extensionAvailabilityContractViolationReport)
-                                .toList()),
-                        LinkedHashMap::putAll));
-        return report;
-    }
-
-    private Map<String, Object> extensionAvailabilityContractViolationReport(
-            ExtensionAvailabilityContractViolation violation) {
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("extensionId", violation.extensionId());
-        report.put("code", violation.code());
-        report.put("message", violation.message());
-        report.put("summary", violation.summary());
-        return report;
-    }
-
-    private Map<String, Object> extensionAvailabilityPolicyReport(ExtensionAvailabilityPolicy.Result result) {
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("configured", result.configured());
-        report.put("passed", result.passed());
-        report.put("status", result.status());
-        report.put("violations", result.violations());
-        report.put("requiredExtensions", result.requiredExtensions());
-        report.put("requiredProductionExtensions", result.requiredProductionExtensions());
-        report.put("forbiddenExtensions", result.forbiddenExtensions());
-        report.put("configuration", extensionAvailabilityPolicyConfigurationReport());
-        return report;
-    }
-
-    private Map<String, Object> extensionAvailabilityPolicyConfigurationReport() {
-        Map<String, Object> configuration = new LinkedHashMap<>();
-        configuration.put("requiredExtensions", extensionAvailabilityPolicyConfigurationEntry(
-                ExtensionAvailabilityPolicy.REQUIRED_PROPERTY,
-                ExtensionAvailabilityPolicy.REQUIRED_ENV));
-        configuration.put("requiredProductionExtensions", extensionAvailabilityPolicyConfigurationEntry(
-                ExtensionAvailabilityPolicy.REQUIRED_PRODUCTION_PROPERTY,
-                ExtensionAvailabilityPolicy.REQUIRED_PRODUCTION_ENV));
-        configuration.put("forbiddenExtensions", extensionAvailabilityPolicyConfigurationEntry(
-                ExtensionAvailabilityPolicy.FORBIDDEN_PROPERTY,
-                ExtensionAvailabilityPolicy.FORBIDDEN_ENV));
-        return configuration;
-    }
-
-    private Map<String, Object> extensionAvailabilityPolicyConfigurationEntry(
-            String propertyName,
-            String environmentName) {
-        Map<String, Object> entry = new LinkedHashMap<>();
-        entry.put("propertyName", propertyName);
-        entry.put("environmentName", environmentName);
-        entry.put("source", extensionAvailabilityPolicyConfigurationSource(propertyName, environmentName));
-        return entry;
-    }
-
-    private String extensionAvailabilityPolicyConfigurationSource(String propertyName, String environmentName) {
-        if (hasText(System.getProperty(propertyName))) {
-            return "system_property";
-        }
-        if (hasText(System.getenv(environmentName))) {
-            return "environment";
-        }
-        return "unset";
-    }
-
-    private Map<String, Object> extensionAvailabilityTotals(List<ExtensionAvailability> extensions) {
-        Map<String, Object> totals = new LinkedHashMap<>();
-        totals.put("extensions", extensions.size());
-        totals.put("attached", countExtensionAvailability(extensions, ExtensionAvailability::attached));
-        totals.put("detached", countExtensionAvailability(extensions, ExtensionAvailability::detached));
-        totals.put("healthy", countExtensionAvailability(extensions, ExtensionAvailability::healthy));
-        totals.put("unhealthy", countExtensionAvailability(extensions, availability -> !availability.healthy()));
-        totals.put("productionReady", countExtensionAvailability(extensions, ExtensionAvailability::productionReady));
-        totals.put("notProductionReady",
-                countExtensionAvailability(extensions, availability -> !availability.productionReady()));
-        totals.put("byStatus", extensionAvailabilityStatusTotals(extensions));
-        totals.put("byKind", extensionAvailabilityKindTotals(extensions));
-        return totals;
-    }
-
-    private Map<String, Long> extensionAvailabilityStatusTotals(List<ExtensionAvailability> extensions) {
-        Map<String, Long> totals = new LinkedHashMap<>();
-        extensions.stream()
-                .map(ExtensionAvailability::status)
-                .sorted()
-                .forEach(status -> totals.merge(status, 1L, Long::sum));
-        return totals;
-    }
-
-    private Map<String, Long> extensionAvailabilityKindTotals(List<ExtensionAvailability> extensions) {
-        Map<String, Long> totals = new LinkedHashMap<>();
-        extensions.stream()
-                .map(ExtensionAvailability::kind)
-                .sorted()
-                .forEach(kind -> totals.merge(kind, 1L, Long::sum));
-        return totals;
-    }
-
-    private long countExtensionAvailability(
-            List<ExtensionAvailability> extensions,
-            Predicate<ExtensionAvailability> test) {
-        return extensions.stream().filter(test).count();
+        ExtensionAvailabilityGate gate = ExtensionAvailabilityGate.evaluate(policy, contract);
+        return ExtensionAvailabilityReport.sectionReport(
+                extensions, registryScope, policy, contract, gate, failOnExtensionGate);
     }
 
     private Map<String, Object> audioExtensionSectionReport(ExtensionAvailabilityRegistry registry) {
@@ -1186,29 +893,10 @@ public class ExtensionsCommand implements Runnable {
 
     private Map<String, Object> audioExtensionAvailabilityReport(
             PluginAvailabilityChecker.AudioExtensionAvailability availability) {
-        Map<String, Object> report = extensionAvailabilityReport(availability.extensionAvailability());
+        Map<String, Object> report = ExtensionAvailabilityReport.extensionReport(availability.extensionAvailability());
         report.put("flacAvailable", availability.flacAvailable());
         report.put("flacVersion", availability.flacVersion());
         report.put("mp3EncodingAvailable", availability.mp3EncodingAvailable());
-        return report;
-    }
-
-    private Map<String, Object> extensionAvailabilityReport(ExtensionAvailability availability) {
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("id", availability.id());
-        report.put("name", availability.name());
-        report.put("kind", availability.kind());
-        report.put("attached", availability.attached());
-        report.put("detached", availability.detached());
-        report.put("healthy", availability.healthy());
-        report.put("productionReady", availability.productionReady());
-        report.put("status", availability.status());
-        report.put("summary", availability.compactSummary());
-        report.put("capabilities", availability.capabilities());
-        report.put("formats", availability.formats());
-        report.put("attributes", availability.attributes());
-        report.put("diagnostics", availability.diagnostics());
-        report.put("remediationHints", availability.remediationHints());
         return report;
     }
 
@@ -1662,23 +1350,24 @@ public class ExtensionsCommand implements Runnable {
 
         System.out.println();
         System.out.println("  " + CYAN + "Capability matrix summary:" + RESET);
+        Map<String, Object> totals = ModelFamilyCapabilityReport.capabilityTotals(matrix);
         System.out.printf(
                 "  families=%d causal_lm=%d tokenizer=%d adapters-present=%d direct-ready=%d multimodal=%d moe=%d system_prompt=%d%n",
-                matrix.size(),
-                count(matrix, ModelFamilyCapabilityMatrixEntry::causalLm),
-                count(matrix, ModelFamilyCapabilityMatrixEntry::tokenizer),
-                count(matrix, ModelFamilyCapabilityMatrixEntry::architectureAdapterPresent),
-                count(matrix, ModelFamilyCapabilityMatrixEntry::directSafetensorReady),
-                count(matrix, ModelFamilyCapabilityMatrixEntry::multimodal),
-                count(matrix, ModelFamilyCapabilityMatrixEntry::moe),
-                count(matrix, ModelFamilyCapabilityMatrixEntry::systemPrompt));
+                totals.get("families"),
+                totals.get("causalLm"),
+                totals.get("tokenizer"),
+                totals.get("architectureAdapterFamilies"),
+                totals.get("directSafetensorReady"),
+                totals.get("multimodal"),
+                totals.get("moe"),
+                totals.get("systemPrompt"));
     }
 
     private void printModelFamilyTokenizerCoverageSummary(Map<String, ModelFamilyPlugin> families) {
         if (families.isEmpty()) {
             return;
         }
-        Map<String, Object> coverage = modelFamilyTokenizerCoverageReport(families);
+        Map<String, Object> coverage = ModelFamilyCapabilityReport.tokenizerCoverageReport(families);
         @SuppressWarnings("unchecked")
         Map<String, Integer> kindCounts = (Map<String, Integer>) coverage.get("tokenizerKindCounts");
         @SuppressWarnings("unchecked")
@@ -1834,22 +1523,6 @@ public class ExtensionsCommand implements Runnable {
         return PluginAvailabilityChecker.getExtensionAvailabilityRegistry(pluginClassLoader);
     }
 
-    private static String normalizeModelFamilyId(String familyId) {
-        if (familyId == null) {
-            return "";
-        }
-        return familyId.startsWith("model-family/")
-                ? familyId.substring("model-family/".length())
-                : familyId;
-    }
-
-    private static ModelFamilyPlugin modelFamilyPluginById(
-            Map<String, ModelFamilyPlugin> families,
-            String normalizedFamilyId) {
-        ModelFamilyPlugin plugin = families.get(normalizedFamilyId);
-        return plugin == null ? families.get("model-family/" + normalizedFamilyId) : plugin;
-    }
-
     private static String shortText(String value, int maxLength) {
         if (value == null || value.isBlank() || value.length() <= maxLength) {
             return value == null || value.isBlank() ? "-" : value;
@@ -1926,7 +1599,7 @@ public class ExtensionsCommand implements Runnable {
 
     private void printPluginDoctor(ExternalPluginClasspathScope pluginScope) {
         PluginDoctorSnapshot snapshot = pluginDoctorSnapshot(pluginScope);
-        Map<String, Object> extensionTotals = extensionAvailabilityTotals(snapshot.extensions());
+        Map<String, Object> extensionTotals = ExtensionAvailabilityReport.totals(snapshot.extensions());
         ModelFamilyRuntimeCompatibilitySummary directSummary = snapshot.directSafetensorSummary();
 
         System.out.println(BOLD + "=== Plugin Doctor ===" + RESET);
@@ -1957,7 +1630,7 @@ public class ExtensionsCommand implements Runnable {
                 extensionTotals.get("attached"),
                 extensionTotals.get("healthy"),
                 extensionTotals.get("productionReady"));
-        System.out.printf("  Extension ids: %s%n", joinedLimited(extensionIds(snapshot.extensions()), 12));
+        System.out.printf("  Extension ids: %s%n", joinedLimited(ExtensionAvailabilityReport.ids(snapshot.extensions()), 12));
         System.out.printf("  Unified runtimes: discovered=%d productionReady=%s conflicts=%d%n",
                 snapshot.unifiedRuntimeRegistry().reports().size(),
                 snapshot.unifiedRuntimeRegistry().reports().stream()
@@ -2296,14 +1969,6 @@ public class ExtensionsCommand implements Runnable {
                 .count();
     }
 
-    private static List<String> extensionIds(List<ExtensionAvailability> extensions) {
-        return extensions.stream()
-                .map(ExtensionAvailability::id)
-                .filter(ExtensionsCommand::hasText)
-                .sorted()
-                .toList();
-    }
-
     private static String joinedLimited(List<String> values, int limit) {
         if (values == null || values.isEmpty()) {
             return "none";
@@ -2332,7 +1997,7 @@ public class ExtensionsCommand implements Runnable {
             return;
         }
 
-        Map<String, Object> totals = extensionAvailabilityTotals(extensions);
+        Map<String, Object> totals = ExtensionAvailabilityReport.totals(extensions);
         System.out.printf("  Summary: extensions=%s attached=%s detached=%s healthy=%s productionReady=%s%n",
                 totals.get("extensions"),
                 totals.get("attached"),

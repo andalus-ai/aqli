@@ -23,7 +23,7 @@ Aqli        (inference runtime: runners, repos, SDK, optimization plugins)
      │                ModelRepository → HF, Kaggle, local, Panache DB
      │                AljabrPlugin → kv-cache, paged-attn, ...
      ▼
-Wayang        (agent orchestration: RAG, MCP tools, providers, plugins)
+Andalus      (agent orchestration: planning, tools, model routing, budgets, workflows)
 ```
 
 > **SPI Elevation Rule**: When a Aqli SPI is general enough that *any* inference engine
@@ -309,3 +309,12 @@ The architecture above describes both current ownership and the intended migrati
 
 Before changing a boundary, inspect the current Gradle graph, actual source sets, published artifact coordinates, service registrations, and consuming applications. Record any remaining migration gap rather than presenting the target as already complete.
 
+
+
+## Andalus integration boundary
+
+Andalus is the neutral agent and application-level model orchestration foundation. It owns cross-provider provider/model selection, capability matching, routing modes, application-level policies and budgets, and multi-model workflow planning. AQLI is an optional inference/serving execution backend, not the cross-provider router.
+
+AQLI owns runtime-local model inventory and artifact lifecycle, model loading/unloading, exact-model inference execution, admission/scheduling/batching, streaming/cancellation, hardware/device execution and runtime telemetry. It reports verified model/runtime capabilities, availability, constraints and usage to Andalus. If the resolved model cannot execute, AQLI returns a structured error rather than silently substituting another model.
+
+Aljabr remains the owner of reusable tensor, numerical, model and compute primitives. Neither AQLI nor Aljabr takes over Andalus's application-level model orchestration. See [Andalus Model Orchestration Integration](docs/architecture/ANDALUS_MODEL_ORCHESTRATION_INTEGRATION.md).
