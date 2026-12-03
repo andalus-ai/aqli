@@ -13,6 +13,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CountDownLatch;
@@ -212,7 +217,9 @@ class MediaMetadataSidecarFilesTest {
 
             @Override
             public void replace(Path source, Path target) throws IOException {
-                Files.move(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                synchronized (replacementLock) {
+                    Files.move(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
             }
 
             @Override
