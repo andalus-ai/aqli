@@ -3,6 +3,7 @@ package tech.kayys.aqli.cli.commands.route;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,6 +26,7 @@ class GgufCliEngineOptionResolverTest {
     void preservesNullWhenNoEngineOptionWasProvided() {
         assertNull(GgufCliEngineOptionResolver.resolve(false, false, false, null));
     }
+
     @Test
     void detectsExplicitEngineFlagsAndNonBlankEngineValues() {
         assertTrue(GgufCliEngineOptionResolver.isExplicit(true, false, false, null));
