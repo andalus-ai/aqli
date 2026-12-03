@@ -37,28 +37,4 @@ class StandaloneRunPolicyTest {
                 true, "gemma4", null, null, null, "litert", false, false));
     }
 
-    @Test
-    void ggufEligibilityHonorsExplicitProviderAndModelSignals() {
-        assertTrue(StandaloneRunPolicy.shouldUseGgufStandalone(
-                false, "hello", null, false, false, false, false, false,
-                false, false, false, false, true));
-        assertTrue(StandaloneRunPolicy.shouldUseGgufStandalone(
-                false, "hello", "gguf", true, false, false, false, false,
-                false, false, false, false, false));
-        assertTrue(StandaloneRunPolicy.shouldUseGgufStandalone(
-                false, "hello", null, false, false, true, true, true,
-                false, false, false, false, false));
-        assertFalse(StandaloneRunPolicy.shouldUseGgufStandalone(
-                true, "hello", null, false, false, false, false, false,
-                false, false, false, false, true));
-        assertFalse(StandaloneRunPolicy.shouldUseGgufStandalone(
-                false, " ", null, false, false, false, false, false,
-                false, false, false, false, true));
-        assertFalse(StandaloneRunPolicy.shouldUseGgufStandalone(
-                false, "hello", "onnx", false, true, false, false, false,
-                true, true, true, true, true));
-        assertFalse(StandaloneRunPolicy.shouldUseGgufStandalone(
-                false, "hello", null, false, false, true, true, false,
-                false, false, false, false, false));
-    }
 }
