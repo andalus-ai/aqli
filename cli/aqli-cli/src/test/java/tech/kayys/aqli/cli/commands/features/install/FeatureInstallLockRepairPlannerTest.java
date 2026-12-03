@@ -57,9 +57,10 @@ class FeatureInstallLockRepairPlannerTest {
     }
 
     @Test
-    void keepsMatchingEntryAndPreservesEnrichedExistingMetadata() {
+    void enrichesSourcePackageWithoutReplacingExistingLockMetadata() {
         Path jar = tempDir.resolve("plugin.jar");
-        Map<String, Object> previous = entry(jar, "same-hash");
+        Map<String, Object> previous = new java.util.LinkedHashMap<>(entry(jar, "same-hash"));
+        previous.put("installed_at", "original-install-time");
         Map<String, Object> preserved = new java.util.LinkedHashMap<>(previous);
         preserved.put("source_package", Map.of("sha256", "package-hash"));
 
