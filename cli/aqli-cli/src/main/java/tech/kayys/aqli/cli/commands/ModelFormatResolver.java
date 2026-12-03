@@ -70,7 +70,6 @@ final class ModelFormatResolver {
                 || normalized.contains("_onnx_");
     }
 
-
     static boolean shouldPreferOnnxResolution(String requestedModel, String requestedFormat, String requestedProvider) {
         if (isOnnxFormat(requestedFormat) || isOnnxProvider(requestedProvider)) {
             return true;
@@ -97,16 +96,20 @@ final class ModelFormatResolver {
         return "onnx".equals(canonicalFormat(requestedFormat));
     }
 
+    /**
+     * Returns the default provider for a recognized model format or format alias.
+     *
+     * <p>Canonicalization is intentionally shared with the rest of model-source
+     * resolution so aliases such as {@code litertlm} and {@code pt} cannot be
+     * accepted as formats but silently lose their default provider.</p>
+     */
     static String providerForFormat(String format) {
-        if (format == null) {
-            return null;
-        }
-        return switch (format.trim().toLowerCase(Locale.ROOT)) {
+        return switch (canonicalFormat(format) == null ? "" : canonicalFormat(format)) {
             case "gguf" -> "gguf";
-            case "safetensors", "safetensor" -> "safetensor";
-            case "litert", "task", "tflite" -> "litert";
+            case "safetensors" -> "safetensor";
+            case "litert" -> "litert";
             case "onnx" -> "onnx";
-            case "torchscript", "pytorch" -> "libtorch";
+            case "torchscript" -> "libtorch";
             default -> null;
         };
     }
