@@ -18,7 +18,7 @@ import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
 import tech.kayys.aqli.cli.commands.features.install.FeatureSourcePackageProvenanceEnricher;
-import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockRepairPlanner;
+import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockRepairService;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockVerifier;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
@@ -2086,93 +2086,27 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
-        Map<Path, FeatureRepairPlan> plans = new LinkedHashMap<>();
-        List<FeatureRepairOperation> operations = new ArrayList<>();
-        for (Path root : roots) {
-            Path normalizedRoot = normalize(root);
-            if (Files.isRegularFile(normalizedRoot) && isJar(normalizedRoot)) {
-                Path parent = normalizedRoot.getParent();
-                Path featureDir = parent == null ? normalize(Path.of(".")) : normalize(parent);
-                plans.computeIfAbsent(featureDir, FeatureRepairPlan::new).jars.add(normalizedRoot);
-            } else if (Files.isDirectory(normalizedRoot)) {
-                FeatureRepairPlan plan = plans.computeIfAbsent(normalizedRoot, FeatureRepairPlan::new);
-                plan.fullDirectory = true;
-                try (var stream = Files.list(normalizedRoot)) {
-                    stream.filter(path -> Files.isRegularFile(path) && isJar(path))
-                            .map(FeaturesCommand::normalize)
-                            .sorted()
-                            .forEach(plan.jars::add);
-                } catch (Exception e) {
-                    operations.add(FeatureRepairOperation.error(normalizedRoot, normalizedRoot,
-                            "scan_failed", "Failed to scan extension directory: " + e.getMessage()));
-                }
-            } else {
-                operations.add(new FeatureRepairOperation(
-                        normalizedRoot.toString(),
-                        normalizedRoot.toString(),
-                        "skip_root",
-                        "skipped",
-                        "Extension root is not a readable jar or directory"));
-            }
-        }
-
-        for (FeatureRepairPlan plan : plans.values()) {
-            operations.addAll(repairInstallLockPlan(plan, dryRun));
-        }
+        FeatureInstallLockRepairService.Report report = FeatureInstallLockRepairService.repair(
+                roots,
+                dryRun,
+                jar -> {
+                    FeatureJarReport inspected = inspectJar(jar);
+                    if (inspected.error() != null && !inspected.error().isBlank()) {
+                        return FeatureInstallLockRepairService.JarInspection.unreadable(inspected.error());
+                    }
+                    return FeatureInstallLockRepairService.JarInspection.readable(installLockEntry(jar, inspected));
+                },
+                FeatureSourcePackageProvenanceEnricher::enrich,
+                runtimeCompatibilityContext().toMap());
+        List<FeatureRepairOperation> operations = report.operations().stream()
+                .map(operation -> new FeatureRepairOperation(
+                        operation.root().toString(),
+                        operation.path().toString(),
+                        operation.action(),
+                        operation.status(),
+                        operation.message()))
+                .toList();
         return new FeatureRepairReport(dryRun, operations);
-    }
-
-    private static List<FeatureRepairOperation> repairInstallLockPlan(FeatureRepairPlan plan, boolean dryRun) {
-        FeatureInstallLockState state = readInstallLock(plan.root);
-        List<FeatureInstallLockRepairPlanner.JarState> jarStates = new ArrayList<>();
-        for (Path jar : plan.jars.stream().sorted().toList()) {
-            FeatureJarReport report = inspectJar(jar);
-            if (report.error() != null && !report.error().isBlank()) {
-                jarStates.add(FeatureInstallLockRepairPlanner.JarState.unreadable(jar, report.error()));
-                continue;
-            }
-            String filename = jar.getFileName() == null ? jar.toString() : jar.getFileName().toString();
-            Map<String, Object> current = installLockEntry(jar, report);
-            Map<String, Object> previous = state.features().get(filename);
-            Map<String, Object> refreshed = repairedInstallLockEntry(jar, previous, current);
-            Map<String, Object> preserved = repairedInstallLockEntry(jar, previous, previous);
-            jarStates.add(new FeatureInstallLockRepairPlanner.JarState(
-                    jar, current, refreshed, preserved, ""));
-        }
-
-        FeatureInstallLockRepairPlanner.Plan repairPlan = FeatureInstallLockRepairPlanner.plan(
-                plan.root,
-                installLockPath(plan.root),
-                state.features(),
-                plan.fullDirectory,
-                jarStates,
-                state.error(),
-                dryRun);
-        List<FeatureRepairOperation> operations = new ArrayList<>();
-        for (FeatureInstallLockRepairPlanner.Operation operation : repairPlan.operations()) {
-            operations.add(new FeatureRepairOperation(
-                    plan.root.toString(),
-                    operation.path().toString(),
-                    operation.action(),
-                    operation.status(),
-                    operation.message()));
-        }
-        if (repairPlan.changed() && !dryRun) {
-            try {
-                writeInstallLock(plan.root, repairPlan.entries());
-            } catch (Exception e) {
-                operations.add(FeatureRepairOperation.error(plan.root, installLockPath(plan.root),
-                        "write_failed", "Failed to write install lock: " + e.getMessage()));
-            }
-        }
-        return operations;
-    }
-
-    private static Map<String, Object> repairedInstallLockEntry(
-            Path jarPath,
-            Map<String, Object> previous,
-            Map<String, Object> base) {
-        return FeatureSourcePackageProvenanceEnricher.enrich(previous, base);
     }
 
     private static List<FeatureRow> scannedFeatureRows(FeatureDoctorReport report) {
