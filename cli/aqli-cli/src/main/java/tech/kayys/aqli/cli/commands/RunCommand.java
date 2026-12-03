@@ -1857,7 +1857,7 @@ public class RunCommand implements Runnable {
     }
 
     boolean shouldUseCachedGemma4MobileQatLiteRtRun(boolean providerExplicit, String requestedProviderId) {
-        return StandaloneRunPolicy.shouldUseCachedGemma4LiteRtStandalone(
+        return CachedGemma4LiteRtRunPolicy.shouldUse(new CachedGemma4LiteRtRunPolicy.Request(
                 Boolean.parseBoolean(System.getProperty("aqli.cli.enable_cached_gemma4_litert_fast_path", "true")),
                 modelId,
                 modelFile,
@@ -1865,7 +1865,7 @@ public class RunCommand implements Runnable {
                 modelPath,
                 requestedProviderId,
                 providerExplicit,
-                isSimpleStandaloneTextRun());
+                isSimpleStandaloneTextRun()));
     }
 
     private Optional<LocalModelIndex.Entry> findSafetensorIndexEntry(String modelRef) {
@@ -1878,7 +1878,7 @@ public class RunCommand implements Runnable {
     }
 
     boolean shouldUseStandaloneGgufRun() {
-        return StandaloneRunPolicy.shouldUseGgufStandalone(
+        return GgufStandaloneRunPolicy.shouldUse(new GgufStandaloneRunPolicy.Request(
                 routeReportOptions.enabled(),
                 prompt,
                 providerId,
@@ -1891,7 +1891,7 @@ public class RunCommand implements Runnable {
                 isGgufFormat(format),
                 RunModelPathPolicy.looksLikeGgufPath(modelFile),
                 RunModelPathPolicy.looksLikeGgufPath(modelPath),
-                RunModelPathPolicy.looksLikeGgufPath(modelId));
+                RunModelPathPolicy.looksLikeGgufPath(modelId)));
     }
 
     String[] buildStandaloneGgufStandaloneRunnerArgs() {
