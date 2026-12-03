@@ -70,7 +70,6 @@ final class ModelFormatResolver {
                 || normalized.contains("_onnx_");
     }
 
-
     static boolean shouldPreferOnnxResolution(String requestedModel, String requestedFormat, String requestedProvider) {
         if (isOnnxFormat(requestedFormat) || isOnnxProvider(requestedProvider)) {
             return true;
@@ -112,17 +111,7 @@ final class ModelFormatResolver {
     }
 
     static String normalizeProvider(String rawProviderId) {
-        if (rawProviderId == null) {
-            return null;
-        }
-        String trimmed = rawProviderId.trim();
-        if (trimmed.isEmpty()) {
-            return trimmed;
-        }
-        return switch (trimmed.toLowerCase(Locale.ROOT)) {
-            case "torch", "torchscript", "pytorch" -> "libtorch";
-            default -> trimmed.toLowerCase(Locale.ROOT);
-        };
+        return ProviderIdentityPolicy.normalize(rawProviderId);
     }
 
     static boolean isGgufFormat(String value) {
@@ -130,6 +119,6 @@ final class ModelFormatResolver {
     }
 
     static boolean isOnnxProvider(String value) {
-        return value != null && "onnx".equalsIgnoreCase(value.trim());
+        return ProviderIdentityPolicy.is(value, "onnx");
     }
 }
