@@ -70,18 +70,24 @@ public final class MediaMetadataSidecarFiles {
     }
 
     /**
-     * Runs a complete sidecar operation while holding both a JVM-local and an operating-system
-     * file lock for the normalized destination path.
-     *
-     * <p>The lock file is a hidden sibling named {@code .<sidecar-name>.lock} and is intentionally
-     * retained after the operation. Deleting lock files can split concurrent processes across
-     * different inodes and invalidate mutual exclusion. Filesystem providers must support
-     * {@link FileChannel#lock()} for cross-process coordination; network filesystems may have
-     * provider-specific locking semantics.
-     *
-     * <p>The JVM-local lock prevents {@link java.nio.channels.OverlappingFileLockException} when
-     * multiple threads in this process contend for the same lock file. A fixed set of lock stripes
-     * bounds retained in-memory state; unrelated paths may occasionally share a stripe.
+     * Creates the destination's parent directories for a sidecar write.
+     * Read-only operations must not call this method.
+     */
+    public static void createSidecarParentDirectories(Path destination) throws IOException {
+        Objects.requireNonNull(destination, "destination");
+        Path target = destination.toAbsolutePath().normalize();
+        Path parent = target.getParent();
+        if (parent == null || target.getFileName() == null) {
+            throw new IOException("sidecar destination must be a file path: " + destination);
+        }
+        Files.createDirectories(parent);
+    }
+
+    /**
+     * Runs a complete sidecar operation under a JVM-local and operating-system file lock.
+     * The hidden sibling lock file is intentionally retained: deleting it can split concurrent
+     * processes across different inodes. Parent-directory aliases are resolved before selecting
+     * the lock identity. Network filesystems may provide different lock semantics.
      */
     public static <T> T withSidecarLock(Path destination, SidecarOperation<T> operation) throws Exception {
         Objects.requireNonNull(destination, "destination");
@@ -93,12 +99,15 @@ public final class MediaMetadataSidecarFiles {
             throw new IOException("sidecar destination must be a file path: " + destination);
         }
 
-        Files.createDirectories(parent);
-        Path lockPath = parent.resolve("." + target.getFileName() + ".lock");
-        ReentrantLock processLock = SIDE_CAR_LOCKS[Math.floorMod(target.hashCode(), SIDE_CAR_LOCKS.length)];
+        // Resolve parent-directory aliases so two paths to the same directory entry share one
+        // JVM stripe and one OS lock file.
+        Path canonicalTarget = parent.toRealPath().resolve(target.getFileName());
+        Path lockPath = canonicalTarget.getParent().resolve("." + canonicalTarget.getFileName() + ".lock");
+        ReentrantLock processLock = SIDE_CAR_LOCKS[
+                Math.floorMod(canonicalTarget.hashCode(), SIDE_CAR_LOCKS.length)];
         processLock.lock();
         try (FileChannel channel = FileChannel.open(lockPath,
-                StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
              FileLock ignored = channel.lock()) {
             return operation.execute();
         } finally {

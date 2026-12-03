@@ -82,11 +82,6 @@ public final class ImageMetadataSidecarStore {
     }
 
     public static VerificationResult verify(Path sidecarPath, Path outputOverride) throws Exception {
-        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
-                () -> verifyUnlocked(sidecarPath, outputOverride));
-    }
-
-    private static VerificationResult verifyUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
         requireRegularFile(sidecarPath, "Error: image metadata file not found: ");
         JsonNode root = readObject(sidecarPath, "Error: invalid image metadata file: ");
 
@@ -117,11 +112,6 @@ public final class ImageMetadataSidecarStore {
     }
 
     public static RefreshResult refresh(Path sidecarPath, Path outputOverride) throws Exception {
-        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
-                () -> refreshUnlocked(sidecarPath, outputOverride));
-    }
-
-    private static RefreshResult refreshUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
         requireRegularFile(sidecarPath, "image metadata file not found: ");
         return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
                 () -> refreshUnlocked(sidecarPath, outputOverride));

@@ -74,11 +74,6 @@ public final class AudioMetadataSidecarStore {
     }
 
     public static VerificationResult verify(Path sidecarPath, Path outputOverride) throws Exception {
-        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
-                () -> verifyUnlocked(sidecarPath, outputOverride));
-    }
-
-    private static VerificationResult verifyUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
         requireRegularFile(sidecarPath, "audio metadata file not found: ");
         JsonNode root = readObject(sidecarPath, "invalid audio metadata file: ");
 
@@ -107,11 +102,6 @@ public final class AudioMetadataSidecarStore {
     }
 
     public static RefreshResult refresh(Path sidecarPath, Path outputOverride) throws Exception {
-        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
-                () -> refreshUnlocked(sidecarPath, outputOverride));
-    }
-
-    private static RefreshResult refreshUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
         requireRegularFile(sidecarPath, "audio metadata file not found: ");
         return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
                 () -> refreshUnlocked(sidecarPath, outputOverride));
