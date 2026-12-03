@@ -1170,7 +1170,7 @@ public class RunCommand implements Runnable {
                 }
             }
 
-            if (explicitJavaEngine() && isSafetensorModelPath(finalLocalPath)
+            if (explicitJavaEngine() && RunModelPathPolicy.isSafetensorModelPath(finalLocalPath)
                     && !directSafetensorEligible) {
                 System.err.println("Error: --java requested the pure-Java safetensor engine, but it cannot run this request: "
                         + directSafetensorDeclineReason(finalLocalPath)
@@ -1778,7 +1778,7 @@ public class RunCommand implements Runnable {
     private DirectSafetensorRunProfile directSafetensorRunProfile(String providerId, String localPath) {
         return DirectSafetensorRoutePolicy.profileForProvider(
                 providerId,
-                resolveSafetensorCheckpointPath(localPath));
+                RunModelPathPolicy.resolveSafetensorCheckpointPath(localPath));
     }
 
     private DirectInferenceEngine directInferenceEngine() {
@@ -1903,62 +1903,33 @@ public class RunCommand implements Runnable {
     }
 
     String[] buildStandaloneGgufStandaloneRunnerArgs(boolean suppressBanner) {
-        List<String> args = new java.util.ArrayList<>();
-        args.add("run");
-        if (suppressBanner || isNoBanner()) {
-            args.add("--no-banner");
-        }
-        if (isNoInfo()) {
-            args.add("--no-info");
-        }
-        if (presentationOptions.raw()) {
-            args.add("--raw");
-        }
-        if (presentationOptions.debugPrompt()) {
-            args.add("--debug-prompt");
-        }
-        if (modelFile != null && !modelFile.isBlank()) {
-            args.add("--modelFile");
-            args.add(modelFile);
-        } else if (modelPath != null && !modelPath.isBlank()) {
-            args.add("--model-path");
-            args.add(modelPath);
-        } else if (modelId != null && !modelId.isBlank()) {
-            args.add("--model");
-            args.add(modelId);
-        }
-        if (prompt != null) {
-            args.add("--prompt");
-            args.add(prompt);
-        }
-        args.add("--max-tokens");
-        args.add(Integer.toString(textRunOptions.maxTokens()));
-        args.add("--temperature");
-        args.add(Double.toString(textRunOptions.temperature()));
-        args.add("--top-k");
-        args.add(Integer.toString(textRunOptions.topK()));
-        args.add("--top-p");
-        args.add(Double.toString(textRunOptions.topP()));
-
-        String engine = GgufCliEngineOptionResolver.resolve(engineSelectionOptions.benchmark(), engineSelectionOptions.javaNative(), engineSelectionOptions.llamaCpp(), engineSelectionOptions.engine());
-        if (engine != null && !engine.isBlank()) {
-            args.add("--engine");
-            args.add(engine);
-        }
-        String backend = GgufCliBackendOptionResolver.resolve(engineSelectionOptions.backend(), parentCommand != null && parentCommand.isUseCpu(), parentCommand == null ? null : parentCommand.platform());
-        if (backend != null && !backend.isBlank()) {
-            args.add("--backend");
-            args.add(backend);
-        }
-        if (providerId != null && !providerId.isBlank()) {
-            args.add("--provider");
-            args.add(providerId);
-        } else {
-            args.add("--provider");
-            args.add("gguf");
-        }
-        return args.toArray(String[]::new);
+        String engine = GgufCliEngineOptionResolver.resolve(
+                engineSelectionOptions.benchmark(),
+                engineSelectionOptions.javaNative(),
+                engineSelectionOptions.llamaCpp(),
+                engineSelectionOptions.engine());
+        String backend = GgufCliBackendOptionResolver.resolve(
+                engineSelectionOptions.backend(),
+                parentCommand != null && parentCommand.isUseCpu(),
+                parentCommand == null ? null : parentCommand.platform());
+        return GgufStandaloneRunArguments.toArgs(new GgufStandaloneRunArguments.Options(
+                modelFile,
+                modelPath,
+                modelId,
+                prompt,
+                textRunOptions.maxTokens(),
+                textRunOptions.temperature(),
+                textRunOptions.topK(),
+                textRunOptions.topP(),
+                engine,
+                backend,
+                providerId,
+                suppressBanner || isNoBanner(),
+                isNoInfo(),
+                presentationOptions.raw(),
+                presentationOptions.debugPrompt()));
     }
+
     private boolean tryStandaloneGgufRun() {
         return tryStandaloneGgufRun(false);    }
 
@@ -2057,7 +2028,7 @@ public class RunCommand implements Runnable {
         if (textRunOptions.grammar() != null && !textRunOptions.grammar().isBlank()) {
             return "--grammar is not supported by the direct engine";
         }
-        Path checkpoint = resolveSafetensorCheckpointPath(localPath);
+        Path checkpoint = RunModelPathPolicy.resolveSafetensorCheckpointPath(localPath);
         if (checkpoint != null) {
             DirectSafetensorRunProfile profile = DirectSafetensorRunProfile.load(checkpoint);
             if (profile.nativeBf16Matvec()) {
@@ -2111,16 +2082,16 @@ public class RunCommand implements Runnable {
     /** The local safetensors checkpoint the user pointed at, or {@code null} if it is not one. */
     private Path localSafetensorCheckpointForConversion() {
         for (String ref : new String[] { modelDir, modelFile, modelPath, modelId }) {
-            Path p = resolveSafetensorCheckpointPath(ref);
+            Path p = RunModelPathPolicy.resolveSafetensorCheckpointPath(ref);
             if (p != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(p.toString())) {
                 return p;
             }
         }
-        if (modelId != null && !modelId.isBlank() && !looksLikeGgufPath(modelId)) {
+        if (modelId != null && !modelId.isBlank() && !RunModelPathPolicy.looksLikeGgufPath(modelId)) {
             try {
                 Optional<LocalModelIndex.Entry> indexed = findSafetensorIndexEntry(modelId);
                 if (indexed.isPresent() && LocalModelIndex.find(modelId, "gguf").isEmpty()) {
-                    Path p = resolveSafetensorCheckpointPath(indexed.get().path);
+                    Path p = RunModelPathPolicy.resolveSafetensorCheckpointPath(indexed.get().path);
                     if (p != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(p.toString())) {
                         return p;
                     }
@@ -2130,11 +2101,6 @@ public class RunCommand implements Runnable {
             }
         }
         return null;
-    }
-
-    private boolean isSafetensorModelPath(String localPath) {
-        Path p = resolveSafetensorCheckpointPath(localPath);
-        return p != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(p.toString());
     }
 
     /**
@@ -2158,7 +2124,7 @@ public class RunCommand implements Runnable {
                 return true;
             }
         }
-        if (modelId != null && !modelId.isBlank() && !looksLikeGgufPath(modelId)) {
+        if (modelId != null && !modelId.isBlank() && !RunModelPathPolicy.looksLikeGgufPath(modelId)) {
             try {
                 return findSafetensorIndexEntry(modelId).isPresent()
                         && LocalModelIndex.find(modelId, "gguf").isEmpty();
@@ -2174,10 +2140,6 @@ public class RunCommand implements Runnable {
 
     private boolean isGgufFormat(String value) {
         return ModelFormatResolver.isGgufFormat(value);
-    }
-
-    private boolean looksLikeGgufPath(String value) {
-        return value != null && value.trim().toLowerCase(Locale.ROOT).endsWith(".gguf");
     }
 
     private String normalizeRequestedProvider(String rawProviderId) {

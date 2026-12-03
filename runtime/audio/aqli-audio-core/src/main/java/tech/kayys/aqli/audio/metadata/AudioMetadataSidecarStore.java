@@ -37,6 +37,17 @@ public final class AudioMetadataSidecarStore {
             return new WriteResult(sidecarPath, true);
         }
         MediaMetadataSidecarFiles.createSidecarParentDirectories(sidecarPath);
+        return MediaMetadataSidecarFiles.withSidecarLock(request.sidecarPath(),
+                () -> writeUnlocked(request));
+    }
+
+    private static WriteResult writeUnlocked(WriteRequest request) throws Exception {
+        Path audioPath = request.audioPath().toAbsolutePath().normalize();
+        Path sidecarPath = request.sidecarPath().toAbsolutePath().normalize();
+        if (audioPath.equals(sidecarPath)) {
+            return new WriteResult(sidecarPath, true);
+        }
+        MediaMetadataSidecarFiles.createSidecarParentDirectories(sidecarPath);
         return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
                 () -> writeUnlocked(request));
     }
@@ -69,10 +80,6 @@ public final class AudioMetadataSidecarStore {
     }
 
     public static VerificationResult verify(Path sidecarPath, Path outputOverride) throws Exception {
-        return verifyUnlocked(sidecarPath, outputOverride);
-    }
-
-    private static VerificationResult verifyUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
         requireRegularFile(sidecarPath, "audio metadata file not found: ");
         JsonNode root = readObject(sidecarPath, "invalid audio metadata file: ");
 
