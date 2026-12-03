@@ -3677,26 +3677,11 @@ public class FeaturesCommand implements Runnable {
         return normalize(Path.of(home, ".aqli", "extensions"));
     }
 
-    private static Path installTargetDirectory(String outputDir, String pluginDir, FeatureJarReport report) {
-        if (pluginDir != null && !pluginDir.isBlank()) {
-            return pluginDirectory(pluginDir);
-        }
-        if ((outputDir == null || outputDir.isBlank()) && modelFamilyOnly(report)) {
-            return pluginDirectory(null);
-        }
-        return installDirectory(outputDir);
-    }
-
     private static Path pluginDirectory(String configured) {
         if (configured != null && !configured.isBlank()) {
             return normalize(Path.of(configured.trim()));
         }
         return normalize(ExternalPluginClasspath.defaultPluginDirectory());
-    }
-
-    private static boolean pluginInstallRequested(String pluginDir, String outputDir, FeatureJarReport report) {
-        return pluginDir != null && !pluginDir.isBlank()
-                || ((outputDir == null || outputDir.isBlank()) && modelFamilyOnly(report));
     }
 
     private static List<String> modelFamilyPluginInstallReadinessErrors(FeatureJarReport report) {
