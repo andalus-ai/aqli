@@ -2132,8 +2132,10 @@ public class FeaturesCommand implements Runnable {
             String filename = jar.getFileName() == null ? jar.toString() : jar.getFileName().toString();
             Map<String, Object> current = installLockEntry(jar, report);
             Map<String, Object> previous = state.features().get(filename);
-            Map<String, Object> enriched = repairedInstallLockEntry(jar, previous, current);
-            jarStates.add(new FeatureInstallLockRepairPlanner.JarState(jar, current, enriched, ""));
+            Map<String, Object> refreshed = repairedInstallLockEntry(jar, previous, current);
+            Map<String, Object> preserved = repairedInstallLockEntry(jar, previous, previous);
+            jarStates.add(new FeatureInstallLockRepairPlanner.JarState(
+                    jar, current, refreshed, preserved, ""));
         }
 
         FeatureInstallLockRepairPlanner.Plan repairPlan = FeatureInstallLockRepairPlanner.plan(
