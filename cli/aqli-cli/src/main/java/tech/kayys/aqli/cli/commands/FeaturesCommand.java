@@ -1,4 +1,6 @@
 package tech.kayys.aqli.cli.commands;
+
+import tech.kayys.aqli.cli.commands.features.inspection.FeatureJarInspector;
 import tech.kayys.aqli.sdk.route.*;
 import tech.kayys.aqli.safetensor.engine.route.*;
 
@@ -46,7 +48,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.jar.JarFile;
 import java.util.regex.Pattern;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
@@ -2500,46 +2501,27 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureJarReport inspectJar(Path jarPath) {
-        try (JarFile jar = new JarFile(jarPath.toFile())) {
-            ServiceEntry serviceEntry = readServiceEntry(jar, SERVICE_ENTRY);
-            ServiceEntry adapterServiceEntry = readServiceEntry(jar, ADAPTER_SERVICE_ENTRY);
-            ServiceEntry modelFamilyServiceEntry = readServiceEntry(jar, MODEL_FAMILY_SERVICE_ENTRY);
-            ServiceEntry aqliPluginServiceEntry = readServiceEntry(jar, AQLI_PLUGIN_SERVICE_ENTRY);
-            ManifestEntry manifestEntry = readManifestEntry(jar);
-            ManifestEntry pluginDescriptorEntry = readManifestEntry(jar, PLUGIN_DESCRIPTOR_ENTRY);
-            Map<String, Boolean> classPresence = classPresence(
-                    jar,
-                    serviceEntry.providers(),
-                    adapterServiceEntry.providers(),
-                    modelFamilyServiceEntry.providers(),
-                    aqliPluginServiceEntry.providers(),
-                    manifestEntry.manifest(),
-                    pluginDescriptorEntry.manifest());
-            return new FeatureJarReport(
-                    jarPath.toString(),
-                    serviceEntry.present(),
-                    serviceEntry.providers(),
-                    adapterServiceEntry.present(),
-                    adapterServiceEntry.providers(),
-                    modelFamilyServiceEntry.present(),
-                    modelFamilyServiceEntry.providers(),
-                    aqliPluginServiceEntry.present(),
-                    aqliPluginServiceEntry.providers(),
-                    pluginDescriptorEntry.manifest(),
-                    pluginDescriptorEntry.entryName(),
-                    pluginDescriptorEntry.error(),
-                    manifestEntry.manifest(),
-                    manifestEntry.entryName(),
-                    manifestEntry.error(),
-                    classPresence,
-                    Map.of(),
-                    List.of(),
-                    null);
-        } catch (Exception e) {
-            return new FeatureJarReport(jarPath.toString(), false, List.of(), false, List.of(), false, List.of(),
-                    false, List.of(), Map.of(), "", null, Map.of(), "", null,
-                    Map.of(), Map.of(), List.of(), e.getMessage());
-        }
+        FeatureJarInspector.Inspection inspection = FeatureJarInspector.inspect(jarPath);
+        return new FeatureJarReport(
+                inspection.path(),
+                inspection.hasServiceEntry(),
+                inspection.providers(),
+                inspection.hasAdapterServiceEntry(),
+                inspection.adapterProviders(),
+                inspection.hasModelFamilyServiceEntry(),
+                inspection.modelFamilyProviders(),
+                inspection.hasAqliPluginServiceEntry(),
+                inspection.aqliPluginProviders(),
+                inspection.pluginDescriptor(),
+                inspection.pluginDescriptorEntryName(),
+                inspection.pluginDescriptorError(),
+                inspection.manifest(),
+                inspection.manifestEntryName(),
+                inspection.manifestError(),
+                inspection.classPresence(),
+                Map.of(),
+                List.of(),
+                inspection.error());
     }
 
     private static Path installLockPath(Path featureDir) {
@@ -4228,93 +4210,6 @@ public class FeaturesCommand implements Runnable {
         if (manifestValue(manifest, key).isBlank()) {
             warnings.add("Extension manifest is missing '" + key + "'");
         }
-    }
-
-    private static ServiceEntry readServiceEntry(JarFile jar, String entryName) throws java.io.IOException {
-        var entry = jar.getEntry(entryName);
-        if (entry == null) {
-            return new ServiceEntry(false, List.of());
-        }
-        try (var input = jar.getInputStream(entry)) {
-            String serviceText = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-            List<String> providers = serviceText.lines()
-                    .map(String::trim)
-                    .filter(line -> !line.isEmpty())
-                    .filter(line -> !line.startsWith("#"))
-                    .toList();
-            return new ServiceEntry(true, providers);
-        }
-    }
-
-    private static ManifestEntry readManifestEntry(JarFile jar) {
-        ManifestEntry preferred = readManifestEntry(jar, MANIFEST_ENTRY);
-        if (preferred.hasEntry()) {
-            return preferred;
-        }
-        return readManifestEntry(jar, LEGACY_MANIFEST_ENTRY);
-    }
-
-    private static ManifestEntry readManifestEntry(JarFile jar, String entryName) {
-        var entry = jar.getEntry(entryName);
-        if (entry == null) {
-            return new ManifestEntry(Map.of(), "", null);
-        }
-        try (var input = jar.getInputStream(entry)) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> manifest = new ObjectMapper().readValue(input, Map.class);
-            return new ManifestEntry(manifest == null ? Map.of() : manifest, entryName, null);
-        } catch (Exception e) {
-            return new ManifestEntry(Map.of(), entryName, e.getMessage());
-        }
-    }
-
-    private static Map<String, Boolean> classPresence(
-            JarFile jar,
-            List<String> providers,
-            List<String> adapterProviders,
-            List<String> modelFamilyProviders,
-            List<String> aqliPluginProviders,
-            Map<String, Object> manifest,
-            Map<String, Object> pluginDescriptor) {
-        Set<String> declared = new LinkedHashSet<>();
-        if (providers != null) {
-            declared.addAll(providers);
-        }
-        if (adapterProviders != null) {
-            declared.addAll(adapterProviders);
-        }
-        if (modelFamilyProviders != null) {
-            declared.addAll(modelFamilyProviders);
-        }
-        if (aqliPluginProviders != null) {
-            declared.addAll(aqliPluginProviders);
-        }
-        declared.addAll(manifestCapabilityClasses(manifest));
-        String pluginMainClass = manifestValue(pluginDescriptor, "mainClass");
-        if (!pluginMainClass.isBlank()) {
-            declared.add(pluginMainClass);
-        }
-        if (declared.isEmpty()) {
-            return Map.of();
-        }
-        Set<String> classes = new LinkedHashSet<>();
-        jar.stream()
-                .map(entry -> entry == null ? "" : entry.getName())
-                .filter(name -> name.endsWith(".class"))
-                .map(FeaturesCommand::classNameFromEntry)
-                .forEach(classes::add);
-        Map<String, Boolean> result = new LinkedHashMap<>();
-        for (String className : declared) {
-            if (className != null && !className.isBlank()) {
-                result.put(className, classes.contains(className));
-            }
-        }
-        return Map.copyOf(result);
-    }
-
-    private static String classNameFromEntry(String entryName) {
-        String withoutSuffix = entryName.substring(0, entryName.length() - ".class".length());
-        return withoutSuffix.replace('/', '.').replace('\\', '.');
     }
 
     private static List<Path> runtimeFeatureRoots() {
@@ -6528,22 +6423,6 @@ public class FeaturesCommand implements Runnable {
                 return minorCompare;
             }
             return Integer.compare(patch, other.patch);
-        }
-    }
-
-    private record ServiceEntry(
-            boolean present,
-            List<String> providers) {
-    }
-
-    private record ManifestEntry(
-            Map<String, Object> manifest,
-            String entryName,
-            String error) {
-        boolean hasEntry() {
-            return (entryName != null && !entryName.isBlank())
-                    || (error != null && !error.isBlank())
-                    || (manifest != null && !manifest.isEmpty());
         }
     }
 
