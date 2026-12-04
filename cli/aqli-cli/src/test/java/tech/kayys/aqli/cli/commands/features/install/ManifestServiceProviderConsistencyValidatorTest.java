@@ -64,7 +64,7 @@ class ManifestServiceProviderConsistencyValidatorTest {
                 true,
                 Map.of("mainClass", "example.OtherMain")).warnings();
 
-        assertEquals(4, warnings.size());
+        assertEquals(5, warnings.size());
         assertTrue(warnings.get(0).contains("Model-family service provider"));
         assertTrue(warnings.get(1).contains("Manifest model-family class"));
         assertTrue(warnings.get(2).contains("AqliPlugin service provider"));
