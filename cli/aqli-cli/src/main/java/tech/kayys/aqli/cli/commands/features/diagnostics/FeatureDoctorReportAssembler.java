@@ -1,6 +1,7 @@
 package tech.kayys.aqli.cli.commands.features.diagnostics;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +43,7 @@ public final class FeatureDoctorReportAssembler {
             if (fact.validation() != null) {
                 jar.put("validation", fact.validation());
             }
-            jars.add(Map.copyOf(jar));
+            jars.add(Collections.unmodifiableMap(jar));
             statuses.add(new FeatureDoctorSummaryCalculator.JarStatus(
                     fact.validationStatus(),
                     fact.pluginInstallCandidate(),
@@ -88,8 +89,8 @@ public final class FeatureDoctorReportAssembler {
             String tokenizerLockStatus,
             FeatureCollisionScanner.JarClaims collisionClaims) {
         public JarFacts {
-            jar = jar == null ? Map.of() : Map.copyOf(jar);
-            validation = validation == null ? Map.of() : Map.copyOf(validation);
+            jar = jar == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(jar));
+            validation = validation == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(validation));
         }
     }
 
