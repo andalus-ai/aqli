@@ -23,8 +23,6 @@ import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockVerifier;
 import tech.kayys.aqli.cli.commands.features.install.FeatureJarValidationService;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallTargetResolver;
 import tech.kayys.aqli.cli.commands.features.install.FeaturePackageJarConsistencyValidator;
-import tech.kayys.aqli.cli.commands.features.install.ManifestSchemaValidator;
-import tech.kayys.aqli.cli.commands.features.install.ManifestServiceProviderConsistencyValidator;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
