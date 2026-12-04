@@ -53,6 +53,16 @@ class ModelFormatResolverTest {
     }
 
     @Test
+    void identifiesSafetensorsFormatByCanonicalNameOnly() {
+        assertTrue(ModelFormatResolver.isSafetensorsFormat("safetensors"));
+        assertTrue(ModelFormatResolver.isSafetensorsFormat(" SafeTensor "));
+        assertFalse(ModelFormatResolver.isSafetensorsFormat("not-safetensor-compatible"));
+        assertFalse(ModelFormatResolver.isSafetensorsFormat("gguf"));
+        assertFalse(ModelFormatResolver.isSafetensorsFormat(null));
+        assertFalse(ModelFormatResolver.isSafetensorsFormat(" "));
+    }
+
+    @Test
     void mapsFormatsToDefaultProvidersAndNormalizesProviderAliases() {
         assertEquals("safetensor", ModelFormatResolver.providerForFormat("safetensors"));
         assertEquals("safetensor", ModelFormatResolver.providerForFormat(" SafeTensor "));
