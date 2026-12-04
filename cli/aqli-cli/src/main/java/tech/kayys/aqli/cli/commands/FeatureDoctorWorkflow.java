@@ -60,7 +60,7 @@ final class FeatureDoctorWorkflow {
             }
 
             @Override
-            public FeaturesCommand.FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
+            public FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
                 return FeaturesCommand.repairInstallLocks(roots, dryRun);
             }
         };
@@ -76,7 +76,7 @@ final class FeatureDoctorWorkflow {
             List<Path> roots,
             FeaturesCommand.FeatureDoctorReport report,
             FeaturesCommand.FeatureLegacyPruneReport legacyMigration,
-            FeaturesCommand.FeatureRepairReport repairReport,
+            FeatureRepairReport repairReport,
             FeatureDoctorSummary summary) {
         Result {
             roots = List.copyOf(roots);
@@ -90,6 +90,6 @@ final class FeatureDoctorWorkflow {
 
         FeaturesCommand.FeatureLegacyPruneReport inspectLegacyMigration();
 
-        FeaturesCommand.FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun);
+        FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun);
     }
 }
