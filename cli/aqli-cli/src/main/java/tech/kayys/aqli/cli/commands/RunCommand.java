@@ -2054,6 +2054,65 @@ public class RunCommand implements Runnable {
         }
     }
 
+    /** The local safetensors checkpoint the user pointed at, or {@code null} if it is not one. */
+    private Path localSafetensorCheckpointForConversion() {
+        for (String ref : new String[] { modelDir, modelFile, modelPath, modelId }) {
+            Path p = RunModelPathPolicy.resolveSafetensorCheckpointPath(ref);
+            if (p != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(p.toString())) {
+                return p;
+            }
+        }
+        if (modelId != null && !modelId.isBlank() && !RunModelPathPolicy.looksLikeGgufPath(modelId)) {
+            try {
+                Optional<LocalModelIndex.Entry> indexed = findSafetensorIndexEntry(modelId);
+                if (indexed.isPresent() && LocalModelIndex.find(modelId, "gguf").isEmpty()) {
+                    Path p = RunModelPathPolicy.resolveSafetensorCheckpointPath(indexed.get().path);
+                    if (p != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(p.toString())) {
+                        return p;
+                    }
+                }
+            } catch (Exception ignored) {
+                // fall through: not an indexed safetensors model
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Cheap, pre-resolution check for "the user pointed at a safetensors model", used so an
+     * explicit {@code --java}/{@code --llamacpp} is not mistaken for a GGUF-only request.
+     * An indexed reference counts only if no GGUF entry exists for it (e.g. {@code hf:org/x-GGUF}
+     * stays on the GGUF path).
+     */
+    private boolean requestsSafetensorModel() {
+        if (ModelFormatResolver.isSafetensorsFormat(format)) {
+            return true;
+        }
+        if (modelDir != null && !modelDir.isBlank()) {
+            return true;
+        }
+        for (String ref : new String[] { modelFile, modelPath, modelId }) {
+            if (ref == null || ref.isBlank()) {
+                continue;
+            }
+            if (ref.toLowerCase(Locale.ROOT).endsWith(".safetensors") || SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(ref)) {
+                return true;
+            }
+        }
+        if (modelId != null && !modelId.isBlank() && !RunModelPathPolicy.looksLikeGgufPath(modelId)) {
+            try {
+                return findSafetensorIndexEntry(modelId).isPresent()
+                        && LocalModelIndex.find(modelId, "gguf").isEmpty();
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+
+
+
     private boolean isGgufFormat(String value) {
         return ModelFormatResolver.isGgufFormat(value);
     }
