@@ -14,6 +14,7 @@ import picocli.CommandLine.Parameters;
 import tech.kayys.aqli.cli.util.ExternalPluginClasspath;
 import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
+import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
@@ -2124,49 +2125,14 @@ public class FeaturesCommand implements Runnable {
                 continue;
             }
             FeatureJarValidation validation = validateJar(jar, false);
-            Map<String, Object> manifest = jar.manifest();
-            String featureId = manifestValue(manifest, "id");
-            String featureName = manifestValue(manifest, "name");
-            String version = manifestValue(manifest, "version");
-            for (Map<String, Object> capability : manifestCapabilities(manifest)) {
-                String kind = manifestCapabilityKind(capability);
-                String id = manifestValue(capability, "id");
-                if (id.isBlank()) {
-                    id = featureId;
-                }
-                if (id.isBlank()) {
-                    continue;
-                }
-                String name = firstNonBlank(manifestValue(capability, "name"), featureName, id);
-                String family = firstNonBlank(manifestValue(capability, "family"), kind);
-                Map<String, Object> metadata = new LinkedHashMap<>();
-                metadata.put("source", "scan");
-                metadata.put("validation", validation.status());
-                metadata.put("feature_id", featureId);
-                metadata.put("feature_name", featureName);
-                metadata.put("feature_version", version);
-                metadata.put("kind", kind);
-                metadata.put("manifest_source", manifestValue(capability, "_manifest_source"));
-                metadata.put("jar", jar.path());
-                putManifestValue(metadata, capability, "provider");
-                putManifestValue(metadata, capability, "format");
-                putManifestValue(metadata, capability, "formats");
-                putManifestValue(metadata, capability, "targets");
-                rows.add(new FeatureRow(
-                        id,
-                        name,
-                        version,
-                        kind,
-                        family,
-                        manifestStringList(capability.get("inputs")),
-                        manifestStringList(capability.get("outputs")),
-                        manifestStringList(capability.get("tags")),
-                        metadata,
-                        0,
-                        "scan-" + validation.status(),
-                        manifestValue(capability, "class"),
-                        jar.path()));
-            }
+            FeatureManifestDiscovery.discover(
+                    jar.path(), validation.status(), jar.manifest(), manifestCapabilities(jar.manifest()))
+                    .stream()
+                    .map(feature -> new FeatureRow(
+                            feature.id(), feature.name(), feature.version(), feature.kind(), feature.family(),
+                            feature.inputs(), feature.outputs(), feature.tags(), feature.metadata(), 0,
+                            feature.source(), feature.className(), feature.codeSource()))
+                    .forEach(rows::add);
         }
         return List.copyOf(rows);
     }
