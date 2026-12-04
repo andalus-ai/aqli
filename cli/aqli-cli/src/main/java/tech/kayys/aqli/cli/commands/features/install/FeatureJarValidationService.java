@@ -220,7 +220,7 @@ public final class FeatureJarValidationService {
         return values == null ? List.of() : values;
     }
 
-    private static Map<String, Object> safeMap(Map<String, Object> values) {
+    private static <T> Map<String, T> safeMap(Map<String, T> values) {
         return values == null ? Map.of() : values;
     }
 
