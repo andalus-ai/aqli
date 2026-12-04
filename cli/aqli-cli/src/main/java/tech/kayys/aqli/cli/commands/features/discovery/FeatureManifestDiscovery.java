@@ -5,6 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import tech.kayys.aqli.cli.commands.features.FeatureAdapterKinds;
+
 /**
  * Converts manifest capability declarations into discovery records for scanned extensions.
  *
@@ -33,7 +35,7 @@ public final class FeatureManifestDiscovery {
             if (capability == null) {
                 continue;
             }
-            String kind = value(capability, "kind");
+            String kind = FeatureAdapterKinds.normalize(value(capability, "kind"));
             String id = value(capability, "id");
             if (id.isBlank()) {
                 id = featureId;
