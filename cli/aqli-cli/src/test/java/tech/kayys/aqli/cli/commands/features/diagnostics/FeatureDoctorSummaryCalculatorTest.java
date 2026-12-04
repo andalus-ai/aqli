@@ -23,7 +23,6 @@ class FeatureDoctorSummaryCalculatorTest {
         assertEquals(2, summary.roots());
         assertEquals(3, summary.jars());
         assertEquals(1, summary.ok());
-        assertEquals(1, summary.warning());
         assertEquals(4, summary.warning());
         assertEquals(1, summary.error());
         assertEquals(1, summary.collisions());
