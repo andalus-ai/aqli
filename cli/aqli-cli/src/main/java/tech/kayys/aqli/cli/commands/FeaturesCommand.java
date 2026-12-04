@@ -14,6 +14,8 @@ import picocli.CommandLine.Parameters;
 import tech.kayys.aqli.cli.util.ExternalPluginClasspath;
 import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorReportMapper;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRootReport;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
@@ -4220,21 +4222,6 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private record FeatureRootReport(
-            String path,
-            boolean exists,
-            boolean directory,
-            boolean regularFile) {
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("path", path);
-            value.put("exists", exists);
-            value.put("directory", directory);
-            value.put("regular_file", regularFile);
-            return value;
-        }
-    }
-
     private record FeatureJarReport(
             String path,
             boolean hasServiceEntry,
@@ -4383,13 +4370,12 @@ public class FeaturesCommand implements Runnable {
         }
 
         Map<String, Object> toMap(boolean strict) {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("runtime", runtimeCompatibilityContext().toMap());
-            value.put("roots", roots.stream().map(FeatureRootReport::toMap).toList());
-            value.put("summary", validationSummary(strict).toMap());
-            value.put("collisions", collisionReport().toMap());
-            value.put("jars", jars.stream().map(jar -> jarWithValidation(jar, strict)).toList());
-            return value;
+            return FeatureDoctorReportMapper.toMap(
+                    runtimeCompatibilityContext().toMap(),
+                    roots.stream().map(FeatureRootReport::toMap).toList(),
+                    validationSummary(strict).toMap(),
+                    collisionReport().toMap(),
+                    jars.stream().map(jar -> jarWithValidation(jar, strict)).toList());
         }
 
         private Map<String, Object> jarWithValidation(FeatureJarReport jar, boolean strict) {
