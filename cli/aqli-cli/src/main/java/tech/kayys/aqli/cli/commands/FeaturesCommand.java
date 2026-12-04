@@ -17,6 +17,7 @@ import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorTerminalPrinter;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorReportMapper;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorReportAssembler;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorSummary;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRootReport;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
@@ -5049,43 +5050,6 @@ public class FeaturesCommand implements Runnable {
             if (message != null && !message.isBlank()) {
                 value.put("message", message);
             }
-            return value;
-        }
-    }
-
-    record FeatureDoctorSummary(
-            int roots,
-            int jars,
-            int ok,
-            int warning,
-            int error,
-            int collisions,
-            int ignoredLegacyPaths,
-            int pluginInstallCandidates,
-            int pluginInstallReady,
-            int pluginInstallNotReady,
-            int tokenizerLockOk,
-            int tokenizerLockMissing,
-            int tokenizerLockStale) {
-        int exitCode() {
-            return error == 0 ? 0 : 1;
-        }
-
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("roots", roots);
-            value.put("jars", jars);
-            value.put("ok", ok);
-            value.put("warning", warning);
-            value.put("error", error);
-            value.put("collisions", collisions);
-            value.put("ignored_legacy_paths", ignoredLegacyPaths);
-            value.put("plugin_install_candidates", pluginInstallCandidates);
-            value.put("plugin_install_ready", pluginInstallReady);
-            value.put("plugin_install_not_ready", pluginInstallNotReady);
-            value.put("tokenizer_lock_ok", tokenizerLockOk);
-            value.put("tokenizer_lock_missing", tokenizerLockMissing);
-            value.put("tokenizer_lock_stale", tokenizerLockStale);
             return value;
         }
     }
