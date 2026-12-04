@@ -35,20 +35,13 @@ public final class DoctorCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         try {
-            if (dryRun && !repair) {
-                throw new IllegalArgumentException("--dry-run is only valid with --repair");
-            }
-            List<Path> roots = FeaturesCommand.runtimeFeatureRoots(featurePaths);
-            FeaturesCommand.FeatureDoctorReport report = FeaturesCommand.inspectFeatureRoots(roots);
-            FeaturesCommand.FeatureLegacyPruneReport legacyMigration = FeaturesCommand.inspectLegacyMigrationStatus();
-            FeaturesCommand.FeatureRepairReport repairReport = null;
-            if (repair) {
-                repairReport = FeaturesCommand.repairInstallLocks(roots, dryRun);
-                if (!dryRun) {
-                    report = FeaturesCommand.inspectFeatureRoots(roots);
-                }
-            }
-            FeatureDoctorSummary summary = report.validationSummary(strict);
+            FeatureDoctorWorkflow.Result workflow = FeatureDoctorWorkflow.execute(
+                    new FeatureDoctorWorkflow.Request(featurePaths, strict, repair, dryRun),
+                    FeatureDoctorWorkflow.featuresCommandOperations());
+            FeaturesCommand.FeatureDoctorReport report = workflow.report();
+            FeaturesCommand.FeatureLegacyPruneReport legacyMigration = workflow.legacyMigration();
+            FeaturesCommand.FeatureRepairReport repairReport = workflow.repairReport();
+            FeatureDoctorSummary summary = workflow.summary();
             if (json) {
                 Map<String, Object> result = new LinkedHashMap<>();
                 result.put("action", "doctor");
