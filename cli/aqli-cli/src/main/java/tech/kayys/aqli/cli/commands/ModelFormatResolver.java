@@ -126,6 +126,10 @@ final class ModelFormatResolver {
         };
     }
 
+    static boolean isSafetensorsFormat(String value) {
+        return "safetensors".equals(canonicalFormat(value));
+    }
+
     static boolean isGgufFormat(String value) {
         return value != null && value.trim().equalsIgnoreCase("gguf");
     }
