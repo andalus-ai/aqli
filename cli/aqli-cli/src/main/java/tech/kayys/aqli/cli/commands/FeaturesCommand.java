@@ -4427,71 +4427,33 @@ public class FeaturesCommand implements Runnable {
         }
 
         private FeatureDoctorSummary validationSummary(boolean strict) {
-            int ok = 0;
-            int warning = 0;
-            int error = 0;
-            int pluginInstallCandidates = 0;
-            int pluginInstallReady = 0;
-            int pluginInstallNotReady = 0;
-            int tokenizerLockOk = 0;
-            int tokenizerLockMissing = 0;
-            int tokenizerLockStale = 0;
-            for (FeatureJarReport jar : jars) {
-                String status = validateJar(jar, strict).status();
-                if ("ok".equals(status)) {
-                    ok++;
-                } else if ("warning".equals(status)) {
-                    warning++;
-                } else {
-                    error++;
-                }
-                if (modelFamilyOnly(jar)) {
-                    pluginInstallCandidates++;
-                    if (modelFamilyPluginInstallReadinessErrors(jar).isEmpty()) {
-                        pluginInstallReady++;
-                    } else {
-                        pluginInstallNotReady++;
-                    }
-                }
-                String tokenizerLockStatus = tokenizerInstallLockStatus(jar);
-                if ("ok".equals(tokenizerLockStatus)) {
-                    tokenizerLockOk++;
-                } else if ("missing".equals(tokenizerLockStatus)) {
-                    tokenizerLockMissing++;
-                } else if ("stale".equals(tokenizerLockStatus)) {
-                    tokenizerLockStale++;
-                }
-            }
-            int collisions = collisionReport().items().size();
-            if (collisions > 0) {
-                if (strict) {
-                    error += collisions;
-                } else {
-                    warning += collisions;
-                }
-            }
-            int ignoredLegacyPaths = runtimeCompatibilityContext().ignoredLegacyExtensionPaths().size();
-            if (ignoredLegacyPaths > 0) {
-                if (strict) {
-                    error += ignoredLegacyPaths;
-                } else {
-                    warning += ignoredLegacyPaths;
-                }
-            }
-            return new FeatureDoctorSummary(
+            List<FeatureDoctorSummaryCalculator.JarStatus> jarStatuses = jars.stream()
+                    .map(jar -> new FeatureDoctorSummaryCalculator.JarStatus(
+                            validateJar(jar, strict).status(),
+                            modelFamilyOnly(jar),
+                            modelFamilyPluginInstallReadinessErrors(jar).isEmpty(),
+                            tokenizerInstallLockStatus(jar)))
+                    .toList();
+            FeatureDoctorSummaryCalculator.Summary summary = FeatureDoctorSummaryCalculator.calculate(
                     roots.size(),
-                    jars.size(),
-                    ok,
-                    warning,
-                    error,
-                    collisions,
-                    ignoredLegacyPaths,
-                    pluginInstallCandidates,
-                    pluginInstallReady,
-                    pluginInstallNotReady,
-                    tokenizerLockOk,
-                    tokenizerLockMissing,
-                    tokenizerLockStale);
+                    jarStatuses,
+                    collisionReport().items().size(),
+                    runtimeCompatibilityContext().ignoredLegacyExtensionPaths().size(),
+                    strict);
+            return new FeatureDoctorSummary(
+                    summary.roots(),
+                    summary.jars(),
+                    summary.ok(),
+                    summary.warning(),
+                    summary.error(),
+                    summary.collisions(),
+                    summary.ignoredLegacyPaths(),
+                    summary.pluginInstallCandidates(),
+                    summary.pluginInstallReady(),
+                    summary.pluginInstallNotReady(),
+                    summary.tokenizerLockOk(),
+                    summary.tokenizerLockMissing(),
+                    summary.tokenizerLockStale());
         }
 
         private FeatureCollisionScanner.Report collisionReport() {
