@@ -32,7 +32,7 @@ class ManifestServiceProviderConsistencyValidatorTest {
                 "pipelines", List.of(Map.of("class", "example.ManifestPipeline")));
 
         List<String> warnings = validate(manifest,
-                List.of("example.ServicePipeline"), List.of(), List.of(), List.of(), false, Map.of()).warnings();
+                List.of("example.ServicePipeline"), List.of(), false, List.of(), List.of(), false, Map.of()).warnings();
 
         assertEquals(2, warnings.size());
         assertTrue(warnings.get(0).contains("Service provider is not listed"));
@@ -58,6 +58,7 @@ class ManifestServiceProviderConsistencyValidatorTest {
 
         List<String> warnings = validate(manifest,
                 List.of(),
+                List.of(),
                 false,
                 List.of("example.ServiceFamily"),
                 List.of("example.OtherPlugin"),
@@ -68,14 +69,15 @@ class ManifestServiceProviderConsistencyValidatorTest {
         assertTrue(warnings.get(0).contains("Model-family service provider"));
         assertTrue(warnings.get(1).contains("Manifest model-family class"));
         assertTrue(warnings.get(2).contains("AqliPlugin service provider"));
-        assertTrue(warnings.get(3).contains("Plugin descriptor mainClass"));
+        assertTrue(warnings.get(3).contains("Manifest model-family class is not listed in AqliPlugin service providers"));
+        assertTrue(warnings.get(4).contains("Plugin descriptor mainClass"));
     }
 
     @Test
     void ignoresMissingManifestOrManifestsWithoutCapabilities() {
-        assertTrue(validate(null, List.of(), List.of(), List.of(), List.of(), false, Map.of())
+        assertTrue(validate(null, List.of(), List.of(), false, List.of(), List.of(), false, Map.of())
                 .warnings().isEmpty());
-        assertTrue(validate(Map.of("id", "empty"), List.of(), List.of(), List.of(), List.of(), false, Map.of())
+        assertTrue(validate(Map.of("id", "empty"), List.of(), List.of(), false, List.of(), List.of(), false, Map.of())
                 .warnings().isEmpty());
     }
 
@@ -83,11 +85,12 @@ class ManifestServiceProviderConsistencyValidatorTest {
             Map<String, Object> manifest,
             List<String> pipelines,
             List<String> adapters,
+            boolean hasAdapterService,
             List<String> modelFamilies,
             List<String> plugins,
             boolean hasPluginService,
             Map<String, Object> descriptor) {
         return ManifestServiceProviderConsistencyValidator.validate(
-                manifest, pipelines, adapters, !adapters.isEmpty(), modelFamilies, plugins, hasPluginService, descriptor);
+                manifest, pipelines, adapters, hasAdapterService, modelFamilies, plugins, hasPluginService, descriptor);
     }
 }
