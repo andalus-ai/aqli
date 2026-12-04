@@ -22,6 +22,7 @@ public final class ManifestServiceProviderConsistencyValidator {
             Map<String, Object> manifest,
             List<String> pipelineProviders,
             List<String> adapterProviders,
+            boolean hasAdapterServiceEntry,
             List<String> modelFamilyProviders,
             List<String> aqliPluginProviders,
             boolean hasAqliPluginServiceEntry,
@@ -46,7 +47,7 @@ public final class ManifestServiceProviderConsistencyValidator {
         }
 
         List<String> capabilityClasses = capabilityClasses(manifest);
-        if (!capabilityClasses.isEmpty() && !safe(adapterProviders).isEmpty()) {
+        if (!capabilityClasses.isEmpty() && hasAdapterServiceEntry) {
             for (String provider : safe(adapterProviders)) {
                 if (!capabilityClasses.contains(provider)) {
                     warnings.add("Adapter service provider is not listed in manifest capabilities/adapters: " + provider);
