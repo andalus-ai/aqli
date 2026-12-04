@@ -28,6 +28,10 @@ final class ModelFormatResolver {
         };
     }
 
+    static boolean isSafetensorsFormat(String value) {
+        return "safetensors".equals(canonicalFormat(value));
+    }
+
     static String formatForPath(Path modelPath) {
         if (modelPath == null || modelPath.getFileName() == null) {
             return null;
