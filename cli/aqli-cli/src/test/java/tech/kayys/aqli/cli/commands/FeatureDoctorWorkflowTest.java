@@ -11,6 +11,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
+
 class FeatureDoctorWorkflowTest {
 
     @Test
@@ -48,7 +50,7 @@ class FeatureDoctorWorkflowTest {
             }
 
             @Override
-            public FeaturesCommand.FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
+            public FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
                 calls.incrementAndGet();
                 assertFalse(dryRun);
                 return new FeaturesCommand.FeatureRepairReport(false, List.of());
