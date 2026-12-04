@@ -15,6 +15,7 @@ import tech.kayys.aqli.cli.util.ExternalPluginClasspath;
 import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
+import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootConfigurationResolver;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
@@ -56,7 +57,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
@@ -3220,35 +3220,16 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static List<Path> configuredFeatureRoots(List<String> configuredRoots) {
-        List<Path> roots = new ArrayList<>();
-        if (configuredRoots != null) {
-            for (String root : configuredRoots) {
-                addConfiguredRoots(roots, root);
-            }
-        }
-        return roots.stream()
-                .map(FeaturesCommand::normalize)
-                .distinct()
-                .toList();
+        return FeatureRootConfigurationResolver.configuredRoots(configuredRoots, FeaturesCommand::normalize);
     }
 
     private static List<Path> runtimeFeatureRoots(List<String> extraRoots) {
-        List<Path> roots = new ArrayList<>();
-        if (extraRoots != null) {
-            for (String root : extraRoots) {
-                addConfiguredRoots(roots, root);
-            }
-        }
-        addConfiguredRoots(roots, System.getProperty(EXTENSION_PATH_PROPERTY));
-        addConfiguredRoots(roots, System.getenv(EXTENSION_PATH_ENV));
-        String home = System.getProperty("user.home");
-        if (home != null && !home.isBlank()) {
-            roots.add(Path.of(home, ".aqli", "extensions"));
-        }
-        return roots.stream()
-                .map(FeaturesCommand::normalize)
-                .distinct()
-                .toList();
+        return FeatureRootConfigurationResolver.runtimeRoots(
+                extraRoots,
+                System.getProperty(EXTENSION_PATH_PROPERTY),
+                System.getenv(EXTENSION_PATH_ENV),
+                System.getProperty("user.home"),
+                FeaturesCommand::normalize);
     }
 
     private static Path installDirectory(String configured) {
@@ -3313,27 +3294,6 @@ public class FeaturesCommand implements Runnable {
             throw new IllegalStateException("Cannot resolve user home for legacy extension directory");
         }
         return normalize(Path.of(home, ".aqli", "features"));
-    }
-
-    private static void addConfiguredRoots(List<Path> roots, String value) {
-        if (value == null || value.isBlank()) {
-            return;
-        }
-        String normalizedSeparators = value.contains(File.pathSeparator)
-                ? value
-                : value.replace(',', File.pathSeparatorChar);
-        String[] parts = normalizedSeparators.split(Pattern.quote(File.pathSeparator));
-        for (String part : parts) {
-            String text = part == null ? "" : part.trim();
-            if (text.isEmpty()) {
-                continue;
-            }
-            try {
-                roots.add(Path.of(text));
-            } catch (InvalidPathException ignored) {
-                // The doctor output will simply omit invalid paths.
-            }
-        }
     }
 
     private static void printDoctor(FeatureDoctorReport report, boolean strict) {
