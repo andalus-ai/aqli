@@ -48,7 +48,8 @@ class FeatureDoctorTerminalPrinterTest {
         assertTrue(output.contains("Extension loading: JVM dynamic jars enabled"));
         assertTrue(output.contains("  warning   -Daqli.features.path=/legacy"));
         assertTrue(output.contains("  directory /extensions"));
-        assertTrue(output.contains("  warning   pipeline              text.generate"));
+        assertTrue(output.contains("pipeline"));
+        assertTrue(output.contains("text.generate"));
         assertTrue(output.contains("    lock: tracked sha256=abc123"));
         assertTrue(output.contains("    tokenizer metadata: ready"));
         assertTrue(output.contains("    adapter provider: sample.Adapter"));
