@@ -15,6 +15,7 @@ import tech.kayys.aqli.cli.util.ExternalPluginClasspath;
 import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootScanner;
+import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
@@ -1859,39 +1860,48 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureDoctorReport inspectFeatureRoots(List<Path> roots) {
-        List<FeatureRootReport> rootReports = new ArrayList<>();
-        List<FeatureJarReport> jarReports = new ArrayList<>();
-        for (FeatureRootScanner.RootScan scan : FeatureRootScanner.scan(
-                roots, FeaturesCommand::isJar, FeaturesCommand::normalize)) {
-            rootReports.add(new FeatureRootReport(
-                    scan.path(), scan.exists(), scan.directory(), scan.regularFile()));
-            if (!scan.error().isBlank()) {
-                jarReports.add(new FeatureJarReport(scan.path(), false, List.of(), false, List.of(),
-                        false, List.of(), false, List.of(), Map.of(), "", null,
-                        Map.of(), "", null, Map.of(), Map.of(), List.of(),
-                        "Failed to inspect directory: " + scan.error()));
-                continue;
-            }
-            if (scan.regularFile() && !scan.jarPaths().isEmpty()) {
-                Path jarPath = scan.jarPaths().getFirst();
-                FeatureInstallLockState lockState = readInstallLock(jarPath.getParent());
-                jarReports.add(applyInstallLock(jarPath.getParent(), inspectJar(jarPath), lockState));
-            } else if (scan.directory()) {
-                Path root = Path.of(scan.path());
-                FeatureInstallLockState lockState = readInstallLock(root);
-                Set<String> seenJars = new LinkedHashSet<>();
-                for (Path jarPath : scan.jarPaths()) {
-                    FeatureJarReport report = inspectJar(jarPath);
-                    Path name = jarPath.getFileName();
-                    if (name != null) {
-                        seenJars.add(name.toString());
+        FeatureRootInspectionService.Result<FeatureJarReport> result = FeatureRootInspectionService.inspect(
+                roots,
+                FeaturesCommand::isJar,
+                FeaturesCommand::normalize,
+                new FeatureRootInspectionService.Handler<>() {
+                    @Override
+                    public FeatureJarReport inspectJar(Path jarPath) {
+                        Path root = jarPath.getParent();
+                        FeatureInstallLockState lockState = readInstallLock(root);
+                        return applyInstallLock(root, inspectJar(jarPath), lockState);
                     }
-                    jarReports.add(applyInstallLock(root, report, lockState));
-                }
-                missingLockedJars(root, seenJars, lockState).forEach(jarReports::add);
-            }
-        }
-        return new FeatureDoctorReport(rootReports, jarReports);
+
+                    @Override
+                    public List<FeatureJarReport> inspectDirectory(Path root, List<Path> jarPaths) {
+                        FeatureInstallLockState lockState = readInstallLock(root);
+                        Set<String> seenJars = new LinkedHashSet<>();
+                        List<FeatureJarReport> reports = new ArrayList<>();
+                        for (Path jarPath : jarPaths) {
+                            FeatureJarReport report = inspectJar(jarPath);
+                            Path name = jarPath.getFileName();
+                            if (name != null) {
+                                seenJars.add(name.toString());
+                            }
+                            reports.add(applyInstallLock(root, report, lockState));
+                        }
+                        reports.addAll(missingLockedJars(root, seenJars, lockState));
+                        return List.copyOf(reports);
+                    }
+
+                    @Override
+                    public FeatureJarReport directoryError(Path root, String error) {
+                        return new FeatureJarReport(root.toString(), false, List.of(), false, List.of(),
+                                false, List.of(), false, List.of(), Map.of(), "", null,
+                                Map.of(), "", null, Map.of(), Map.of(), List.of(),
+                                "Failed to inspect directory: " + error);
+                    }
+                });
+        List<FeatureRootReport> rootReports = result.roots().stream()
+                .map(scan -> new FeatureRootReport(
+                        scan.path(), scan.exists(), scan.directory(), scan.regularFile()))
+                .toList();
+        return new FeatureDoctorReport(rootReports, result.jars());
     }
 
     private static Map<String, Object> extensionIndex(FeatureDoctorReport report, boolean strict) {
