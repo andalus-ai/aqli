@@ -1,6 +1,5 @@
 package tech.kayys.aqli.cli.commands.features.discovery;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
