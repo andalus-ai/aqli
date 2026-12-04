@@ -3336,6 +3336,7 @@ public class FeaturesCommand implements Runnable {
                         manifest,
                         report.providers(),
                         report.adapterProviders(),
+                        report.hasAdapterServiceEntry(),
                         report.modelFamilyProviders(),
                         report.aqliPluginProviders(),
                         report.hasAqliPluginServiceEntry(),
