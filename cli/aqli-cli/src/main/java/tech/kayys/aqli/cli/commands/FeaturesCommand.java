@@ -4379,7 +4379,7 @@ public class FeaturesCommand implements Runnable {
         }
 
         FeatureCollisionScanner.Report collisionReport() {
-            return assemble(false).collisions();
+            return detectFeatureCollisions(jars);
         }
 
         FeatureDoctorSummary validationSummary(boolean strict) {
