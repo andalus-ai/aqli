@@ -51,6 +51,17 @@ class ManifestServiceProviderConsistencyValidatorTest {
         assertTrue(warnings.get(0).contains("Adapter service provider"));
     }
 
+
+    @Test
+    void ignoresAdapterProvidersWhenServiceEntryIsAbsent() {
+        Map<String, Object> manifest = Map.of(
+                "adapters", List.of(Map.of("class", "example.ManifestAdapter")));
+
+        assertTrue(validate(manifest,
+                List.of(), List.of("example.ServiceAdapter"), false, List.of(), List.of(), false, Map.of())
+                .warnings().isEmpty());
+    }
+
     @Test
     void validatesModelFamilyAndPluginProviderConsistency() {
         Map<String, Object> manifest = Map.of(
