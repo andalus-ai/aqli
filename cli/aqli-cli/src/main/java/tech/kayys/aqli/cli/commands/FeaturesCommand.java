@@ -57,6 +57,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.concurrent.Callable;
@@ -3945,8 +3946,10 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureRuntimeContext runtimeCompatibilityContext() {
+        Properties runtimeProperties = new Properties();
+        runtimeProperties.putAll(System.getProperties());
         return FeatureRuntimeContextResolver.resolve(
-                System.getProperties(),
+                runtimeProperties,
                 System.getenv(),
                 FeaturesCommand.class.getClassLoader());
     }
