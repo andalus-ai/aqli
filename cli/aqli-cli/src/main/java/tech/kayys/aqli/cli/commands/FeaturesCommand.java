@@ -23,6 +23,7 @@ import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockVerifier;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallTargetResolver;
 import tech.kayys.aqli.cli.commands.features.install.FeaturePackageJarConsistencyValidator;
 import tech.kayys.aqli.cli.commands.features.install.ManifestSchemaValidator;
+import tech.kayys.aqli.cli.commands.features.install.ManifestServiceProviderConsistencyValidator;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
@@ -3330,60 +3331,16 @@ public class FeaturesCommand implements Runnable {
                         runtime.aqliVersion(), runtime.javaVersion()));
         warnings.addAll(compatibility.warnings());
         errors.addAll(compatibility.errors());
-        if (manifestCapabilities(manifest).isEmpty()) {
-            return;
-        }
-        List<String> pipelineClasses = manifestPipelineClasses(manifest);
-        if (!pipelineClasses.isEmpty()) {
-            for (String provider : report.providers()) {
-                if (!pipelineClasses.contains(provider)) {
-                    warnings.add("Service provider is not listed in manifest pipelines: " + provider);
-                }
-            }
-            for (String pipelineClass : pipelineClasses) {
-                if (!report.providers().contains(pipelineClass)) {
-                    warnings.add("Manifest pipeline class is not listed in service providers: " + pipelineClass);
-                }
-            }
-        }
-        List<String> capabilityClasses = manifestCapabilityClasses(manifest);
-        if (!capabilityClasses.isEmpty() && report.hasAdapterServiceEntry()) {
-            for (String provider : report.adapterProviders()) {
-                if (!capabilityClasses.contains(provider)) {
-                    warnings.add("Adapter service provider is not listed in manifest capabilities/adapters: " + provider);
-                }
-            }
-        }
-        List<String> modelFamilyClasses = manifestModelFamilyClasses(manifest);
-        if (!modelFamilyClasses.isEmpty()) {
-            for (String provider : report.modelFamilyProviders()) {
-                if (!modelFamilyClasses.contains(provider)) {
-                    warnings.add("Model-family service provider is not listed in manifest model_families: " + provider);
-                }
-            }
-            for (String modelFamilyClass : modelFamilyClasses) {
-                if (!report.modelFamilyProviders().contains(modelFamilyClass)) {
-                    warnings.add("Manifest model-family class is not listed in service providers: " + modelFamilyClass);
-                }
-            }
-            for (String provider : report.aqliPluginProviders()) {
-                if (!modelFamilyClasses.contains(provider)) {
-                    warnings.add("AqliPlugin service provider is not listed in manifest model_families: " + provider);
-                }
-            }
-            for (String modelFamilyClass : modelFamilyClasses) {
-                if (report.hasAqliPluginServiceEntry()
-                        && !report.aqliPluginProviders().contains(modelFamilyClass)) {
-                    warnings.add("Manifest model-family class is not listed in AqliPlugin service providers: "
-                            + modelFamilyClass);
-                }
-            }
-            String pluginMainClass = manifestValue(report.pluginDescriptor(), "mainClass");
-            if (!pluginMainClass.isBlank() && !modelFamilyClasses.contains(pluginMainClass)) {
-                warnings.add("Plugin descriptor mainClass is not listed in manifest model_families: "
-                        + pluginMainClass);
-            }
-        }
+        ManifestServiceProviderConsistencyValidator.Result consistency =
+                ManifestServiceProviderConsistencyValidator.validate(
+                        manifest,
+                        report.providers(),
+                        report.adapterProviders(),
+                        report.modelFamilyProviders(),
+                        report.aqliPluginProviders(),
+                        report.hasAqliPluginServiceEntry(),
+                        report.pluginDescriptor());
+        warnings.addAll(consistency.warnings());
     }
 
     private static List<Path> runtimeFeatureRoots() {
