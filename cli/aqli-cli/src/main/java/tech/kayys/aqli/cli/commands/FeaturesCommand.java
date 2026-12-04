@@ -14,7 +14,6 @@ import picocli.CommandLine.Parameters;
 import tech.kayys.aqli.cli.util.ExternalPluginClasspath;
 import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
-import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootScanner;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
@@ -1878,7 +1877,7 @@ public class FeaturesCommand implements Runnable {
                         Set<String> seenJars = new LinkedHashSet<>();
                         List<FeatureJarReport> reports = new ArrayList<>();
                         for (Path jarPath : jarPaths) {
-                            FeatureJarReport report = inspectJar(jarPath);
+                            FeatureJarReport report = FeaturesCommand.inspectJar(jarPath);
                             Path name = jarPath.getFileName();
                             if (name != null) {
                                 seenJars.add(name.toString());
