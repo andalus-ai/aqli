@@ -2082,7 +2082,7 @@ public class FeaturesCommand implements Runnable {
         List<FeatureCollisionScanner.JarClaims> claims = (jars == null ? List.<FeatureJarReport>of() : jars)
                 .stream()
                 .map(FeaturesCommand::collisionClaims)
-                .filter(Objects::nonNull)
+                .filter(claim -> claim != null)
                 .toList();
         return FeatureCollisionScanner.scan(claims, SERVICE_ENTRY, ADAPTER_SERVICE_ENTRY, MODEL_FAMILY_SERVICE_ENTRY);
     }
@@ -4380,6 +4380,29 @@ public class FeaturesCommand implements Runnable {
 
         FeatureCollisionScanner.Report collisionReport() {
             return assemble(false).collisions();
+        }
+
+        FeatureDoctorSummary validationSummary(boolean strict) {
+            Map<String, Object> summary = assemble(strict).summary();
+            return new FeatureDoctorSummary(
+                    summaryCount(summary, "roots"),
+                    summaryCount(summary, "jars"),
+                    summaryCount(summary, "ok"),
+                    summaryCount(summary, "warning"),
+                    summaryCount(summary, "error"),
+                    summaryCount(summary, "collisions"),
+                    summaryCount(summary, "ignored_legacy_paths"),
+                    summaryCount(summary, "plugin_install_candidates"),
+                    summaryCount(summary, "plugin_install_ready"),
+                    summaryCount(summary, "plugin_install_not_ready"),
+                    summaryCount(summary, "tokenizer_lock_ok"),
+                    summaryCount(summary, "tokenizer_lock_missing"),
+                    summaryCount(summary, "tokenizer_lock_stale"));
+        }
+
+        private int summaryCount(Map<String, Object> summary, String key) {
+            Object value = summary.get(key);
+            return value instanceof Number number ? number.intValue() : 0;
         }
 
         private FeatureDoctorReportAssembler.Result assemble(boolean strict) {
