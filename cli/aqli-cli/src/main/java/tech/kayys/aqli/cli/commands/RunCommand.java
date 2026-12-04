@@ -1885,7 +1885,7 @@ public class RunCommand implements Runnable {
                 GgufRouteAliasPolicy.isProviderAlias(providerId),
                 GgufRouteAliasPolicy.isPluginAlias(pluginId),
                 hasExplicitGgufEngine(),
-                requestsSafetensorModel(),
+                SafetensorModelSourceResolver.requestsSafetensorModel(new SafetensorModelSourceResolver.Request(format, modelDir, modelFile, modelPath, modelId)),
                 explicitLlamaCppEngine(),
                 forceGguf,
                 isGgufFormat(format),
@@ -2023,7 +2023,7 @@ public class RunCommand implements Runnable {
      * @return {@code false} only when a conversion was needed and failed (message already printed)
      */
     private boolean prepareLlamaCppFromLocalSafetensor() {
-        Path checkpoint = localSafetensorCheckpointForConversion();
+        Path checkpoint = SafetensorModelSourceResolver.localCheckpointForConversion(new SafetensorModelSourceResolver.Request(format, modelDir, modelFile, modelPath, modelId));
         if (checkpoint == null) {
             return true;
         }
