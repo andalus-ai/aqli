@@ -9,18 +9,23 @@ billing, or cloud transport adapters.
 ## Model feasibility and naming
 
 The referenced `qwen-audio-3.1-live` is documented as a hosted service and
-must not be represented as a local checkpoint. A local implementation requires
-official downloadable weights, architecture/configuration, tokenizer/codec
-assets, and a reproducible local inference path.
+must not be represented as a local checkpoint. A local implementation under
+that exact identity requires official downloadable weights,
+architecture/configuration, tokenizer/codec assets, and a reproducible local
+inference path.
 
-The open-weight Qwen3-Omni family is a separate local model target. It can be
-integrated for the tasks supported by its actual checkpoint, but must not be
-advertised as equivalent to Qwen-Audio-3.1-Live or assumed to provide native
-full-duplex generation.
+The open-weight local target is `Qwen/Qwen3-Omni-30B-A3B-Instruct`, a distinct
+Thinker–Talker model family with text/audio/video input and text/audio output.
+Its official model card describes low-latency streaming responses and natural
+turn-taking. This is suitable for local audio perception and speech generation
+work, but is not automatically equivalent to Qwen-Audio-3.1-Live. Simultaneous
+input/output, interruption, and true full-duplex behavior must be validated
+against the local implementation before being exposed as supported.
 
 References:
 - https://docs.qwencloud.com/models/qwen-audio-3-1-live
 - https://huggingface.co/Qwen/Qwen3-Omni-30B-A3B-Instruct
+- https://huggingface.co/Qwen/Qwen3-Omni-30B-A3B-Instruct/resolve/main/config.json
 
 ## Ownership
 
