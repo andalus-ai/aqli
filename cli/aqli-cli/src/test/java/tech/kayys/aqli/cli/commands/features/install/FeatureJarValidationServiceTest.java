@@ -39,14 +39,19 @@ class FeatureJarValidationServiceTest {
 
     @Test
     void promotesWarningsToErrorsInStrictMode() {
+        Map<String, Object> manifest = Map.of(
+                "id", "org.example.family",
+                "name", "Example Family",
+                "version", "1.0.0",
+                "model_families", List.of(Map.of("id", "example", "class", "org.example.ModelFamily")));
         FeatureJarValidationService.Result lenient = validate(input(
-                null, true, List.of("org.example.Provider"), false, List.of(), false, List.of(),
-                false, List.of(), null, null, Map.of("id", "org.example", "name", "Example", "version", "1.0.0"),
-                null, Map.of("org.example.Provider", true), List.of(), false));
+                null, false, List.of(), false, List.of(), false, List.of(),
+                false, List.of(), null, null, manifest, null,
+                Map.of("org.example.ModelFamily", true), List.of(), false));
         FeatureJarValidationService.Result strict = validate(input(
-                null, true, List.of("org.example.Provider"), false, List.of(), false, List.of(),
-                false, List.of(), null, null, Map.of("id", "org.example", "name", "Example", "version", "1.0.0"),
-                null, Map.of("org.example.Provider", true), List.of(), true));
+                null, false, List.of(), false, List.of(), false, List.of(),
+                false, List.of(), null, null, manifest, null,
+                Map.of("org.example.ModelFamily", true), List.of(), true));
 
         assertFalse(lenient.warnings().isEmpty());
         assertTrue(strict.errors().containsAll(strict.warnings()));
