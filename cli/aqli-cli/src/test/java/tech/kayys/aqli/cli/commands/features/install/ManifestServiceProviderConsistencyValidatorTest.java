@@ -19,7 +19,7 @@ class ManifestServiceProviderConsistencyValidatorTest {
 
         assertTrue(validate(manifest,
                 List.of("example.TextPipeline"),
-                List.of("example.AudioAdapter"),
+                List.of("example.AudioAdapter"), true,
                 List.of("example.ModelFamily"),
                 List.of("example.ModelFamily"),
                 true,
@@ -45,7 +45,7 @@ class ManifestServiceProviderConsistencyValidatorTest {
                 "adapters", List.of(Map.of("class", "example.ManifestAdapter")));
 
         List<String> warnings = validate(manifest,
-                List.of(), List.of("example.ServiceAdapter"), List.of(), List.of(), false, Map.of()).warnings();
+                List.of(), List.of("example.ServiceAdapter"), true, List.of(), List.of(), false, Map.of()).warnings();
 
         assertEquals(1, warnings.size());
         assertTrue(warnings.get(0).contains("Adapter service provider"));
@@ -58,7 +58,7 @@ class ManifestServiceProviderConsistencyValidatorTest {
 
         List<String> warnings = validate(manifest,
                 List.of(),
-                List.of(),
+                false,
                 List.of("example.ServiceFamily"),
                 List.of("example.OtherPlugin"),
                 true,
@@ -88,6 +88,6 @@ class ManifestServiceProviderConsistencyValidatorTest {
             boolean hasPluginService,
             Map<String, Object> descriptor) {
         return ManifestServiceProviderConsistencyValidator.validate(
-                manifest, pipelines, adapters, modelFamilies, plugins, hasPluginService, descriptor);
+                manifest, pipelines, adapters, !adapters.isEmpty(), modelFamilies, plugins, hasPluginService, descriptor);
     }
 }
