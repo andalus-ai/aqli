@@ -1,7 +1,6 @@
 package tech.kayys.aqli.cli.commands;
 
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.Optional;
 
 import tech.kayys.aqli.cli.commands.route.SafetensorCompatibilityPreflightValidator;
@@ -54,21 +53,16 @@ final class SafetensorModelSourceResolver {
             return null;
         }
 
-        try {
-            Optional<LocalModelIndex.Entry> indexed = findSafetensorIndexEntry(modelId);
-            if (indexed.isEmpty() || LocalModelIndex.find(modelId, "gguf").isPresent()) {
-                return null;
-            }
-
-            Path checkpoint = RunModelPathPolicy.resolveSafetensorCheckpointPath(indexed.get().path);
-            return checkpoint != null
-                    && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(checkpoint.toString())
-                            ? checkpoint
-                            : null;
-        } catch (Exception ignored) {
-            // An unavailable or malformed index entry is not a local checkpoint.
+        Optional<LocalModelIndex.Entry> indexed = findSafetensorIndexEntry(modelId);
+        if (indexed.isEmpty() || LocalModelIndex.find(modelId, "gguf").isPresent()) {
             return null;
         }
+
+        Path checkpoint = RunModelPathPolicy.resolveSafetensorCheckpointPath(indexed.get().path);
+        return checkpoint != null
+                && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(checkpoint.toString())
+                        ? checkpoint
+                        : null;
     }
 
     /**
@@ -94,7 +88,7 @@ final class SafetensorModelSourceResolver {
             if (reference == null || reference.isBlank()) {
                 continue;
             }
-            if (reference.toLowerCase(Locale.ROOT).endsWith(".safetensors")
+            if (reference.toLowerCase(java.util.Locale.ROOT).endsWith(".safetensors")
                     || SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(reference)) {
                 return true;
             }
@@ -104,12 +98,8 @@ final class SafetensorModelSourceResolver {
         if (modelId == null || modelId.isBlank() || RunModelPathPolicy.looksLikeGgufPath(modelId)) {
             return false;
         }
-        try {
-            return findSafetensorIndexEntry(modelId).isPresent()
-                    && LocalModelIndex.find(modelId, "gguf").isEmpty();
-        } catch (Exception ignored) {
-            return false;
-        }
+        return findSafetensorIndexEntry(modelId).isPresent()
+                && LocalModelIndex.find(modelId, "gguf").isEmpty();
     }
 
     private static Optional<LocalModelIndex.Entry> findSafetensorIndexEntry(String modelRef) {
