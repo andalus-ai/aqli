@@ -98,7 +98,11 @@ final class ModelFormatResolver {
     }
 
     static String providerForFormat(String format) {
-        return switch (canonicalFormat(format) == null ? "" : canonicalFormat(format)) {
+        String canonical = canonicalFormat(format);
+        if (canonical == null) {
+            return null;
+        }
+        return switch (canonical) {
             case "gguf" -> "gguf";
             case "safetensors" -> "safetensor";
             case "litert" -> "litert";
