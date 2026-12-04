@@ -55,9 +55,18 @@ class ModelFormatResolverTest {
     @Test
     void mapsFormatsToDefaultProvidersAndNormalizesProviderAliases() {
         assertEquals("safetensor", ModelFormatResolver.providerForFormat("safetensors"));
+        assertEquals("safetensor", ModelFormatResolver.providerForFormat(" SafeTensor "));
         assertEquals("libtorch", ModelFormatResolver.providerForFormat("torchscript"));
+        assertEquals("libtorch", ModelFormatResolver.providerForFormat(" PyTorch "));
+        assertEquals("libtorch", ModelFormatResolver.providerForFormat("PT"));
+        assertEquals("libtorch", ModelFormatResolver.providerForFormat("pth"));
+        assertEquals("libtorch", ModelFormatResolver.providerForFormat("pts"));
         assertEquals("litert", ModelFormatResolver.providerForFormat("tflite"));
+        assertEquals("litert", ModelFormatResolver.providerForFormat("LiteRTLM"));
+        assertEquals("onnx", ModelFormatResolver.providerForFormat("ONNX"));
+        assertEquals("gguf", ModelFormatResolver.providerForFormat(" GGUF "));
         assertNull(ModelFormatResolver.providerForFormat("unknown"));
+        assertNull(ModelFormatResolver.providerForFormat(null));
         assertEquals("libtorch", ModelFormatResolver.normalizeProvider(" PyTorch "));
         assertEquals("cuda", ModelFormatResolver.normalizeProvider("CUDA"));
         assertNull(ModelFormatResolver.normalizeProvider(null));
