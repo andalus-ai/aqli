@@ -63,11 +63,11 @@ public final class DoctorCommand implements Callable<Integer> {
                 FeaturesCommand.printObjectJson(result);
             } else {
                 if (repairReport != null) {
-                    FeaturesCommand.printRepair(repairReport);
+                    FeatureDoctorTerminalPrinter.printRepair(repairReport.terminalReport(), System.out);
                     System.out.println();
                 }
                 FeaturesCommand.printDoctor(report, strict);
-                FeaturesCommand.printLegacyMigrationStatus(legacyMigration);
+                FeatureDoctorTerminalPrinter.printLegacyMigrationStatus(legacyMigration.terminalReport(), System.out);
                 FeatureDoctorTerminalPrinter.printSummary(summary, System.out);
             }
             if (repairReport != null && repairReport.hasErrors()) {
