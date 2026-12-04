@@ -148,20 +148,34 @@ public final class FeatureJarValidationService {
 
     private static List<Map<String, Object>> manifestCapabilities(Map<String, Object> manifest) {
         List<Map<String, Object>> result = new ArrayList<>();
-        for (String key : List.of("pipelines", "model_families", "capabilities", "adapters")) {
-            for (Map<String, Object> item : objectList(manifest, key)) {
-                result.add(item);
-            }
-        }
+        addCapabilities(result, manifest, "pipelines", tech.kayys.aqli.cli.commands.features.FeatureAdapterKinds.PIPELINE);
+        addCapabilities(result, manifest, "model_families", "model-family");
+        addCapabilities(result, manifest, "capabilities", tech.kayys.aqli.cli.commands.features.FeatureAdapterKinds.CAPABILITY);
+        addCapabilities(result, manifest, "adapters", tech.kayys.aqli.cli.commands.features.FeatureAdapterKinds.ADAPTER);
         return result;
+    }
+
+    private static void addCapabilities(
+            List<Map<String, Object>> target, Map<String, Object> manifest, String source, String defaultKind) {
+        for (Map<String, Object> item : objectList(manifest, source)) {
+            java.util.LinkedHashMap<String, Object> capability = new java.util.LinkedHashMap<>(item);
+            capability.putIfAbsent("kind", defaultKind);
+            capability.put("_manifest_source", source);
+            target.add(capability);
+        }
     }
 
     private static String capabilityKind(Map<String, Object> capability) {
         String kind = firstNonBlank(value(capability, "kind"), value(capability, "type"), value(capability, "domain"));
-        if (kind.isBlank()) {
-            return "capability";
+        String source = value(capability, "_manifest_source");
+        if (kind.isBlank() && "pipelines".equals(source)) {
+            kind = tech.kayys.aqli.cli.commands.features.FeatureAdapterKinds.PIPELINE;
+        } else if (kind.isBlank() && "model_families".equals(source)) {
+            kind = "model-family";
+        } else if (kind.isBlank() && "adapters".equals(source)) {
+            kind = tech.kayys.aqli.cli.commands.features.FeatureAdapterKinds.ADAPTER;
         }
-        return kind.trim().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+        return tech.kayys.aqli.cli.commands.features.FeatureAdapterKinds.normalize(kind);
     }
 
     private static List<Map<String, Object>> objectList(Map<String, Object> manifest, String key) {
@@ -207,10 +221,6 @@ public final class FeatureJarValidationService {
     }
 
     private static Map<String, Object> safeMap(Map<String, Object> values) {
-        return values == null ? Map.of() : values;
-    }
-
-    private static Map<String, Boolean> safeMapBoolean(Map<String, Boolean> values) {
         return values == null ? Map.of() : values;
     }
 
