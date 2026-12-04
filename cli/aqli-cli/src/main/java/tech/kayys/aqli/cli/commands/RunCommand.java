@@ -2028,16 +2028,13 @@ public class RunCommand implements Runnable {
             return true;
         }
         try {
-            String requestedType = ggufQuant != null && !ggufQuant.isBlank() ? ggufQuant : ggufOutType;
-            LocalSafetensorGgufConverter.Config config = LocalSafetensorGgufConverter.resolveConfig(
-                    System.getenv(), System.getProperties(), Path.of(System.getProperty("user.home")));
-            LocalSafetensorGgufConverter.Result result = LocalSafetensorGgufConverter.convert(
-                    checkpoint, requestedType, config, line -> {
+            Path convertedGguf = SafetensorGgufConversionCoordinator.convert(
+                    checkpoint, ggufQuant, ggufOutType, line -> {
                         if (!quietRouteResolutionOutput()) {
                             System.err.println(line);
                         }
                     });
-            modelFile = result.gguf().toString();
+            modelFile = convertedGguf.toString();
             modelId = modelFile;
             modelDir = null;
             modelPath = null;
