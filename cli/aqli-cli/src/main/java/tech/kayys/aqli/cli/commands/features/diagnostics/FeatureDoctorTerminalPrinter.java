@@ -9,6 +9,22 @@ public final class FeatureDoctorTerminalPrinter {
     private FeatureDoctorTerminalPrinter() {
     }
 
+    public static void printSummary(FeatureDoctorSummary summary, PrintStream output) {
+        output.printf("%nSummary: %d root(s), %d jar(s), %d ok, %d warning, %d error, %d collision(s), %d ignored legacy path setting(s), %d plugin-ready, %d plugin-not-ready, tokenizer-lock %d ok/%d missing/%d stale%n",
+                summary.roots(),
+                summary.jars(),
+                summary.ok(),
+                summary.warning(),
+                summary.error(),
+                summary.collisions(),
+                summary.ignoredLegacyPaths(),
+                summary.pluginInstallReady(),
+                summary.pluginInstallNotReady(),
+                summary.tokenizerLockOk(),
+                summary.tokenizerLockMissing(),
+                summary.tokenizerLockStale());
+    }
+
     public static void print(Report report, PrintStream output) {
         output.println("Extension Path Doctor");
         output.println("---------------------");
