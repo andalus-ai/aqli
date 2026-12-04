@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorSummary;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorTerminalPrinter;
+
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -45,7 +48,7 @@ public final class DoctorCommand implements Callable<Integer> {
                     report = FeaturesCommand.inspectFeatureRoots(roots);
                 }
             }
-            FeaturesCommand.FeatureDoctorSummary summary = report.validationSummary(strict);
+            FeatureDoctorSummary summary = report.validationSummary(strict);
             if (json) {
                 Map<String, Object> result = new LinkedHashMap<>();
                 result.put("action", "doctor");
@@ -65,19 +68,7 @@ public final class DoctorCommand implements Callable<Integer> {
                 }
                 FeaturesCommand.printDoctor(report, strict);
                 FeaturesCommand.printLegacyMigrationStatus(legacyMigration);
-                System.out.printf("%nSummary: %d root(s), %d jar(s), %d ok, %d warning, %d error, %d collision(s), %d ignored legacy path setting(s), %d plugin-ready, %d plugin-not-ready, tokenizer-lock %d ok/%d missing/%d stale%n",
-                        summary.roots(),
-                        summary.jars(),
-                        summary.ok(),
-                        summary.warning(),
-                        summary.error(),
-                        summary.collisions(),
-                        summary.ignoredLegacyPaths(),
-                        summary.pluginInstallReady(),
-                        summary.pluginInstallNotReady(),
-                        summary.tokenizerLockOk(),
-                        summary.tokenizerLockMissing(),
-                        summary.tokenizerLockStale());
+                FeatureDoctorTerminalPrinter.printSummary(summary, System.out);
             }
             if (repairReport != null && repairReport.hasErrors()) {
                 return 1;
