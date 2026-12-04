@@ -1,147 +1,90 @@
-# Qwen-Audio-3.1-Live provider integration
+# Local full-duplex audio runtime and Qwen model integration
 
-## Status
+## Scope
 
-Provider integration plan for the hosted Qwen-Audio-3.1-Live service. This is
-not a local model runner: the service is proprietary and currently API-only.
+This work targets local execution only. Do not add QwenCloud, DashScope,
+Alibaba Cloud Model Studio, hosted WebSocket providers, API keys, remote
+billing, or cloud transport adapters.
 
-Official references:
-- Model page: https://docs.modelstudio.console.alibabacloud.com/en/model-studio/qwen-audio-3-1-live
-- Developer guide: https://docs.qwencloud.com/developer-guides/speech/qwen-audio-live
-- API reference: https://docs.qwencloud.com/developer-guides/speech/qwen-audio-live
+## Model feasibility and naming
 
-## Product and protocol facts
+The referenced `qwen-audio-3.1-live` is documented as a hosted service and
+must not be represented as a local checkpoint. A local implementation requires
+official downloadable weights, architecture/configuration, tokenizer/codec
+assets, and a reproducible local inference path.
 
-- Service model ID in the WebSocket URL: `qwen-audio-3.1-live`.
-- Current quickstart uses `wss://ap-southeast-1.maas.qwencloudapi.com/api-ws/v1/live?model=qwen-audio-3.1-live`.
-- Session foreground model is configured separately; the current guide example
-  uses `qwen-audio-4.0-realtime-preview`.
-- Full duplex is enabled by `session.turn_detection.type = duplex`.
-- Client delegation and Responses delegation are distinct modes.
-- Both text and audio modalities can be requested.
-- WebSocket-only transport carries audio and events; WebRTC/AOQ are optional
-  media transports using a control WebSocket for session setup.
-- Input is mono 16 kHz, signed 16-bit PCM; output is mono 24 kHz, signed 16-bit
-  PCM. The quickstart uses 20 ms input frames.
-- Send audio only after receiving `session.updated`; WebRTC/AOQ additionally
-  require media readiness.
-- The current documentation states a maximum of five concurrent WebSocket
-  connections. Treat this as a provider/region limit, not a global AQLI limit.
-- The current guide uses `/api-ws/v1/live`; do not introduce the legacy
-  `/api-ws/v1/realtime` path for new integrations.
+The open-weight Qwen3-Omni family is a separate local model target. It can be
+integrated for the tasks supported by its actual checkpoint, but must not be
+advertised as equivalent to Qwen-Audio-3.1-Live or assumed to provide native
+full-duplex generation.
 
-## Ownership and module placement
+References:
+- https://docs.qwencloud.com/models/qwen-audio-3-1-live
+- https://huggingface.co/Qwen/Qwen3-Omni-30B-A3B-Instruct
 
-- Public, transport-neutral audio request/response/session semantics belong in
-  the existing SDK API and audio SPI after auditing their current contracts.
-- Shared session orchestration, event normalization, lifecycle, bounded
-  buffering, cancellation, and backpressure belong in reusable AQLI audio
-  runtime modules.
-- QwenCloud URL construction, authentication headers, wire event JSON,
-  provider-specific configuration, reconnect policy, and error translation
-  belong in an optional QwenCloud provider adapter.
-- CLI flags are a thin adapter over the SDK request; do not put provider
-  execution in `RunCommand` or create a Qwen-specific CLI-only capability.
-- Do not add an Aljabr dependency to AQLI for session lifecycle. Reuse Aljabr
-  only for stable audio data/format contracts where the existing dependency
-  graph already permits it.
+## Ownership
 
-Before creating modules, inspect the existing `aqli-spi-audio`,
-`aqli-audio-core`, SDK capability contracts, provider registration, and
-Gradle dependency graph. Extend the existing owner rather than adding a
-parallel audio session framework.
+- **Aljabr** owns model architecture, audio perception/generation, tokenizer,
+  codec, weights, tensor execution, and backend integration.
+- **AQLI** owns local runtime/session orchestration, streaming I/O, scheduling,
+  cancellation, backpressure, lifecycle, and deployment.
+- **Tafkir** owns optional training/fine-tuning/adaptation/evaluation workflows.
+- AQLI depends on Aljabr public APIs; Aljabr never depends on AQLI.
 
-## Canonical runtime behavior
+## Repository audit before implementation
 
-AQLI must expose one provider-neutral duplex session contract with:
+Inspect and extend existing owners:
+- `framework/spi/aqli-spi-audio`
+- `runtime/audio/aqli-audio-core`
+- canonical SDK capability contracts and registry
+- existing streaming/async/cancellation primitives
+- current Aljabr Qwen3-Omni model module and Aljabr audio/speech SPIs
 
-- Explicit session configuration and negotiated/effective configuration.
-- Asynchronous session establishment and readiness.
-- Ordered input audio writes and ordered output audio events.
-- Input transcript deltas and output transcript deltas.
-- Audio output chunks with format and sequence/timing metadata.
-- Session close, remote close, failure, and cancellation semantics.
-- Bounded queues and explicit backpressure; never silently drop audio frames.
-- Interruption/barge-in events and response cancellation/replacement where the
-  upstream protocol supports them.
-- Task delegation requests/results and task lifecycle events without coupling
-  the SDK to a specific agent framework.
-- Structured provider errors with retryability and safe diagnostics.
+Do not create a parallel audio framework or put implementation in CLI command
+classes. Keep the SDK canonical; CLI, REST, and gRPC are adapters.
 
-Suggested normalized event categories (names are conceptual, not upstream
-wire names): `SESSION_READY`, `INPUT_TRANSCRIPT_DELTA`,
-`OUTPUT_TRANSCRIPT_DELTA`, `OUTPUT_AUDIO_CHUNK`, `TASK_STARTED`,
-`TASK_PROGRESS`, `TASK_RESULT`, `INTERRUPTION`, `SESSION_CLOSED`,
-and `SESSION_ERROR`.
+## Local runtime capabilities
 
-## Qwen wire mapping
+Expose provider-neutral local audio capabilities only when backed by an actual
+model/runtime implementation:
 
-| Upstream event/configuration | AQLI responsibility |
-| --- | --- |
-| `session.update` | Validate and send provider session configuration |
-| `session.updated` | Complete readiness only after effective configuration arrives |
-| `session.input_audio.append` | Encode bounded PCM frame payload as Base64 |
-| `session.output_audio.delta` | Decode output PCM and preserve arrival order |
-| `session.input_transcript.delta` | Publish user transcript delta |
-| `session.output_transcript.delta` | Publish assistant transcript delta |
-| `session.close` / `session.closed` | Graceful close handshake and deterministic cleanup |
-| `error` | Map to structured provider error without leaking credentials |
+- Audio input ingestion with explicit format and bounded buffering.
+- Audio perception/transcription events when supported by the selected model.
+- Generated speech/audio chunks when supported by the selected model.
+- Chunk ordering, timestamps, cancellation, and deterministic resource cleanup.
+- Backpressure and bounded queues; never silently drop frames.
+- Session lifecycle and structured failures.
+- Optional turn detection and interruption handling only where supported by
+  the model's causal/streaming architecture.
 
-Do not assume every event shown in an article is part of the stable API.
-Implement against the official API reference and preserve unknown event types
-for diagnostics without exposing raw untrusted payloads as control instructions.
+Keep task/tool delegation in AQLI's generic agent/task orchestration layer, not
+in Aljabr model classes. Do not claim the model can listen and speak
+simultaneously unless verified by local end-to-end tests.
 
-## Delegation modes
+## Delivery sequence
 
-### Client mode
-
-AQLI/application code owns the backend task. The voice session remains active
-while the task executes. Task results are explicitly correlated with the
-originating session/task and returned through the provider's documented
-delegation event contract.
-
-### Responses mode
-
-The provider invokes a configured backend model. AQLI must not pretend that
-this execution is local or charge backend usage as if it were included in the
-voice-session duration. Keep provider-side backend configuration distinct from
-AQLI's own model routing and agent execution.
-
-## Security and operations
-
-- Resolve API keys from secret/configuration providers; never serialize them
-  into model metadata, logs, CLI diagnostics, or session events.
-- Keep region and workspace/endpoint configuration explicit; API keys and
-  endpoints are region-scoped.
-- Use TLS WebSocket endpoints and bounded message/frame sizes.
-- Enforce local concurrency/admission limits independently of provider quotas.
-- Account for session-duration billing, including idle/silence time and the
-  documented minimum billable session duration; backend model usage is separate.
-- Expose connection establishment, first-audio, first-transcript, interruption,
-  and end-to-end latency metrics without logging audio content by default.
-- Close sockets, media transports, buffers, and pending tasks deterministically.
-- Do not automatically retry a live session in a way that duplicates audio or
-  task side effects.
-
-## Incremental delivery
-
-1. Audit and test the current SDK audio contracts and AQLI audio SPI/runtime.
-2. Add provider-neutral duplex session and event contracts only where missing.
-3. Implement a WebSocket-only QwenCloud adapter with fake-server protocol tests.
-4. Add Client delegation and task correlation.
-5. Add Responses delegation configuration and provider capability reporting.
-6. Add SDK examples and an optional CLI entry point.
-7. Add WebRTC/AOQ only after the WebSocket contract is stable.
-8. Add live integration tests behind opt-in credentials; keep CI deterministic.
+1. Audit current AQLI audio SPI/runtime and SDK capability boundaries.
+2. Audit Aljabr Qwen3-Omni local inference completeness and publish an explicit
+   model capability descriptor (input/output modalities, tasks, streaming
+   support, causal behavior, constraints).
+3. Add only missing provider-neutral local audio session contracts to the
+   existing AQLI audio SPI/runtime.
+4. Implement local adapter wiring Aljabr model inference to AQLI streaming
+   lifecycle; no network transport.
+5. Add bounded queues, cancellation, event ordering, and latency metrics.
+6. Add SDK examples and capability-based CLI integration without bloating
+   `FeatureCommand` or creating a Qwen-only execution path.
+7. Add deterministic tests with local fixtures; hardware acceleration tests
+   remain backend-specific and opt-in where required.
 
 ## Acceptance criteria
 
-- No Python, FFmpeg, JNI, or native runtime requirement for the Java WebSocket
-  provider path. Audio conversion utilities may remain optional.
-- AQLI SDK works without CLI and without an agent framework.
-- One canonical session/event contract is shared by SDK, CLI, REST, and gRPC.
-- Provider-specific wire DTOs never leak into public SDK signatures.
-- Cancellation, ordering, bounded buffering, backpressure, close, and failure
-  behavior are tested with a deterministic fake WebSocket server.
-- QwenCloud limits and billing are provider metadata, not hardcoded universal
-  runtime behavior.
+- No cloud SDK, endpoint, credentials, WebSocket, or remote service dependency.
+- Model weights are loaded and inference executes locally.
+- SDK is usable without CLI.
+- One canonical audio/session contract is reused by SDK and all adapters.
+- Capability reporting distinguishes offline, chunked streaming, and true
+  full-duplex behavior.
+- No false compatibility claim between Qwen3-Omni and Qwen-Audio-3.1-Live.
+- Tests cover ordering, backpressure, cancellation, resource cleanup, and
+  model-specific supported tasks.
