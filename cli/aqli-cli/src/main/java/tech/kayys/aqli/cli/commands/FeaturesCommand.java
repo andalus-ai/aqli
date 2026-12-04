@@ -14,6 +14,7 @@ import picocli.CommandLine.Parameters;
 import tech.kayys.aqli.cli.util.ExternalPluginClasspath;
 import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
+import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootScanner;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
@@ -1860,38 +1861,34 @@ public class FeaturesCommand implements Runnable {
     private static FeatureDoctorReport inspectFeatureRoots(List<Path> roots) {
         List<FeatureRootReport> rootReports = new ArrayList<>();
         List<FeatureJarReport> jarReports = new ArrayList<>();
-        for (Path root : roots) {
-            boolean exists = Files.exists(root);
-            boolean directory = Files.isDirectory(root);
-            boolean regularFile = Files.isRegularFile(root);
-            rootReports.add(new FeatureRootReport(root.toString(), exists, directory, regularFile));
-            if (regularFile && isJar(root)) {
-                FeatureInstallLockState lockState = readInstallLock(root.getParent());
-                jarReports.add(applyInstallLock(root.getParent(), inspectJar(root), lockState));
-            } else if (directory) {
+        for (FeatureRootScanner.RootScan scan : FeatureRootScanner.scan(
+                roots, FeaturesCommand::isJar, FeaturesCommand::normalize)) {
+            rootReports.add(new FeatureRootReport(
+                    scan.path(), scan.exists(), scan.directory(), scan.regularFile()));
+            if (!scan.error().isBlank()) {
+                jarReports.add(new FeatureJarReport(scan.path(), false, List.of(), false, List.of(),
+                        false, List.of(), false, List.of(), Map.of(), "", null,
+                        Map.of(), "", null, Map.of(), Map.of(), List.of(),
+                        "Failed to inspect directory: " + scan.error()));
+                continue;
+            }
+            if (scan.regularFile() && !scan.jarPaths().isEmpty()) {
+                Path jarPath = scan.jarPaths().getFirst();
+                FeatureInstallLockState lockState = readInstallLock(jarPath.getParent());
+                jarReports.add(applyInstallLock(jarPath.getParent(), inspectJar(jarPath), lockState));
+            } else if (scan.directory()) {
+                Path root = Path.of(scan.path());
                 FeatureInstallLockState lockState = readInstallLock(root);
                 Set<String> seenJars = new LinkedHashSet<>();
-                try (var stream = Files.list(root)) {
-                    stream.filter(path -> Files.isRegularFile(path) && isJar(path))
-                            .map(FeaturesCommand::normalize)
-                            .sorted()
-                            .map(FeaturesCommand::inspectJar)
-                            .map(report -> {
-                                Path jarPath = normalize(Path.of(report.path()));
-                                Path name = jarPath.getFileName();
-                                if (name != null) {
-                                    seenJars.add(name.toString());
-                                }
-                                return applyInstallLock(root, report, lockState);
-                            })
-                            .forEach(jarReports::add);
-                    missingLockedJars(root, seenJars, lockState).forEach(jarReports::add);
-                } catch (Exception e) {
-                    jarReports.add(new FeatureJarReport(root.toString(), false, List.of(), false, List.of(),
-                            false, List.of(), false, List.of(), Map.of(), "", null,
-                            Map.of(), "", null, Map.of(), Map.of(), List.of(),
-                            "Failed to inspect directory: " + e.getMessage()));
+                for (Path jarPath : scan.jarPaths()) {
+                    FeatureJarReport report = inspectJar(jarPath);
+                    Path name = jarPath.getFileName();
+                    if (name != null) {
+                        seenJars.add(name.toString());
+                    }
+                    jarReports.add(applyInstallLock(root, report, lockState));
                 }
+                missingLockedJars(root, seenJars, lockState).forEach(jarReports::add);
             }
         }
         return new FeatureDoctorReport(rootReports, jarReports);
