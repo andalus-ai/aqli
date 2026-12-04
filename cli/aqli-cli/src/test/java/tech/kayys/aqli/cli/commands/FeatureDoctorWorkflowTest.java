@@ -53,7 +53,7 @@ class FeatureDoctorWorkflowTest {
             public FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
                 calls.incrementAndGet();
                 assertFalse(dryRun);
-                return new FeaturesCommand.FeatureRepairReport(false, List.of());
+                return new FeatureRepairReport(false, List.of());
             }
         };
 
@@ -87,9 +87,9 @@ class FeatureDoctorWorkflowTest {
             }
 
             @Override
-            public FeaturesCommand.FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
+            public FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
                 assertTrue(dryRun);
-                return new FeaturesCommand.FeatureRepairReport(true, List.of());
+                return new FeatureRepairReport(true, List.of());
             }
         };
 
@@ -122,9 +122,9 @@ class FeatureDoctorWorkflowTest {
             }
 
             @Override
-            public FeaturesCommand.FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
+            public FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
                 calls.incrementAndGet();
-                return new FeaturesCommand.FeatureRepairReport(dryRun, List.of());
+                return new FeatureRepairReport(dryRun, List.of());
             }
         };
     }
