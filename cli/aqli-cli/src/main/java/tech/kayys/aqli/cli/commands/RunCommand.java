@@ -2085,7 +2085,7 @@ public class RunCommand implements Runnable {
      * stays on the GGUF path).
      */
     private boolean requestsSafetensorModel() {
-        if (format != null && format.toLowerCase(Locale.ROOT).contains("safetensor")) {
+        if (ModelFormatResolver.isSafetensorsFormat(format)) {
             return true;
         }
         if (modelDir != null && !modelDir.isBlank()) {
