@@ -14,6 +14,8 @@ import picocli.CommandLine.Parameters;
 import tech.kayys.aqli.cli.util.ExternalPluginClasspath;
 import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRuntimeContext;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRuntimeContextResolver;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootConfigurationResolver;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
@@ -56,6 +58,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
@@ -100,7 +103,6 @@ public class FeaturesCommand implements Runnable {
     private static final String EXTENSION_PATH_ENV = "AQLI_EXTENSION_PATH";
     private static final String LEGACY_FEATURE_PATH_PROPERTY = "aqli.features.path";
     private static final String LEGACY_FEATURE_PATH_ENV = "AQLI_FEATURE_PATH";
-    private static final String DEFAULT_RUNTIME_VERSION = "dev";
     private static final String INSTALL_LOCKFILE = "aqli-extensions.lock.json";
     private static final String LEGACY_INSTALL_LOCKFILE = "aqli-features.lock.json";
     private static final String FEATURE_BACKUP_DIR = ".aqli-extension-backups";
@@ -3904,68 +3906,12 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureRuntimeContext runtimeCompatibilityContext() {
-        return new FeatureRuntimeContext(
-                runtimeAqliVersion(),
-                firstNonBlank(System.getProperty("java.specification.version"), System.getProperty("java.version"), ""),
-                isNativeImageRuntime(),
-                !isNativeImageRuntime(),
-                ignoredLegacyExtensionPathSettings());
-    }
-
-    private static List<String> ignoredLegacyExtensionPathSettings() {
-        List<String> ignored = new ArrayList<>();
-        addIgnoredLegacySetting(ignored, "-D" + LEGACY_FEATURE_PATH_PROPERTY, System.getProperty(LEGACY_FEATURE_PATH_PROPERTY));
-        addIgnoredLegacySetting(ignored, LEGACY_FEATURE_PATH_ENV, System.getenv(LEGACY_FEATURE_PATH_ENV));
-        return List.copyOf(ignored);
-    }
-
-    private static void addIgnoredLegacySetting(List<String> ignored, String name, String value) {
-        if (hasUsableText(value)) {
-            ignored.add(name + "=" + value.trim());
-        }
-    }
-
-    private static String runtimeAqliVersion() {
-        String quarkusVersion = System.getProperty("quarkus.application.version");
-        if (hasUsableText(quarkusVersion)) {
-            return quarkusVersion.trim();
-        }
-        try (var input = FeaturesCommand.class.getResourceAsStream("/META-INF/aqli-version.properties")) {
-            if (input != null) {
-                var props = new java.util.Properties();
-                props.load(input);
-                String version = props.getProperty("version");
-                if (hasUsableText(version)) {
-                    return version.trim();
-                }
-            }
-        } catch (Exception ignored) {
-            // Fall through to Maven metadata.
-        }
-        try (var input = FeaturesCommand.class.getResourceAsStream(
-                "/META-INF/maven/tech.kayys.aqli/aqli-cli/pom.properties")) {
-            if (input != null) {
-                var props = new java.util.Properties();
-                props.load(input);
-                String version = props.getProperty("version");
-                if (hasUsableText(version)) {
-                    return version.trim();
-                }
-            }
-        } catch (Exception ignored) {
-            // Fall through to default.
-        }
-        return DEFAULT_RUNTIME_VERSION;
-    }
-
-    private static boolean hasUsableText(String value) {
-        return value != null && !value.isBlank() && !value.contains("${");
-    }
-
-    private static boolean isNativeImageRuntime() {
-        String imageCode = System.getProperty("org.graalvm.nativeimage.imagecode", "");
-        String imageKind = System.getProperty("org.graalvm.nativeimage.kind", "");
-        return "runtime".equalsIgnoreCase(imageCode) || !imageKind.isBlank();
+        Properties runtimeProperties = new Properties();
+        runtimeProperties.putAll(System.getProperties());
+        return FeatureRuntimeContextResolver.resolve(
+                runtimeProperties,
+                System.getenv(),
+                FeaturesCommand.class.getClassLoader());
     }
 
     private static boolean matchesTarget(Path root, FeatureJarReport report, String rawTarget) {
@@ -5127,25 +5073,6 @@ public class FeaturesCommand implements Runnable {
             value.put("tokenizer_lock_ok", tokenizerLockOk);
             value.put("tokenizer_lock_missing", tokenizerLockMissing);
             value.put("tokenizer_lock_stale", tokenizerLockStale);
-            return value;
-        }
-    }
-
-    private record FeatureRuntimeContext(
-            String aqliVersion,
-            String javaVersion,
-            boolean nativeImage,
-            boolean dynamicExtensionLoading,
-            List<String> ignoredLegacyExtensionPaths) {
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("aqli_version", aqliVersion);
-            value.put("java_version", javaVersion);
-            value.put("native_image", nativeImage);
-            value.put("dynamic_extension_loading", dynamicExtensionLoading);
-            value.put("extension_loading_mode", dynamicExtensionLoading ? "jvm-dynamic" : "aot-only");
-            value.put("ignored_legacy_extension_paths",
-                    ignoredLegacyExtensionPaths == null ? List.of() : ignoredLegacyExtensionPaths);
             return value;
         }
     }
