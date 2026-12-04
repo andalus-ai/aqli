@@ -25,6 +25,8 @@ class FeatureRepairReportTest {
         assertEquals(new FeatureRepairReport.Summary(4, 1, 1, 1, 1), report.summary());
         assertTrue(report.hasErrors());
         assertEquals(List.of("dry_run", "summary", "operations"), List.copyOf(report.toMap().keySet()));
+        assertEquals(List.of("operations", "changed", "unchanged", "skipped", "error"),
+                List.copyOf(report.summary().toMap().keySet()));
         assertEquals(new LinkedHashMap<>(Map.of(
                 "operations", 4, "changed", 1, "unchanged", 1, "skipped", 1, "error", 1)),
                 report.summary().toMap());
