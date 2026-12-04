@@ -54,16 +54,21 @@ final class SafetensorModelSourceResolver {
             return null;
         }
 
-        Optional<LocalModelIndex.Entry> indexed = findSafetensorIndexEntry(modelId);
-        if (indexed.isEmpty() || LocalModelIndex.find(modelId, "gguf").isPresent()) {
+        try {
+            Optional<LocalModelIndex.Entry> indexed = findSafetensorIndexEntry(modelId);
+            if (indexed.isEmpty() || LocalModelIndex.find(modelId, "gguf").isPresent()) {
+                return null;
+            }
+
+            Path checkpoint = RunModelPathPolicy.resolveSafetensorCheckpointPath(indexed.get().path);
+            return checkpoint != null
+                    && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(checkpoint.toString())
+                            ? checkpoint
+                            : null;
+        } catch (Exception ignored) {
+            // An unavailable or malformed index entry is not a local checkpoint.
             return null;
         }
-
-        Path checkpoint = RunModelPathPolicy.resolveSafetensorCheckpointPath(indexed.get().path);
-        return checkpoint != null
-                && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(checkpoint.toString())
-                        ? checkpoint
-                        : null;
     }
 
     /**
@@ -99,8 +104,12 @@ final class SafetensorModelSourceResolver {
         if (modelId == null || modelId.isBlank() || RunModelPathPolicy.looksLikeGgufPath(modelId)) {
             return false;
         }
-        return findSafetensorIndexEntry(modelId).isPresent()
-                && LocalModelIndex.find(modelId, "gguf").isEmpty();
+        try {
+            return findSafetensorIndexEntry(modelId).isPresent()
+                    && LocalModelIndex.find(modelId, "gguf").isEmpty();
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private static Optional<LocalModelIndex.Entry> findSafetensorIndexEntry(String modelRef) {
