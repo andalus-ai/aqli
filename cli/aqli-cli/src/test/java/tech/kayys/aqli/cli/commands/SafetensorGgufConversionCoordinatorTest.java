@@ -1,6 +1,7 @@
 package tech.kayys.aqli.cli.commands;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +23,6 @@ class SafetensorGgufConversionCoordinatorTest {
 
     @Test
     void missingOutputOptionsRemainUnspecifiedForConverterDefault() {
-        assertEquals(null,
-                SafetensorGgufConversionCoordinator.requestedOutputType(null, null));
+        assertNull(SafetensorGgufConversionCoordinator.requestedOutputType(null, null));
     }
 }
