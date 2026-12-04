@@ -1,7 +1,7 @@
 package tech.kayys.aqli.cli.commands.features.discovery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,7 +52,7 @@ class FeatureRootInspectionServiceTest {
                 "single:standalone.jar"), result.jars());
         assertEquals(List.of("directory:extensions", "single:standalone.jar"), calls);
         assertEquals(3, result.roots().size());
-        assertTrue(result.roots().get(2).exists() == false);
+        assertFalse(result.roots().get(2).exists());
         assertEquals(firstJar.toAbsolutePath().normalize(), result.roots().get(0).jarPaths().get(0));
         assertEquals(secondJar.toAbsolutePath().normalize(), result.roots().get(0).jarPaths().get(1));
     }
