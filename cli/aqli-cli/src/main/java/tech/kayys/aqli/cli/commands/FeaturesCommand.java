@@ -20,10 +20,9 @@ import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
 import tech.kayys.aqli.cli.commands.features.install.FeatureSourcePackageProvenanceEnricher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockRepairService;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockVerifier;
+import tech.kayys.aqli.cli.commands.features.install.FeatureJarValidationService;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallTargetResolver;
 import tech.kayys.aqli.cli.commands.features.install.FeaturePackageJarConsistencyValidator;
-import tech.kayys.aqli.cli.commands.features.install.ManifestSchemaValidator;
-import tech.kayys.aqli.cli.commands.features.install.ManifestServiceProviderConsistencyValidator;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupStore;
 import tech.kayys.aqli.cli.commands.features.backup.FeatureBackupRetentionPolicy;
 import tech.kayys.aqli.cli.commands.features.rollback.FeatureRollbackSelector;
@@ -3219,129 +3218,29 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureJarValidation validateJar(FeatureJarReport report, boolean strict) {
-        List<String> errors = new ArrayList<>();
-        List<String> warnings = new ArrayList<>();
-        if (report.error() != null && !report.error().isBlank()) {
-            errors.add("Extension jar is not readable: " + report.error());
-        }
-        boolean hasManifestPipelines = report.hasManifest() && !manifestPipelines(report.manifest()).isEmpty();
-        boolean hasManifestModelFamilies = report.hasManifest() && !manifestModelFamilies(report.manifest()).isEmpty();
-        List<Map<String, Object>> manifestCapabilities = report.hasManifest()
-                ? manifestCapabilities(report.manifest())
-                : List.of();
-        boolean hasManifestCapabilities = !manifestCapabilities.isEmpty();
-        boolean hasNonPipelineManifestCapabilities = manifestCapabilities.stream()
-                .map(FeaturesCommand::manifestCapabilityKind)
-                .anyMatch(kind -> !FeatureAdapterKinds.PIPELINE.equals(kind));
-        if (!report.hasServiceEntry()) {
-            if (hasManifestPipelines) {
-                errors.add("Extension jar declares pipelines but has no " + SERVICE_ENTRY);
-            } else if (report.hasAdapterServiceEntry() || report.hasModelFamilyServiceEntry()) {
-                // Adapter-only and model-family-only extensions are valid without a ModelPipeline service entry.
-            } else if (hasNonPipelineManifestCapabilities || hasManifestCapabilities) {
-                String loadingHint = hasManifestModelFamilies
-                        ? "; model-family manifests need " + MODEL_FAMILY_SERVICE_ENTRY + " to load at runtime"
-                        : "; manifest-only adapters need a domain registry to load them";
-                warnings.add("Extension jar has no " + SERVICE_ENTRY
-                        + ", " + ADAPTER_SERVICE_ENTRY
-                        + ", or " + MODEL_FAMILY_SERVICE_ENTRY
-                        + loadingHint);
-            } else {
-                errors.add("Extension jar has no " + SERVICE_ENTRY
-                        + ", " + ADAPTER_SERVICE_ENTRY
-                        + ", or " + MODEL_FAMILY_SERVICE_ENTRY);
-            }
-        }
-        FeatureServiceProviderValidator.Result serviceValidation = FeatureServiceProviderValidator.validate(
-                List.of(
-                        new FeatureServiceProviderValidator.ServiceEntry(
-                                report.hasServiceEntry(), report.providers(),
-                                "Extension service provider", "Extension jar service entry has no providers"),
-                        new FeatureServiceProviderValidator.ServiceEntry(
-                                report.hasAdapterServiceEntry(), report.adapterProviders(),
-                                "Extension adapter provider", "Extension adapter service entry has no providers"),
-                        new FeatureServiceProviderValidator.ServiceEntry(
-                                report.hasModelFamilyServiceEntry(), report.modelFamilyProviders(),
-                                "Extension model-family provider", "Extension model-family service entry has no providers"),
-                        new FeatureServiceProviderValidator.ServiceEntry(
-                                report.hasAqliPluginServiceEntry(), report.aqliPluginProviders(),
-                                "Extension AqliPlugin provider", "Extension AqliPlugin service entry has no providers")),
-                report.classPresence());
-        warnings.addAll(serviceValidation.warnings());
-        errors.addAll(serviceValidation.errors());
-        if (hasManifestModelFamilies) {
-            if (!report.hasAqliPluginServiceEntry()) {
-                warnings.add("Model-family plugin jar has no " + AQLI_PLUGIN_SERVICE_ENTRY
-                        + "; plugin-core cannot discover it as a detachable AqliPlugin");
-            }
-            if (!report.hasPluginDescriptor()) {
-                warnings.add("Model-family plugin jar has no " + PLUGIN_DESCRIPTOR_ENTRY
-                        + "; plugin-core JarPluginLoader needs a descriptor for plugin-dir installs");
-            }
-        }
-        validatePluginDescriptor(report, warnings, errors);
-        if (report.manifestError() != null && !report.manifestError().isBlank()) {
-            errors.add("Extension manifest is not valid JSON: " + report.manifestError());
-        } else if (!report.hasManifest()) {
-            warnings.add("Extension jar has no " + MANIFEST_ENTRY + " or legacy " + LEGACY_MANIFEST_ENTRY);
-        } else {
-            validateManifest(report, warnings, errors);
-        }
-        if (report.installLockWarnings() != null && !report.installLockWarnings().isEmpty()) {
-            warnings.addAll(report.installLockWarnings());
-        }
-        if (strict && errors.isEmpty() && !warnings.isEmpty()) {
-            errors.addAll(warnings);
-        }
-        String status = errors.isEmpty()
-                ? warnings.isEmpty() ? "ok" : "warning"
-                : "error";
-        return new FeatureJarValidation(errors.isEmpty(), status, warnings, errors);
-    }
-
-    private static void validatePluginDescriptor(
-            FeatureJarReport report,
-            List<String> warnings,
-            List<String> errors) {
-        FeaturePluginDescriptorValidator.Result validation = FeaturePluginDescriptorValidator.validate(
-                report.pluginDescriptor(),
-                report.pluginDescriptorError(),
-                report.classPresence(),
-                report.hasAqliPluginServiceEntry(),
-                report.aqliPluginProviders());
-        warnings.addAll(validation.warnings());
-        errors.addAll(validation.errors());
-    }
-
-    private static void validateManifest(
-            FeatureJarReport report,
-            List<String> warnings,
-            List<String> errors) {
-        Map<String, Object> manifest = report.manifest();
-        ManifestSchemaValidator.Result schema = ManifestSchemaValidator.validate(
-                manifest,
-                report.classPresence(),
-                Set.of("TEXT", "IMAGE", "AUDIO", "VIDEO", "STRUCTURED"));
-        warnings.addAll(schema.warnings());
-        errors.addAll(schema.errors());
         FeatureRuntimeContext runtime = runtimeCompatibilityContext();
-        ManifestRuntimeCompatibilityValidator.Result compatibility = ManifestRuntimeCompatibilityValidator.validate(
-                manifest,
-                new ManifestRuntimeCompatibilityValidator.RuntimeContext(
-                        runtime.aqliVersion(), runtime.javaVersion()));
-        warnings.addAll(compatibility.warnings());
-        errors.addAll(compatibility.errors());
-        ManifestServiceProviderConsistencyValidator.Result consistency =
-                ManifestServiceProviderConsistencyValidator.validate(
-                        manifest,
+        FeatureJarValidationService.Result validation = FeatureJarValidationService.validate(
+                new FeatureJarValidationService.Input(
+                        report.error(),
+                        report.hasServiceEntry(),
                         report.providers(),
-                        report.adapterProviders(),
                         report.hasAdapterServiceEntry(),
+                        report.adapterProviders(),
+                        report.hasModelFamilyServiceEntry(),
                         report.modelFamilyProviders(),
-                        report.aqliPluginProviders(),
                         report.hasAqliPluginServiceEntry(),
-                        report.pluginDescriptor());
-        warnings.addAll(consistency.warnings());
+                        report.aqliPluginProviders(),
+                        report.pluginDescriptor(),
+                        report.pluginDescriptorError(),
+                        report.manifest(),
+                        report.manifestError(),
+                        report.classPresence(),
+                        report.installLockWarnings(),
+                        runtime.aqliVersion(),
+                        runtime.javaVersion(),
+                        strict));
+        return new FeatureJarValidation(
+                validation.valid(), validation.status(), validation.warnings(), validation.errors());
     }
 
     private static List<Path> runtimeFeatureRoots() {
