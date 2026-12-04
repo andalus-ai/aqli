@@ -98,15 +98,16 @@ final class ModelFormatResolver {
     }
 
     static String providerForFormat(String format) {
-        if (format == null) {
+        String canonical = canonicalFormat(format);
+        if (canonical == null) {
             return null;
         }
-        return switch (format.trim().toLowerCase(Locale.ROOT)) {
+        return switch (canonical) {
             case "gguf" -> "gguf";
-            case "safetensors", "safetensor" -> "safetensor";
-            case "litert", "task", "tflite" -> "litert";
+            case "safetensors" -> "safetensor";
+            case "litert" -> "litert";
             case "onnx" -> "onnx";
-            case "torchscript", "pytorch" -> "libtorch";
+            case "torchscript" -> "libtorch";
             default -> null;
         };
     }
