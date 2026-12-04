@@ -3,7 +3,6 @@ package tech.kayys.aqli.cli.commands.features.discovery;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
