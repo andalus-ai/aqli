@@ -1869,7 +1869,7 @@ public class FeaturesCommand implements Runnable {
                     public FeatureJarReport inspectJar(Path jarPath) {
                         Path root = jarPath.getParent();
                         FeatureInstallLockState lockState = readInstallLock(root);
-                        return applyInstallLock(root, inspectJar(jarPath), lockState);
+                        return applyInstallLock(root, FeaturesCommand.inspectJar(jarPath), lockState);
                     }
 
                     @Override
