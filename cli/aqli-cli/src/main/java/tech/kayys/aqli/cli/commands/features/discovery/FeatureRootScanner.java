@@ -35,7 +35,7 @@ public final class FeatureRootScanner {
             List<Path> jars = new ArrayList<>();
             String error = "";
             if (regularFile && isJar.test(root)) {
-                jars.add(normalize.apply(root));
+                jars.add(root);
             } else if (directory) {
                 try (var stream = Files.list(root)) {
                     stream.filter(Files::isRegularFile)
@@ -43,7 +43,7 @@ public final class FeatureRootScanner {
                             .map(normalize)
                             .sorted(Comparator.naturalOrder())
                             .forEach(jars::add);
-                } catch (IOException | SecurityException exception) {
+                } catch (Exception exception) {
                     error = exception.getMessage() == null
                             ? exception.getClass().getSimpleName()
                             : exception.getMessage();
