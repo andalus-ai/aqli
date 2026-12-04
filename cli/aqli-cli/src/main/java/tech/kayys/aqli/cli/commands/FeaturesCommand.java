@@ -19,6 +19,7 @@ import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorReportMapp
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorReportAssembler;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorSummary;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRootReport;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
@@ -2039,8 +2040,8 @@ public class FeaturesCommand implements Runnable {
                 },
                 FeatureSourcePackageProvenanceEnricher::enrich,
                 runtimeCompatibilityContext().toMap());
-        List<FeatureRepairOperation> operations = report.operations().stream()
-                .map(operation -> new FeatureRepairOperation(
+        List<FeatureRepairReport.Operation> operations = report.operations().stream()
+                .map(operation -> new FeatureRepairReport.Operation(
                         operation.root().toString(),
                         operation.path().toString(),
                         operation.action(),
@@ -4932,89 +4933,6 @@ public class FeaturesCommand implements Runnable {
             }
             if (jar != null) {
                 value.put("jar", jar.toMap());
-            }
-            return value;
-        }
-    }
-
-    record FeatureRepairReport(
-            boolean dryRun,
-            List<FeatureRepairOperation> operations) {
-        FeatureRepairSummary summary() {
-            int changed = 0;
-            int unchanged = 0;
-            int skipped = 0;
-            int error = 0;
-            for (FeatureRepairOperation operation : operations) {
-                String status = operation.status();
-                if ("changed".equals(status) || "would_change".equals(status)) {
-                    changed++;
-                } else if ("unchanged".equals(status)) {
-                    unchanged++;
-                } else if ("skipped".equals(status)) {
-                    skipped++;
-                } else if ("error".equals(status)) {
-                    error++;
-                }
-            }
-            return new FeatureRepairSummary(operations.size(), changed, unchanged, skipped, error);
-        }
-
-        boolean hasErrors() {
-            return summary().error() > 0;
-        }
-
-        FeatureDoctorTerminalPrinter.RepairReport terminalReport() {
-            return new FeatureDoctorTerminalPrinter.RepairReport(dryRun, operations.stream()
-                    .map(operation -> new FeatureDoctorTerminalPrinter.RepairOperation(
-                            operation.path(), operation.action(), operation.status(), operation.message()))
-                    .toList());
-        }
-
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("dry_run", dryRun);
-            value.put("summary", summary().toMap());
-            value.put("operations", operations.stream().map(FeatureRepairOperation::toMap).toList());
-            return value;
-        }
-    }
-
-    private record FeatureRepairSummary(
-            int operations,
-            int changed,
-            int unchanged,
-            int skipped,
-            int error) {
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("operations", operations);
-            value.put("changed", changed);
-            value.put("unchanged", unchanged);
-            value.put("skipped", skipped);
-            value.put("error", error);
-            return value;
-        }
-    }
-
-    private record FeatureRepairOperation(
-            String root,
-            String path,
-            String action,
-            String status,
-            String message) {
-        static FeatureRepairOperation error(Path root, Path path, String action, String message) {
-            return new FeatureRepairOperation(root.toString(), path.toString(), action, "error", message);
-        }
-
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("root", root);
-            value.put("path", path);
-            value.put("action", action);
-            value.put("status", status);
-            if (message != null && !message.isBlank()) {
-                value.put("message", message);
             }
             return value;
         }
