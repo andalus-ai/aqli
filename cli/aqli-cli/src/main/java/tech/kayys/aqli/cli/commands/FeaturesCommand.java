@@ -14,6 +14,7 @@ import picocli.CommandLine.Parameters;
 import tech.kayys.aqli.cli.util.ExternalPluginClasspath;
 import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorTerminalPrinter;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorReportMapper;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRootReport;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
@@ -3340,96 +3341,86 @@ public class FeaturesCommand implements Runnable {
 
     private static void printDoctor(FeatureDoctorReport report, boolean strict) {
         FeatureRuntimeContext runtime = runtimeCompatibilityContext();
-        System.out.println("Extension Path Doctor");
-        System.out.println("---------------------");
-        System.out.printf("Runtime: Aqli %s, Java %s%n", runtime.aqliVersion(), runtime.javaVersion());
-        System.out.printf("Extension loading: %s%n",
-                runtime.dynamicExtensionLoading() ? "JVM dynamic jars enabled" : "native image AOT-only");
-        if (runtime.nativeImage()) {
-            System.out.println("Native image note: extension jars can be inspected here, but runtime pipelines must be included ahead of time.");
-        }
-        if (!runtime.ignoredLegacyExtensionPaths().isEmpty()) {
-            System.out.println("Ignored legacy extension settings:");
-            for (String ignored : runtime.ignoredLegacyExtensionPaths()) {
-                System.out.printf("  warning   %s%n", ignored);
+        List<FeatureDoctorTerminalPrinter.Root> roots = report.roots().stream()
+                .map(root -> new FeatureDoctorTerminalPrinter.Root(
+                        root.directory() ? "directory" : root.regularFile() ? "jar" : "missing",
+                        root.path()))
+                .toList();
+        FeatureCollisionScanner.Report collisionReport = report.collisionReport();
+        List<FeatureDoctorTerminalPrinter.Collision> collisions = collisionReport.items().stream()
+                .map(item -> new FeatureDoctorTerminalPrinter.Collision(
+                        item.kind(),
+                        item.value(),
+                        item.claims().stream()
+                                .map(claim -> claim.path() + " (" + claim.source() + ")")
+                                .toList()))
+                .toList();
+        List<FeatureDoctorTerminalPrinter.Jar> jars = report.jars().stream()
+                .map(jar -> doctorTerminalJar(jar, strict))
+                .toList();
+        FeatureDoctorTerminalPrinter.print(
+                new FeatureDoctorTerminalPrinter.Report(
+                        runtime.aqliVersion(),
+                        runtime.javaVersion(),
+                        runtime.dynamicExtensionLoading(),
+                        runtime.nativeImage(),
+                        runtime.ignoredLegacyExtensionPaths(),
+                        EXTENSION_PATH_ENV,
+                        EXTENSION_PATH_PROPERTY,
+                        roots,
+                        collisions,
+                        jars),
+                System.out);
+    }
+
+    private static FeatureDoctorTerminalPrinter.Jar doctorTerminalJar(
+            FeatureJarReport jar,
+            boolean strict) {
+        FeatureJarValidation validation = validateJar(jar, strict);
+        String lockSummary = "";
+        String tokenizerLockStatus = "";
+        if (jar.hasInstallLock()) {
+            String hash = String.valueOf(jar.installLock().getOrDefault("sha256", ""));
+            lockSummary = "tracked" + (hash.isBlank() ? "" : " sha256=" + shortHash(hash));
+            lockSummary = "lock: " + lockSummary;
+            String metadata = tokenizerMetadataLockSummary(jar.installLock());
+            if (!metadata.isBlank()) {
+                lockSummary += "\ntokenizer metadata: " + metadata;
             }
-            System.out.printf("  hint      Use %s or -D%s; legacy feature paths are migration-only.%n",
-                    EXTENSION_PATH_ENV, EXTENSION_PATH_PROPERTY);
-        }
-        if (report.roots().isEmpty()) {
-            System.out.println("No extension roots configured.");
+            tokenizerLockStatus = tokenizerInstallLockStatus(jar);
+            if (!"not_applicable".equals(tokenizerLockStatus)) {
+                lockSummary += "\ntokenizer lock: " + tokenizerLockStatus;
+            }
         } else {
-            System.out.println("Roots:");
-            for (FeatureRootReport root : report.roots()) {
-                String kind = root.directory() ? "directory" : root.regularFile() ? "jar" : "missing";
-                System.out.printf("  %-9s %s%n", kind, root.path());
+            String metadata = tokenizerMetadataArtifactSummary(jar);
+            if (!metadata.isBlank()) {
+                lockSummary = "tokenizer metadata: " + metadata;
             }
         }
-        FeatureCollisionScanner.Report collisions = report.collisionReport();
-        if (!collisions.items().isEmpty()) {
-            System.out.println("Collisions:");
-            for (FeatureCollisionScanner.Item collision : collisions.items()) {
-                System.out.printf("  warning   %-22s %s%n", collision.kind(), collision.value());
-                for (FeatureCollisionScanner.Claim claim : collision.claims()) {
-                    System.out.printf("    %s (%s)%n", claim.path(), claim.source());
-                }
-            }
+        String manifest = jar.hasManifest() ? manifestSummary(jar.manifest()) : "";
+        String capabilities = jar.hasManifest() ? manifestCapabilitiesSummary(jar.manifest()) : "";
+        String pluginStatus = "";
+        List<String> pluginErrors = List.of();
+        if (modelFamilyOnly(jar)) {
+            pluginErrors = modelFamilyPluginInstallReadinessErrors(jar);
+            pluginStatus = pluginErrors.isEmpty() ? "ready" : "not-ready";
         }
-        if (report.jars().isEmpty()) {
-            System.out.println("Jars: none found");
-            return;
-        }
-        System.out.println("Jars:");
-        for (FeatureJarReport jar : report.jars()) {
-            FeatureJarValidation validation = validateJar(jar, strict);
-            String status = validation.status();
-            System.out.printf("  %-10s %s%n", status, jar.path());
-            if (jar.error() != null) {
-                System.out.printf("    error: %s%n", jar.error());
-            }
-            if (jar.hasManifest()) {
-                System.out.printf("    manifest: %s%n", manifestSummary(jar.manifest()));
-                if (jar.manifestEntryName() != null && !jar.manifestEntryName().isBlank()) {
-                    System.out.printf("    manifest entry: %s%n", jar.manifestEntryName());
-                }
-                String capabilities = manifestCapabilitiesSummary(jar.manifest());
-                if (!capabilities.isBlank()) {
-                    System.out.printf("    capabilities: %s%n", capabilities);
-                }
-            } else if (jar.manifestError() != null) {
-                System.out.printf("    manifest error: %s%n", jar.manifestError());
-            }
-            if (jar.hasInstallLock()) {
-                String hash = String.valueOf(jar.installLock().getOrDefault("sha256", ""));
-                System.out.printf("    lock: tracked%s%n", hash.isBlank() ? "" : " sha256=" + shortHash(hash));
-                printTokenizerLockMetadata(jar, "    ");
-            } else {
-                printTokenizerArtifactMetadata(jar, "    ");
-            }
-            for (String provider : jar.providers()) {
-                System.out.printf("    provider: %s%n", provider);
-            }
-            for (String provider : jar.adapterProviders()) {
-                System.out.printf("    adapter provider: %s%n", provider);
-            }
-            for (String provider : jar.modelFamilyProviders()) {
-                System.out.printf("    model-family provider: %s%n", provider);
-            }
-            if (modelFamilyOnly(jar)) {
-                List<String> pluginInstallErrors = modelFamilyPluginInstallReadinessErrors(jar);
-                System.out.printf("    plugin install: %s%n",
-                        pluginInstallErrors.isEmpty() ? "ready" : "not-ready");
-                for (String error : pluginInstallErrors) {
-                    System.out.printf("    plugin install error: %s%n", error);
-                }
-            }
-            for (String warning : validation.warnings()) {
-                System.out.printf("    warning: %s%n", warning);
-            }
-            for (String error : validation.errors()) {
-                System.out.printf("    error: %s%n", error);
-            }
-        }
+        return new FeatureDoctorTerminalPrinter.Jar(
+                validation.status(),
+                jar.path(),
+                jar.error(),
+                manifest,
+                jar.manifestEntryName(),
+                capabilities,
+                lockSummary,
+                jar.providers(),
+                jar.adapterProviders(),
+                jar.modelFamilyProviders(),
+                pluginStatus,
+                pluginErrors,
+                validation.warnings(),
+                validation.errors(),
+                jar.manifestError());
     }
 
     private static void printLegacyMigrationStatus(FeatureLegacyPruneReport report) {
