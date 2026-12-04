@@ -3349,54 +3349,6 @@ public class FeaturesCommand implements Runnable {
                 jar.manifestError());
     }
 
-    static void printLegacyMigrationStatus(FeatureLegacyPruneReport report) {
-        if (report == null || !report.shouldPrintMigrationStatus()) {
-            return;
-        }
-        FeatureLegacyPruneSummary summary = report.summary();
-        System.out.println("Legacy migration:");
-        System.out.printf("  source    %s (migration-only, not a runtime extension path)%n", report.sourceRoot());
-        if (summary.wouldArchive() > 0) {
-            System.out.printf("  info      %d legacy jar(s) are already represented in %s%n",
-                    summary.wouldArchive(), report.targetRoot());
-            System.out.println("  next      aqli extensions finalize-migration --dry-run");
-        }
-        int unpaired = report.unpairedLegacyJarCount();
-        if (unpaired > 0) {
-            System.out.printf("  info      %d legacy jar(s) are not installed in %s%n",
-                    unpaired, report.targetRoot());
-            System.out.println("  next      aqli extensions migrate --dry-run");
-        }
-        if (summary.error() > 0) {
-            System.out.printf("  warning   %d legacy migration issue(s) need attention%n", summary.error());
-        }
-    }
-
-    static void printRepair(FeatureRepairReport report) {
-        FeatureRepairSummary summary = report.summary();
-        System.out.println("Extension Lock Repair");
-        System.out.println("---------------------");
-        System.out.printf("%s: %d operation(s), %d changed, %d unchanged, %d skipped, %d error%n",
-                report.dryRun() ? "Dry run" : "Applied",
-                summary.operations(),
-                summary.changed(),
-                summary.unchanged(),
-                summary.skipped(),
-                summary.error());
-        for (FeatureRepairOperation operation : report.operations()) {
-            if ("unchanged".equals(operation.status())) {
-                continue;
-            }
-            System.out.printf("  %-12s %-18s %s%n",
-                    operation.status(),
-                    operation.action(),
-                    operation.path());
-            if (operation.message() != null && !operation.message().isBlank()) {
-                System.out.printf("    %s%n", operation.message());
-            }
-        }
-    }
-
     private static void printMigration(FeatureMigrationReport report) {
         FeatureMigrationSummary summary = report.summary();
         System.out.println("Extension Migration");
@@ -4563,6 +4515,13 @@ public class FeaturesCommand implements Runnable {
             return summary().error() > 0;
         }
 
+        FeatureDoctorTerminalPrinter.LegacyMigrationReport terminalReport() {
+            FeatureLegacyPruneSummary value = summary();
+            return new FeatureDoctorTerminalPrinter.LegacyMigrationReport(
+                    sourceRoot.toString(), targetRoot.toString(), value.wouldArchive(),
+                    unpairedLegacyJarCount(), value.error(), shouldPrintMigrationStatus());
+        }
+
         boolean shouldPrintMigrationStatus() {
             FeatureLegacyPruneSummary summary = summary();
             return summary.wouldArchive() > 0 || summary.error() > 0 || unpairedLegacyJarCount() > 0;
@@ -5003,6 +4962,13 @@ public class FeaturesCommand implements Runnable {
 
         boolean hasErrors() {
             return summary().error() > 0;
+        }
+
+        FeatureDoctorTerminalPrinter.RepairReport terminalReport() {
+            return new FeatureDoctorTerminalPrinter.RepairReport(dryRun, operations.stream()
+                    .map(operation -> new FeatureDoctorTerminalPrinter.RepairOperation(
+                            operation.path(), operation.action(), operation.status(), operation.message()))
+                    .toList());
         }
 
         Map<String, Object> toMap() {
