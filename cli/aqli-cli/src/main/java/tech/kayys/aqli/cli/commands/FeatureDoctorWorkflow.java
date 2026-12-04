@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorSummary;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
 
 /**
  * Coordinates the extension doctor inspection and optional repair sequence.
@@ -24,7 +25,7 @@ final class FeatureDoctorWorkflow {
         List<Path> roots = operations.resolveRoots(request.featurePaths());
         FeaturesCommand.FeatureDoctorReport report = operations.inspectRoots(roots);
         FeaturesCommand.FeatureLegacyPruneReport legacyMigration = operations.inspectLegacyMigration();
-        FeaturesCommand.FeatureRepairReport repairReport = null;
+        FeatureRepairReport repairReport = null;
 
         if (request.repair()) {
             repairReport = operations.repairInstallLocks(roots, request.dryRun());
