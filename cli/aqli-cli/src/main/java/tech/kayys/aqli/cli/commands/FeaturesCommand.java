@@ -16,6 +16,7 @@ import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorTerminalPrinter;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorReportMapper;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorReportAssembler;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRootReport;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
@@ -2078,26 +2079,33 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureCollisionScanner.Report detectFeatureCollisions(List<FeatureJarReport> jars) {
-        List<FeatureCollisionScanner.JarClaims> inputs = new ArrayList<>();
-        for (FeatureJarReport jar : jars == null ? List.<FeatureJarReport>of() : jars) {
-            if (jar == null || jar.error() != null && !jar.error().isBlank()) continue;
-            Map<String, Object> manifest = jar.manifest();
-            List<FeatureCollisionScanner.CapabilityClaim> capabilities = new ArrayList<>();
-            int index = 0;
-            for (Map<String, Object> capability : manifestCapabilities(manifest)) {
-                String source = firstNonBlank(manifestValue(capability, "_manifest_source"), "capabilities");
-                String kind = manifestCapabilityKind(capability);
-                String claimSource = source + "[" + index + "]" + (kind.isBlank() ? "" : ":" + kind);
-                capabilities.add(new FeatureCollisionScanner.CapabilityClaim(
-                        manifestValue(capability, "id"), kind,
-                        manifestValue(capability, "class"), manifestValue(capability, "provider"), claimSource));
-                index++;
-            }
-            inputs.add(new FeatureCollisionScanner.JarClaims(
-                    jar.path(), manifestValue(manifest, "id"), jar.providers(),
-                    jar.adapterProviders(), jar.modelFamilyProviders(), capabilities));
+        List<FeatureCollisionScanner.JarClaims> claims = (jars == null ? List.<FeatureJarReport>of() : jars)
+                .stream()
+                .map(FeaturesCommand::collisionClaims)
+                .filter(Objects::nonNull)
+                .toList();
+        return FeatureCollisionScanner.scan(claims, SERVICE_ENTRY, ADAPTER_SERVICE_ENTRY, MODEL_FAMILY_SERVICE_ENTRY);
+    }
+
+    private static FeatureCollisionScanner.JarClaims collisionClaims(FeatureJarReport jar) {
+        if (jar == null || jar.error() != null && !jar.error().isBlank()) {
+            return null;
         }
-        return FeatureCollisionScanner.scan(inputs, SERVICE_ENTRY, ADAPTER_SERVICE_ENTRY, MODEL_FAMILY_SERVICE_ENTRY);
+        Map<String, Object> manifest = jar.manifest();
+        List<FeatureCollisionScanner.CapabilityClaim> capabilities = new ArrayList<>();
+        int index = 0;
+        for (Map<String, Object> capability : manifestCapabilities(manifest)) {
+            String source = firstNonBlank(manifestValue(capability, "_manifest_source"), "capabilities");
+            String kind = manifestCapabilityKind(capability);
+            String claimSource = source + "[" + index + "]" + (kind.isBlank() ? "" : ":" + kind);
+            capabilities.add(new FeatureCollisionScanner.CapabilityClaim(
+                    manifestValue(capability, "id"), kind,
+                    manifestValue(capability, "class"), manifestValue(capability, "provider"), claimSource));
+            index++;
+        }
+        return new FeatureCollisionScanner.JarClaims(
+                jar.path(), manifestValue(manifest, "id"), jar.providers(),
+                jar.adapterProviders(), jar.modelFamilyProviders(), capabilities);
     }
 
     private static FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
@@ -4361,52 +4369,46 @@ public class FeaturesCommand implements Runnable {
         }
 
         Map<String, Object> toMap(boolean strict) {
+            FeatureDoctorReportAssembler.Result assembled = assemble(strict);
             return FeatureDoctorReportMapper.toMap(
                     runtimeCompatibilityContext().toMap(),
                     roots.stream().map(FeatureRootReport::toMap).toList(),
-                    validationSummary(strict).toMap(),
-                    collisionReport().toMap(),
-                    jars.stream().map(jar -> jarWithValidation(jar, strict)).toList());
+                    assembled.summary(),
+                    assembled.collisions().toMap(),
+                    assembled.jars());
         }
 
-        private Map<String, Object> jarWithValidation(FeatureJarReport jar, boolean strict) {
-            Map<String, Object> value = jar.toMap();
-            value.put("validation", validateJar(jar, strict).toMap());
-            return value;
+        FeatureCollisionScanner.Report collisionReport() {
+            return assemble(false).collisions();
         }
 
-        private FeatureDoctorSummary validationSummary(boolean strict) {
-            List<FeatureDoctorSummaryCalculator.JarStatus> jarStatuses = jars.stream()
-                    .map(jar -> new FeatureDoctorSummaryCalculator.JarStatus(
-                            validateJar(jar, strict).status(),
-                            modelFamilyOnly(jar),
-                            modelFamilyPluginInstallReadinessErrors(jar).isEmpty(),
-                            tokenizerInstallLockStatus(jar)))
+        private FeatureDoctorReportAssembler.Result assemble(boolean strict) {
+            List<FeatureDoctorReportAssembler.JarFacts> facts = jars.stream()
+                    .map(jar -> {
+                        FeatureJarValidation validation = validateJar(jar, strict);
+                        boolean pluginCandidate = modelFamilyOnly(jar);
+                        boolean pluginReady = !pluginCandidate
+                                || modelFamilyPluginInstallReadinessErrors(jar).isEmpty();
+                        Map<String, Object> jarMap = jar.toMap();
+                        return new FeatureDoctorReportAssembler.JarFacts(
+                                jarMap,
+                                validation.toMap(),
+                                validation.status(),
+                                pluginCandidate,
+                                pluginReady,
+                                tokenizerInstallLockStatus(jar),
+                                collisionClaims(jar));
+                    })
                     .toList();
-            FeatureDoctorSummaryCalculator.Summary summary = FeatureDoctorSummaryCalculator.calculate(
+            FeatureRuntimeContext runtime = runtimeCompatibilityContext();
+            return FeatureDoctorReportAssembler.assemble(
                     roots.size(),
-                    jarStatuses,
-                    collisionReport().items().size(),
-                    runtimeCompatibilityContext().ignoredLegacyExtensionPaths().size(),
-                    strict);
-            return new FeatureDoctorSummary(
-                    summary.roots(),
-                    summary.jars(),
-                    summary.ok(),
-                    summary.warning(),
-                    summary.error(),
-                    summary.collisions(),
-                    summary.ignoredLegacyPaths(),
-                    summary.pluginInstallCandidates(),
-                    summary.pluginInstallReady(),
-                    summary.pluginInstallNotReady(),
-                    summary.tokenizerLockOk(),
-                    summary.tokenizerLockMissing(),
-                    summary.tokenizerLockStale());
-        }
-
-        private FeatureCollisionScanner.Report collisionReport() {
-            return detectFeatureCollisions(jars);
+                    runtime.ignoredLegacyExtensionPaths().size(),
+                    strict,
+                    SERVICE_ENTRY,
+                    ADAPTER_SERVICE_ENTRY,
+                    MODEL_FAMILY_SERVICE_ENTRY,
+                    facts);
         }
     }
 
