@@ -107,7 +107,7 @@ public final class ManifestServiceProviderConsistencyValidator {
 
     private static List<String> capabilityClasses(Map<String, Object> manifest) {
         Set<String> result = new LinkedHashSet<>();
-        for (String key : List.of("capabilities", "adapters")) {
+        for (String key : List.of("pipelines", "model_families", "capabilities", "adapters")) {
             for (Map<String, Object> item : objectList(manifest, key)) {
                 String className = value(item, "class");
                 if (!className.isBlank()) {
