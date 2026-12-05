@@ -1,6 +1,5 @@
 package tech.kayys.aqli.cli.commands;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -8,6 +7,7 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorSummary;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorTerminalPrinter;
 
 import picocli.CommandLine.Command;
@@ -40,7 +40,7 @@ public final class DoctorCommand implements Callable<Integer> {
                     FeatureDoctorWorkflow.featuresCommandOperations());
             FeaturesCommand.FeatureDoctorReport report = workflow.report();
             FeaturesCommand.FeatureLegacyPruneReport legacyMigration = workflow.legacyMigration();
-            FeaturesCommand.FeatureRepairReport repairReport = workflow.repairReport();
+            FeatureRepairReport repairReport = workflow.repairReport();
             FeatureDoctorSummary summary = workflow.summary();
             if (json) {
                 Map<String, Object> result = new LinkedHashMap<>();
