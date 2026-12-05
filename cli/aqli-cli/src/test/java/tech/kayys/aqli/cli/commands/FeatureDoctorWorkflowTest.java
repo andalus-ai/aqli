@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureLegacyMigrationReport;
 
 class FeatureDoctorWorkflowTest {
 
@@ -44,7 +45,7 @@ class FeatureDoctorWorkflowTest {
             }
 
             @Override
-            public FeaturesCommand.FeatureLegacyPruneReport inspectLegacyMigration() {
+            public FeatureLegacyMigrationReport inspectLegacyMigration() {
                 calls.incrementAndGet();
                 return emptyLegacyReport();
             }
@@ -82,7 +83,7 @@ class FeatureDoctorWorkflowTest {
             }
 
             @Override
-            public FeaturesCommand.FeatureLegacyPruneReport inspectLegacyMigration() {
+            public FeatureLegacyMigrationReport inspectLegacyMigration() {
                 return emptyLegacyReport();
             }
 
@@ -116,7 +117,7 @@ class FeatureDoctorWorkflowTest {
             }
 
             @Override
-            public FeaturesCommand.FeatureLegacyPruneReport inspectLegacyMigration() {
+            public FeatureLegacyMigrationReport inspectLegacyMigration() {
                 calls.incrementAndGet();
                 return emptyLegacyReport();
             }
@@ -133,8 +134,8 @@ class FeatureDoctorWorkflowTest {
         return new FeaturesCommand.FeatureDoctorReport(List.of(), List.of());
     }
 
-    private static FeaturesCommand.FeatureLegacyPruneReport emptyLegacyReport() {
-        return new FeaturesCommand.FeatureLegacyPruneReport(
-                Path.of("/legacy/features"), Path.of("/extensions"), "", true, List.of());
+    private static FeatureLegacyMigrationReport emptyLegacyReport() {
+        return new FeatureLegacyMigrationReport(
+                "/legacy/features", "/extensions", "", true, "/extensions/aqli-extensions.lock.json", List.of());
     }
 }
