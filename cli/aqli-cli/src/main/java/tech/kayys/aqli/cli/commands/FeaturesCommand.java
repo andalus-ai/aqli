@@ -3407,7 +3407,7 @@ public class FeaturesCommand implements Runnable {
                 System.out.printf("    %s%n", operation.message());
             }
             if (operation.backup() != null) {
-                System.out.printf("    backup: %s%n", operation.backup().path());
+                System.out.printf("    backup: %s%n", operation.backup().getOrDefault("path", ""));
             } else if (operation.wouldBackup()) {
                 System.out.println("    backup: would create rollback backup before replacing target jar");
             }
@@ -3423,7 +3423,7 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static void printLegacyArchiveReport(FeatureLegacyMigrationReport report, String title, String rule) {
-        FeatureLegacyPruneSummary summary = report.summary();
+        FeatureLegacyMigrationReport.Summary summary = report.summary();
         System.out.println(title);
         System.out.println(rule);
         System.out.printf("From: %s%n", report.sourceRoot());
@@ -3442,7 +3442,7 @@ public class FeaturesCommand implements Runnable {
             System.out.println("No legacy extension jars found.");
             return;
         }
-        for (FeatureLegacyPruneOperation operation : report.operations()) {
+        for (FeatureLegacyMigrationReport.Operation operation : report.operations()) {
             System.out.printf("  %-14s %-18s %s%n",
                     operation.status(),
                     operation.action(),
