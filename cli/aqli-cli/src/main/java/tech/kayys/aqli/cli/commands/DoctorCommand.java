@@ -8,6 +8,7 @@ import java.util.concurrent.Callable;
 
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorSummary;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureLegacyMigrationReport;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorTerminalPrinter;
 
 import picocli.CommandLine.Command;
@@ -39,7 +40,7 @@ public final class DoctorCommand implements Callable<Integer> {
                     new FeatureDoctorWorkflow.Request(featurePaths, strict, repair, dryRun),
                     FeatureDoctorWorkflow.featuresCommandOperations());
             FeaturesCommand.FeatureDoctorReport report = workflow.report();
-            FeaturesCommand.FeatureLegacyPruneReport legacyMigration = workflow.legacyMigration();
+            FeatureLegacyMigrationReport legacyMigration = workflow.legacyMigration();
             FeatureRepairReport repairReport = workflow.repairReport();
             FeatureDoctorSummary summary = workflow.summary();
             if (json) {
