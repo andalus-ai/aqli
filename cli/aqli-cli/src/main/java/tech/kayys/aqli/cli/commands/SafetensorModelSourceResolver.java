@@ -3,7 +3,7 @@ package tech.kayys.aqli.cli.commands;
 import java.nio.file.Path;
 import java.util.Optional;
 
-import tech.kayys.aqli.cli.commands.route.SafetensorCompatibilityPreflightValidator;
+import tech.kayys.aqli.cli.commands.route.SafetensorArtifactPathPolicy;
 import tech.kayys.aqli.cli.commands.run.routing.RunModelPathPolicy;
 
 /**
@@ -42,7 +42,7 @@ final class SafetensorModelSourceResolver {
         }) {
             Path checkpoint = RunModelPathPolicy.resolveSafetensorCheckpointPath(reference);
             if (checkpoint != null
-                    && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(
+                    && SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(
                             checkpoint.toString())) {
                 return checkpoint;
             }
