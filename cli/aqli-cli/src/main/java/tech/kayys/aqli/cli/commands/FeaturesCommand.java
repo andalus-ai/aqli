@@ -20,6 +20,7 @@ import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorReportAsse
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorSummary;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRootReport;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureLegacyMigrationReport;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
@@ -905,7 +906,7 @@ public class FeaturesCommand implements Runnable {
             try {
                 Path source = legacyInstallDirectory(sourceDir);
                 Path preferred = installDirectory(targetDir);
-                FeatureLegacyPruneReport report = pruneLegacyExtensions(source, preferred, target, dryRun);
+                FeatureLegacyMigrationReport report = pruneLegacyExtensions(source, preferred, target, dryRun);
                 if (json) {
                     printObjectJson(report.toMap());
                 } else {
@@ -947,7 +948,7 @@ public class FeaturesCommand implements Runnable {
             try {
                 Path source = legacyInstallDirectory(sourceDir);
                 Path preferred = installDirectory(targetDir);
-                FeatureLegacyPruneReport report = pruneLegacyExtensions(
+                FeatureLegacyMigrationReport report = pruneLegacyExtensions(
                         source,
                         preferred,
                         target,
@@ -2383,7 +2384,7 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private static FeatureLegacyPruneReport pruneLegacyExtensions(
+    private static FeatureLegacyMigrationReport pruneLegacyExtensions(
             Path sourceRoot,
             Path targetRoot,
             String rawTarget,
@@ -2391,7 +2392,7 @@ public class FeaturesCommand implements Runnable {
         return pruneLegacyExtensions(sourceRoot, targetRoot, rawTarget, dryRun, "prune-legacy");
     }
 
-    private static FeatureLegacyPruneReport pruneLegacyExtensions(
+    private static FeatureLegacyMigrationReport pruneLegacyExtensions(
             Path sourceRoot,
             Path targetRoot,
             String rawTarget,
@@ -2406,7 +2407,7 @@ public class FeaturesCommand implements Runnable {
                     null,
                     "same_directory",
                     "Legacy and preferred extension directories are the same path"));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
+            return legacyMigrationReport(source, target, rawTarget, dryRun, operations);
         }
         if (!Files.exists(source)) {
             operations.add(FeatureLegacyPruneOperation.skipped(
@@ -2417,7 +2418,7 @@ public class FeaturesCommand implements Runnable {
                     null,
                     null,
                     List.of()));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
+            return legacyMigrationReport(source, target, rawTarget, dryRun, operations);
         }
         if (!Files.isDirectory(source)) {
             operations.add(FeatureLegacyPruneOperation.error(
@@ -2425,7 +2426,7 @@ public class FeaturesCommand implements Runnable {
                     null,
                     "source_not_directory",
                     "Legacy extension path is not a directory"));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
+            return legacyMigrationReport(source, target, rawTarget, dryRun, operations);
         }
         if (!Files.isDirectory(target)) {
             operations.add(FeatureLegacyPruneOperation.skipped(
@@ -2436,7 +2437,7 @@ public class FeaturesCommand implements Runnable {
                     null,
                     null,
                     List.of()));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
+            return legacyMigrationReport(source, target, rawTarget, dryRun, operations);
         }
 
         List<FeatureJarReport> preferredJars = installedJars(target).stream()
@@ -2460,10 +2461,39 @@ public class FeaturesCommand implements Runnable {
                         backupReason));
             }
         }
-        return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
+        return legacyMigrationReport(source, target, rawTarget, dryRun, operations);
     }
 
-    static FeatureLegacyPruneReport inspectLegacyMigrationStatus() {
+    private static FeatureLegacyMigrationReport legacyMigrationReport(
+            Path sourceRoot,
+            Path targetRoot,
+            String target,
+            boolean dryRun,
+            List<FeatureLegacyPruneOperation> operations) {
+        List<FeatureLegacyMigrationReport.Operation> reportOperations = operations.stream()
+                .map(operation -> new FeatureLegacyMigrationReport.Operation(
+                        operation.source(),
+                        operation.matched(),
+                        operation.action(),
+                        operation.status(),
+                        operation.message(),
+                        operation.backupCreated(),
+                        operation.wouldBackup(),
+                        operation.backup() == null ? null : operation.backup().toMap(),
+                        operation.jar() == null ? null : operation.jar().toMap(),
+                        operation.matchedJar() == null ? null : operation.matchedJar().toMap(),
+                        operation.matchReasons()))
+                .toList();
+        return new FeatureLegacyMigrationReport(
+                sourceRoot.toString(),
+                targetRoot.toString(),
+                target == null ? "" : target,
+                dryRun,
+                installLockPath(sourceRoot).toString(),
+                reportOperations);
+    }
+
+    static FeatureLegacyMigrationReport inspectLegacyMigrationStatus() {
         Path source = null;
         Path target = null;
         try {
@@ -2473,7 +2503,7 @@ public class FeaturesCommand implements Runnable {
         } catch (Exception e) {
             Path resolvedSource = source == null ? normalize(Path.of(".", ".aqli", "features")) : source;
             Path resolvedTarget = target == null ? normalize(Path.of(".", ".aqli", "extensions")) : target;
-            return new FeatureLegacyPruneReport(
+            return legacyMigrationReport(
                     resolvedSource,
                     resolvedTarget,
                     "",
@@ -3384,15 +3414,15 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private static void printLegacyPrune(FeatureLegacyPruneReport report) {
+    private static void printLegacyPrune(FeatureLegacyMigrationReport report) {
         printLegacyArchiveReport(report, "Legacy Extension Prune", "----------------------");
     }
 
-    private static void printFinalizeMigration(FeatureLegacyPruneReport report) {
+    private static void printFinalizeMigration(FeatureLegacyMigrationReport report) {
         printLegacyArchiveReport(report, "Extension Migration Finalize", "----------------------------");
     }
 
-    private static void printLegacyArchiveReport(FeatureLegacyPruneReport report, String title, String rule) {
+    private static void printLegacyArchiveReport(FeatureLegacyMigrationReport report, String title, String rule) {
         FeatureLegacyPruneSummary summary = report.summary();
         System.out.println(title);
         System.out.println(rule);
@@ -4484,140 +4514,6 @@ public class FeaturesCommand implements Runnable {
     private record FeatureJarMatch(
             FeatureJarReport jar,
             List<String> reasons) {
-    }
-
-    record FeatureLegacyPruneReport(
-            Path sourceRoot,
-            Path targetRoot,
-            String target,
-            boolean dryRun,
-            List<FeatureLegacyPruneOperation> operations) {
-        FeatureLegacyPruneSummary summary() {
-            int archived = 0;
-            int wouldArchive = 0;
-            int skipped = 0;
-            int error = 0;
-            for (FeatureLegacyPruneOperation operation : operations) {
-                String status = operation.status();
-                if ("archived".equals(status)) {
-                    archived++;
-                } else if ("would_archive".equals(status)) {
-                    wouldArchive++;
-                } else if ("skipped".equals(status)) {
-                    skipped++;
-                } else if ("error".equals(status)) {
-                    error++;
-                }
-            }
-            return new FeatureLegacyPruneSummary(operations.size(), archived, wouldArchive, skipped, error);
-        }
-
-        boolean hasErrors() {
-            return summary().error() > 0;
-        }
-
-        FeatureDoctorTerminalPrinter.LegacyMigrationReport terminalReport() {
-            FeatureLegacyPruneSummary value = summary();
-            return new FeatureDoctorTerminalPrinter.LegacyMigrationReport(
-                    sourceRoot.toString(), targetRoot.toString(), value.wouldArchive(),
-                    unpairedLegacyJarCount(), value.error(), shouldPrintMigrationStatus());
-        }
-
-        boolean shouldPrintMigrationStatus() {
-            FeatureLegacyPruneSummary summary = summary();
-            return summary.wouldArchive() > 0 || summary.error() > 0 || unpairedLegacyJarCount() > 0;
-        }
-
-        int unpairedLegacyJarCount() {
-            int count = 0;
-            for (FeatureLegacyPruneOperation operation : operations) {
-                if ("skipped".equals(operation.status())
-                        && "no_preferred_match".equals(operation.action())
-                        && operation.hasLegacyJar()) {
-                    count++;
-                }
-            }
-            return count;
-        }
-
-        Map<String, Object> toStatusMap() {
-            FeatureLegacyPruneSummary summary = summary();
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("source_root", sourceRoot.toString());
-            value.put("target_root", targetRoot.toString());
-            value.put("runtime_scanned", false);
-            value.put("status", migrationStatus());
-            value.put("summary", summary.toMap());
-            value.put("unpaired_legacy_jars", unpairedLegacyJarCount());
-            value.put("next_step", migrationNextStep());
-            value.put("operations", operations.stream()
-                    .filter(FeatureLegacyPruneOperation::hasLegacyJar)
-                    .map(FeatureLegacyPruneOperation::toStatusMap)
-                    .toList());
-            return value;
-        }
-
-        private String migrationStatus() {
-            FeatureLegacyPruneSummary summary = summary();
-            if (summary.error() > 0) {
-                return "needs_attention";
-            }
-            if (summary.wouldArchive() > 0) {
-                return "cleanup_available";
-            }
-            if (unpairedLegacyJarCount() > 0) {
-                return "migration_available";
-            }
-            return "clean";
-        }
-
-        private String migrationNextStep() {
-            FeatureLegacyPruneSummary summary = summary();
-            if (summary.error() > 0) {
-                return "Inspect the legacy migration issue, then rerun aqli extensions migrate --dry-run.";
-            }
-            if (summary.wouldArchive() > 0) {
-                return "aqli extensions finalize-migration --dry-run";
-            }
-            if (unpairedLegacyJarCount() > 0) {
-                return "aqli extensions migrate --dry-run";
-            }
-            return "";
-        }
-
-        Map<String, Object> toMap() {
-            return toMap("prune-legacy");
-        }
-
-        Map<String, Object> toMap(String action) {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("action", action == null || action.isBlank() ? "prune-legacy" : action);
-            value.put("source_root", sourceRoot.toString());
-            value.put("target_root", targetRoot.toString());
-            value.put("target", target == null ? "" : target);
-            value.put("dry_run", dryRun);
-            value.put("lockfile", installLockPath(sourceRoot).toString());
-            value.put("summary", summary().toMap());
-            value.put("operations", operations.stream().map(FeatureLegacyPruneOperation::toMap).toList());
-            return value;
-        }
-    }
-
-    private record FeatureLegacyPruneSummary(
-            int operations,
-            int archived,
-            int wouldArchive,
-            int skipped,
-            int error) {
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("operations", operations);
-            value.put("archived", archived);
-            value.put("would_archive", wouldArchive);
-            value.put("skipped", skipped);
-            value.put("error", error);
-            return value;
-        }
     }
 
     private record FeatureLegacyPruneOperation(
