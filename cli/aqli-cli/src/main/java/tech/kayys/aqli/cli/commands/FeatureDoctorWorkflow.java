@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorSummary;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
 
 /**
  * Coordinates the extension doctor inspection and optional repair sequence.
@@ -24,7 +25,7 @@ final class FeatureDoctorWorkflow {
         List<Path> roots = operations.resolveRoots(request.featurePaths());
         FeaturesCommand.FeatureDoctorReport report = operations.inspectRoots(roots);
         FeaturesCommand.FeatureLegacyPruneReport legacyMigration = operations.inspectLegacyMigration();
-        FeaturesCommand.FeatureRepairReport repairReport = null;
+        FeatureRepairReport repairReport = null;
 
         if (request.repair()) {
             repairReport = operations.repairInstallLocks(roots, request.dryRun());
@@ -59,7 +60,7 @@ final class FeatureDoctorWorkflow {
             }
 
             @Override
-            public FeaturesCommand.FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
+            public FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
                 return FeaturesCommand.repairInstallLocks(roots, dryRun);
             }
         };
@@ -75,7 +76,7 @@ final class FeatureDoctorWorkflow {
             List<Path> roots,
             FeaturesCommand.FeatureDoctorReport report,
             FeaturesCommand.FeatureLegacyPruneReport legacyMigration,
-            FeaturesCommand.FeatureRepairReport repairReport,
+            FeatureRepairReport repairReport,
             FeatureDoctorSummary summary) {
         Result {
             roots = List.copyOf(roots);
@@ -89,6 +90,6 @@ final class FeatureDoctorWorkflow {
 
         FeaturesCommand.FeatureLegacyPruneReport inspectLegacyMigration();
 
-        FeaturesCommand.FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun);
+        FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun);
     }
 }
