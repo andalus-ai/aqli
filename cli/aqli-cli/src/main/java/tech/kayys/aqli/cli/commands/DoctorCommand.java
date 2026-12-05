@@ -1,11 +1,14 @@
 package tech.kayys.aqli.cli.commands;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorSummary;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorTerminalPrinter;
 
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -32,20 +35,13 @@ public final class DoctorCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         try {
-            if (dryRun && !repair) {
-                throw new IllegalArgumentException("--dry-run is only valid with --repair");
-            }
-            List<Path> roots = FeaturesCommand.runtimeFeatureRoots(featurePaths);
-            FeaturesCommand.FeatureDoctorReport report = FeaturesCommand.inspectFeatureRoots(roots);
-            FeaturesCommand.FeatureLegacyPruneReport legacyMigration = FeaturesCommand.inspectLegacyMigrationStatus();
-            FeaturesCommand.FeatureRepairReport repairReport = null;
-            if (repair) {
-                repairReport = FeaturesCommand.repairInstallLocks(roots, dryRun);
-                if (!dryRun) {
-                    report = FeaturesCommand.inspectFeatureRoots(roots);
-                }
-            }
-            FeaturesCommand.FeatureDoctorSummary summary = report.validationSummary(strict);
+            FeatureDoctorWorkflow.Result workflow = FeatureDoctorWorkflow.execute(
+                    new FeatureDoctorWorkflow.Request(featurePaths, strict, repair, dryRun),
+                    FeatureDoctorWorkflow.featuresCommandOperations());
+            FeaturesCommand.FeatureDoctorReport report = workflow.report();
+            FeaturesCommand.FeatureLegacyPruneReport legacyMigration = workflow.legacyMigration();
+            FeatureRepairReport repairReport = workflow.repairReport();
+            FeatureDoctorSummary summary = workflow.summary();
             if (json) {
                 Map<String, Object> result = new LinkedHashMap<>();
                 result.put("action", "doctor");
@@ -60,24 +56,12 @@ public final class DoctorCommand implements Callable<Integer> {
                 FeaturesCommand.printObjectJson(result);
             } else {
                 if (repairReport != null) {
-                    FeaturesCommand.printRepair(repairReport);
+                    FeatureDoctorTerminalPrinter.printRepair(repairReport.terminalReport(), System.out);
                     System.out.println();
                 }
                 FeaturesCommand.printDoctor(report, strict);
-                FeaturesCommand.printLegacyMigrationStatus(legacyMigration);
-                System.out.printf("%nSummary: %d root(s), %d jar(s), %d ok, %d warning, %d error, %d collision(s), %d ignored legacy path setting(s), %d plugin-ready, %d plugin-not-ready, tokenizer-lock %d ok/%d missing/%d stale%n",
-                        summary.roots(),
-                        summary.jars(),
-                        summary.ok(),
-                        summary.warning(),
-                        summary.error(),
-                        summary.collisions(),
-                        summary.ignoredLegacyPaths(),
-                        summary.pluginInstallReady(),
-                        summary.pluginInstallNotReady(),
-                        summary.tokenizerLockOk(),
-                        summary.tokenizerLockMissing(),
-                        summary.tokenizerLockStale());
+                FeatureDoctorTerminalPrinter.printLegacyMigrationStatus(legacyMigration.terminalReport(), System.out);
+                FeatureDoctorTerminalPrinter.printSummary(summary, System.out);
             }
             if (repairReport != null && repairReport.hasErrors()) {
                 return 1;
