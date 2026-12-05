@@ -60,7 +60,7 @@ final class SafetensorModelSourceResolver {
 
         Path checkpoint = RunModelPathPolicy.resolveSafetensorCheckpointPath(indexed.get().path);
         return checkpoint != null
-                && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(checkpoint.toString())
+                && SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(checkpoint.toString())
                         ? checkpoint
                         : null;
     }
@@ -89,7 +89,7 @@ final class SafetensorModelSourceResolver {
                 continue;
             }
             if (reference.toLowerCase(java.util.Locale.ROOT).endsWith(".safetensors")
-                    || SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(reference)) {
+                    || SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(reference)) {
                 return true;
             }
         }
