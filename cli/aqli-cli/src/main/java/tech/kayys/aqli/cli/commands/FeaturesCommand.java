@@ -4597,51 +4597,6 @@ public class FeaturesCommand implements Runnable {
                     List.of());
         }
 
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("source", source);
-            value.put("matched", matched);
-            value.put("action", action);
-            value.put("status", status);
-            if (message != null && !message.isBlank()) {
-                value.put("message", message);
-            }
-            value.put("backup_created", backupCreated);
-            value.put("would_backup", wouldBackup);
-            if (backup != null) {
-                value.put("backup", backup.toMap());
-            }
-            if (jar != null) {
-                value.put("jar", jar.toMap());
-            }
-            if (matchedJar != null) {
-                value.put("matched_jar", matchedJar.toMap());
-            }
-            if (matchReasons != null && !matchReasons.isEmpty()) {
-                value.put("match_reasons", matchReasons);
-            }
-            return value;
-        }
-
-        boolean hasLegacyJar() {
-            return jar != null || "would_archive".equals(status) || "archived".equals(status)
-                    || "no_preferred_match".equals(action) || "unreadable".equals(action);
-        }
-
-        Map<String, Object> toStatusMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("source", source);
-            value.put("matched", matched);
-            value.put("action", action);
-            value.put("status", status);
-            if (message != null && !message.isBlank()) {
-                value.put("message", message);
-            }
-            if (matchReasons != null && !matchReasons.isEmpty()) {
-                value.put("match_reasons", matchReasons);
-            }
-            return value;
-        }
     }
 
     private record FeatureMigrationReport(
