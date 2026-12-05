@@ -1,6 +1,5 @@
 package tech.kayys.aqli.cli.commands;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -8,6 +7,7 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorSummary;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorTerminalPrinter;
 
 import picocli.CommandLine.Command;
@@ -35,20 +35,13 @@ public final class DoctorCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         try {
-            if (dryRun && !repair) {
-                throw new IllegalArgumentException("--dry-run is only valid with --repair");
-            }
-            List<Path> roots = FeaturesCommand.runtimeFeatureRoots(featurePaths);
-            FeaturesCommand.FeatureDoctorReport report = FeaturesCommand.inspectFeatureRoots(roots);
-            FeaturesCommand.FeatureLegacyPruneReport legacyMigration = FeaturesCommand.inspectLegacyMigrationStatus();
-            FeaturesCommand.FeatureRepairReport repairReport = null;
-            if (repair) {
-                repairReport = FeaturesCommand.repairInstallLocks(roots, dryRun);
-                if (!dryRun) {
-                    report = FeaturesCommand.inspectFeatureRoots(roots);
-                }
-            }
-            FeatureDoctorSummary summary = report.validationSummary(strict);
+            FeatureDoctorWorkflow.Result workflow = FeatureDoctorWorkflow.execute(
+                    new FeatureDoctorWorkflow.Request(featurePaths, strict, repair, dryRun),
+                    FeatureDoctorWorkflow.featuresCommandOperations());
+            FeaturesCommand.FeatureDoctorReport report = workflow.report();
+            FeaturesCommand.FeatureLegacyPruneReport legacyMigration = workflow.legacyMigration();
+            FeatureRepairReport repairReport = workflow.repairReport();
+            FeatureDoctorSummary summary = workflow.summary();
             if (json) {
                 Map<String, Object> result = new LinkedHashMap<>();
                 result.put("action", "doctor");
