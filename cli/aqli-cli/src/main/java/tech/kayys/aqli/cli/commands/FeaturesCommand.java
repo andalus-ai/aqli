@@ -3407,7 +3407,7 @@ public class FeaturesCommand implements Runnable {
                 System.out.printf("    %s%n", operation.message());
             }
             if (operation.backup() != null) {
-                System.out.printf("    backup: %s%n", operation.backup().getOrDefault("path", ""));
+                System.out.printf("    backup: %s%n", operation.backup().path());
             } else if (operation.wouldBackup()) {
                 System.out.println("    backup: would create rollback backup before replacing target jar");
             }
@@ -3457,7 +3457,7 @@ public class FeaturesCommand implements Runnable {
                 System.out.printf("    matches: %s%n", String.join(", ", operation.matchReasons()));
             }
             if (operation.backup() != null) {
-                System.out.printf("    backup: %s%n", operation.backup().path());
+                System.out.printf("    backup: %s%n", operation.backup().getOrDefault("path", ""));
             } else if (operation.wouldBackup()) {
                 System.out.println("    backup: would create rollback backup before archiving legacy jar");
             }
