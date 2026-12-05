@@ -3,7 +3,7 @@ package tech.kayys.aqli.cli.commands;
 import java.nio.file.Path;
 import java.util.Optional;
 
-import tech.kayys.aqli.cli.commands.route.SafetensorCompatibilityPreflightValidator;
+import tech.kayys.aqli.cli.commands.route.SafetensorArtifactPathPolicy;
 import tech.kayys.aqli.cli.commands.run.routing.RunModelPathPolicy;
 
 /**
@@ -42,7 +42,7 @@ final class SafetensorModelSourceResolver {
         }) {
             Path checkpoint = RunModelPathPolicy.resolveSafetensorCheckpointPath(reference);
             if (checkpoint != null
-                    && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(
+                    && SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(
                             checkpoint.toString())) {
                 return checkpoint;
             }
@@ -60,7 +60,7 @@ final class SafetensorModelSourceResolver {
 
         Path checkpoint = RunModelPathPolicy.resolveSafetensorCheckpointPath(indexed.get().path);
         return checkpoint != null
-                && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(checkpoint.toString())
+                && SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(checkpoint.toString())
                         ? checkpoint
                         : null;
     }
@@ -89,7 +89,7 @@ final class SafetensorModelSourceResolver {
                 continue;
             }
             if (reference.toLowerCase(java.util.Locale.ROOT).endsWith(".safetensors")
-                    || SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(reference)) {
+                    || SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(reference)) {
                 return true;
             }
         }

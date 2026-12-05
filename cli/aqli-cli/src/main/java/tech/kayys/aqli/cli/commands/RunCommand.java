@@ -6,6 +6,7 @@ import tech.kayys.aqli.cli.commands.route.LiteRtRoutePreflightValidator;
 import tech.kayys.aqli.cli.commands.route.RouteReportRunOptions;
 import tech.kayys.aqli.cli.commands.pipeline.FeaturePipelineRunOptions;
 import tech.kayys.aqli.cli.commands.route.RunnerSelectionRunOptions;
+import tech.kayys.aqli.cli.commands.route.SafetensorArtifactPathPolicy;
 import tech.kayys.aqli.cli.commands.route.SafetensorCompatibilityPreflightValidator;
 import tech.kayys.aqli.cli.commands.route.ExecutionRouteTerminalRenderer;
 import tech.kayys.aqli.cli.commands.route.GgufRouteAliasPolicy;
@@ -740,8 +741,8 @@ public class RunCommand implements Runnable {
                             providerId,
                             modelId,
                             finalLocalPath,
-                            SafetensorCompatibilityPreflightValidator::isSafetensorCheckpointDir,
-                            SafetensorCompatibilityPreflightValidator::isSafetensorWeightFile,
+                            SafetensorArtifactPathPolicy::isSafetensorCheckpointDir,
+                            SafetensorArtifactPathPolicy::isSafetensorWeightFile,
                             System.out::println,
                             System.err::println);
             if (!providerLocalPathResolution.ok()) {
@@ -1568,7 +1569,7 @@ public class RunCommand implements Runnable {
 
     private String routeExecutionProviderId(String provider, String localPath) {
         return RouteExecutionProviderResolver.resolve(
-                provider, localPath, SafetensorCompatibilityPreflightValidator::isSafetensorCheckpointDir, SafetensorCompatibilityPreflightValidator::isSafetensorWeightFile);
+                provider, localPath, SafetensorArtifactPathPolicy::isSafetensorCheckpointDir, SafetensorArtifactPathPolicy::isSafetensorWeightFile);
     }
 
     private int printOnnxDiagnostics(String modelId, String finalLocalPath) {
@@ -1761,7 +1762,7 @@ public class RunCommand implements Runnable {
         return DirectSafetensorRoutePolicy.shouldUseDirectRun(
                 currentProvider,
                 checkpointPath,
-                checkpointPath != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(checkpointPath.toString()),
+                checkpointPath != null && SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(checkpointPath.toString()),
                 conversationSessionOptions.sessionId(),
                 textRunOptions.grammar(),
                 prompt,
