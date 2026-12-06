@@ -21,7 +21,7 @@ class HuggingFacePullProgressRendererTest {
 
         renderer.accept(PullProgress.of("downloading", "digest", 4L * 1024 * 1024, 2L * 1024 * 1024));
 
-        assertEquals("\\r  Downloading owner/model:  50% (2/4 MB)",
+        assertEquals("\r  Downloading owner/model:  50% (2/4 MB)",
                 bytes.toString(StandardCharsets.UTF_8));
     }
 
@@ -34,7 +34,7 @@ class HuggingFacePullProgressRendererTest {
 
         renderer.accept(PullProgress.of("resolving repository"));
 
-        assertEquals("\\r  resolving repository", bytes.toString(StandardCharsets.UTF_8));
+        assertEquals("\r  resolving repository", bytes.toString(StandardCharsets.UTF_8));
     }
 
     @Test
