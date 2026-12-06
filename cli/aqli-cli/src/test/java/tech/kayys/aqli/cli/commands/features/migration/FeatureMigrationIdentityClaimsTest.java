@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class FeatureMigrationIdentityClaimsTest {
                         "pipeline", "demo.pipeline", "demo.Pipeline", "demo.provider")));
 
         assertTrue(claims.contains("filename:legacy-extension.jar"));
-        assertTrue(claims.contains("sha256:"));
+        assertTrue(claims.stream().anyMatch(value -> value.startsWith("sha256:")));
         assertTrue(claims.contains("extension_id:demo.extension"));
         assertTrue(claims.contains("provider_class:demo.Provider"));
         assertTrue(claims.contains("adapter_provider_class:demo.AdapterProvider"));
@@ -63,9 +64,9 @@ class FeatureMigrationIdentityClaimsTest {
         Set<String> claims = FeatureMigrationIdentityClaims.extract(
                 temporaryDirectory.resolve("missing.jar"),
                 " ",
-                List.of(null, "", " provider "),
+                Arrays.asList(null, "", " provider "),
                 null,
-                List.of(null, new FeatureMigrationIdentityClaims.Capability("pipeline", "", "", "")));
+                Arrays.asList(null, new FeatureMigrationIdentityClaims.Capability("pipeline", "", "", "")));
 
         assertEquals(Set.of("filename:missing.jar", "provider_class:provider"), claims);
     }
