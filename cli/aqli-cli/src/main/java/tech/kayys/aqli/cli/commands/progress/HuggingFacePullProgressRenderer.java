@@ -31,13 +31,13 @@ public final class HuggingFacePullProgressRenderer implements Consumer<PullProgr
             return;
         }
         if (progress.getTotal() > 0) {
-            output.printf("\\r  Downloading %s: %3d%% (%d/%d MB)",
+            output.printf("\r  Downloading %s: %3d%% (%d/%d MB)",
                     repositoryId,
                     progress.getPercentComplete(),
                     progress.getCompleted() / 1024 / 1024,
                     progress.getTotal() / 1024 / 1024);
         } else {
-            output.printf("\\r  %s", progress.getStatus());
+            output.printf("\r  %s", progress.getStatus());
         }
         output.flush();
     }
