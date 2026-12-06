@@ -24,6 +24,7 @@ import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureLegacyMigrationR
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureMigrationIdentityClaims;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyMigrationService;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
@@ -2571,53 +2572,23 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static Set<String> extensionIdentityClaims(FeatureJarReport jar) {
-        Set<String> claims = new LinkedHashSet<>();
         if (jar == null) {
-            return claims;
-        }
-        try {
-            Path path = normalize(Path.of(jar.path()));
-            String filename = path.getFileName() == null ? "" : path.getFileName().toString();
-            if (!filename.isBlank()) {
-                claims.add("filename:" + filename);
-            }
-            String hash = sha256(path);
-            if (!hash.isBlank()) {
-                claims.add("sha256:" + hash);
-            }
-        } catch (Exception ignored) {
-            // Hash and filename matching are best-effort; manifest and provider claims still apply.
+            return Set.of();
         }
         Map<String, Object> manifest = jar.manifest();
-        addIdentityClaim(claims, "extension_id", manifestValue(manifest, "id"));
-        for (String provider : jar.providers()) {
-            addIdentityClaim(claims, "provider_class", provider);
-        }
-        for (String provider : jar.adapterProviders()) {
-            addIdentityClaim(claims, "adapter_provider_class", provider);
-        }
-        for (Map<String, Object> capability : manifestCapabilities(manifest)) {
-            String kind = manifestCapabilityKind(capability);
-            String id = manifestValue(capability, "id");
-            if (FeatureAdapterKinds.PIPELINE.equals(kind)) {
-                addIdentityClaim(claims, "pipeline_id", id);
-            } else if (FeatureAdapterKinds.ADAPTER.equals(kind)) {
-                addIdentityClaim(claims, "adapter_id", id);
-            } else {
-                addIdentityClaim(claims, "feature_id", id);
-            }
-            addIdentityClaim(claims, "feature_id", id);
-            addIdentityClaim(claims, "implementation_class", manifestValue(capability, "class"));
-            addIdentityClaim(claims, "provider_id", manifestValue(capability, "provider"));
-        }
-        return claims;
-    }
-
-    private static void addIdentityClaim(Set<String> claims, String kind, String value) {
-        if (value == null || value.isBlank()) {
-            return;
-        }
-        claims.add(kind + ":" + value.trim());
+        List<FeatureMigrationIdentityClaims.Capability> capabilities = manifestCapabilities(manifest).stream()
+                .map(capability -> new FeatureMigrationIdentityClaims.Capability(
+                        manifestCapabilityKind(capability),
+                        manifestValue(capability, "id"),
+                        manifestValue(capability, "class"),
+                        manifestValue(capability, "provider")))
+                .toList();
+        return FeatureMigrationIdentityClaims.extract(
+                Path.of(jar.path()),
+                manifestValue(manifest, "id"),
+                jar.providers(),
+                jar.adapterProviders(),
+                capabilities);
     }
 
     private static boolean sameSha256(Path left, Path right) {
