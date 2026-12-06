@@ -74,7 +74,6 @@ append_java_tool_option() {
 }
 
 append_java_tool_option "--enable-native-access=ALL-UNNAMED"
-append_java_tool_option "--add-modules=jdk.incubator.vector"
 export JAVA_TOOL_OPTIONS
 # Force CPU backend for fast inference (disable Metal)
 export AQLI_BACKEND=cpu
