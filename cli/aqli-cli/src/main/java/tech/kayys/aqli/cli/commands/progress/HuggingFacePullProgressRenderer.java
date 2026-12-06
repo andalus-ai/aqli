@@ -19,7 +19,7 @@ public final class HuggingFacePullProgressRenderer implements Consumer<PullProgr
     private final PrintStream output;
 
     public HuggingFacePullProgressRenderer(String repositoryId, boolean quiet, PrintStream output) {
-        this.repositoryId = Objects.requireNonNull(repositoryId, "repositoryId");
+        this.repositoryId = repositoryId;
         this.quiet = quiet;
         this.output = Objects.requireNonNull(output, "output");
     }
