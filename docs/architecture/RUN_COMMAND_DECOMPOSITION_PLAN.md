@@ -214,3 +214,12 @@ Use curated deployment compositions (initial candidates: text-only, text-plus-au
 - This is a CLI ownership cleanup only: provider selection, source precedence, compatibility decisions, and inference routing are unchanged.
 - Validation not yet run in this environment; run the focused CLI tests and compile check before merge.
 
+
+
+### Latest completed source-resolution slice — Hugging Face pull progress presentation
+
+- Extracted the inline PullProgress formatting callback from RunCommand into HuggingFacePullProgressRenderer under the existing CLI progress package.
+- The renderer owns only terminal formatting and quiet-mode suppression; SDK pull orchestration, cache/offline/force policy, local-index refresh, and model-source decisions remain in their existing owners.
+- Added focused tests for byte progress, status-only progress, and quiet mode.
+- This keeps terminal presentation out of HuggingFaceRunRepositoryResolver and avoids conflating SDK PullProgress with the separate lower-level DownloadProgressListener renderer.
+- Validation has not been run in this environment.
