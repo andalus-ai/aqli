@@ -1695,21 +1695,10 @@ public class RunCommand implements Runnable {
                 LocalModelIndex::refreshFromDisk,
                 System.out::println,
                 System.err::println,
-                progress -> {
-                    if (quietRouteResolutionOutput()) {
-                        return;
-                    }
-                    if (progress.getTotal() > 0) {
-                        System.out.printf("\r  Downloading %s: %3d%% (%d/%d MB)",
-                                ModelSourceResolver.huggingFaceRepositoryId(requestedModel),
-                                progress.getPercentComplete(),
-                                progress.getCompleted() / 1024 / 1024,
-                                progress.getTotal() / 1024 / 1024);
-                    } else {
-                        System.out.printf("\r  %s", progress.getStatus());
-                    }
-                    System.out.flush();
-                });
+                new tech.kayys.aqli.cli.commands.progress.HuggingFacePullProgressRenderer(
+                        ModelSourceResolver.huggingFaceRepositoryId(requestedModel),
+                        quietRouteResolutionOutput(),
+                        System.out));
     }
 
     private Optional<LocalModelIndex.Entry> findLocalIndexEntry(String repoId, String preferredFormat) {
