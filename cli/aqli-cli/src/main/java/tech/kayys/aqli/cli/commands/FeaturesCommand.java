@@ -2583,8 +2583,14 @@ public class FeaturesCommand implements Runnable {
                         manifestValue(capability, "class"),
                         manifestValue(capability, "provider")))
                 .toList();
+        Path artifact = null;
+        try {
+            artifact = Path.of(jar.path());
+        } catch (Exception ignored) {
+            // Path-derived claims are best-effort; metadata claims remain useful.
+        }
         return FeatureMigrationIdentityClaims.extract(
-                Path.of(jar.path()),
+                artifact,
                 manifestValue(manifest, "id"),
                 jar.providers(),
                 jar.adapterProviders(),
