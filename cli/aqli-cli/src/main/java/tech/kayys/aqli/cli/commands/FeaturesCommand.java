@@ -24,6 +24,7 @@ import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureLegacyMigrationR
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyMigrationService;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
 import tech.kayys.aqli.cli.commands.features.install.FeatureSourcePackageProvenanceEnricher;
@@ -2398,70 +2399,46 @@ public class FeaturesCommand implements Runnable {
             String rawTarget,
             boolean dryRun,
             String backupReason) throws java.io.IOException {
-        Path source = normalize(sourceRoot);
-        Path target = normalize(targetRoot);
-        List<FeatureLegacyPruneOperation> operations = new ArrayList<>();
-        if (source.equals(target)) {
-            operations.add(FeatureLegacyPruneOperation.error(
-                    source,
-                    null,
-                    "same_directory",
-                    "Legacy and preferred extension directories are the same path"));
-            return legacyMigrationReport(source, target, rawTarget, dryRun, operations);
-        }
-        if (!Files.exists(source)) {
-            operations.add(FeatureLegacyPruneOperation.skipped(
-                    source,
-                    null,
-                    "source_missing",
-                    "Legacy extension directory does not exist",
-                    null,
-                    null,
-                    List.of()));
-            return legacyMigrationReport(source, target, rawTarget, dryRun, operations);
-        }
-        if (!Files.isDirectory(source)) {
-            operations.add(FeatureLegacyPruneOperation.error(
-                    source,
-                    null,
-                    "source_not_directory",
-                    "Legacy extension path is not a directory"));
-            return legacyMigrationReport(source, target, rawTarget, dryRun, operations);
-        }
-        if (!Files.isDirectory(target)) {
-            operations.add(FeatureLegacyPruneOperation.skipped(
-                    source,
-                    null,
-                    "target_missing",
-                    "Preferred extension directory does not exist",
-                    null,
-                    null,
-                    List.of()));
-            return legacyMigrationReport(source, target, rawTarget, dryRun, operations);
-        }
+        FeatureLegacyMigrationService.Result<FeatureJarReport, FeatureLegacyPruneOperation> result =
+                FeatureLegacyMigrationService.execute(
+                        new FeatureLegacyMigrationService.Request(
+                                sourceRoot, targetRoot, rawTarget, dryRun, backupReason),
+                        new FeatureLegacyMigrationService.Operations<>(
+                                FeaturesCommand::normalize,
+                                FeaturesCommand::isJar,
+                                root -> installedJars(root).stream()
+                                        .map(FeaturesCommand::inspectJar)
+                                        .toList(),
+                                report -> report.error() == null || report.error().isBlank(),
+                                (jar, context) -> pruneLegacyExtensionJar(
+                                        context.sourceRoot(),
+                                        context.targetRoot(),
+                                        jar,
+                                        context.preferredJars(),
+                                        context.request().target(),
+                                        context.request().dryRun(),
+                                        context.request().backupReason())));
 
-        List<FeatureJarReport> preferredJars = installedJars(target).stream()
-                .map(FeaturesCommand::inspectJar)
-                .filter(report -> report.error() == null || report.error().isBlank())
-                .toList();
-        try (var stream = Files.list(source)) {
-            List<Path> legacyJars = stream
-                    .filter(path -> Files.isRegularFile(path) && isJar(path))
-                    .map(FeaturesCommand::normalize)
-                    .sorted()
-                    .toList();
-            for (Path jar : legacyJars) {
-                operations.add(pruneLegacyExtensionJar(
-                        source,
-                        target,
-                        jar,
-                        preferredJars,
-                        rawTarget,
-                        dryRun,
-                        backupReason));
+        List<FeatureLegacyPruneOperation> operations = new ArrayList<>(result.operations());
+        switch (result.state()) {
+            case SAME_DIRECTORY -> operations.add(FeatureLegacyPruneOperation.error(
+                    result.sourceRoot(), null, "same_directory",
+                    "Legacy and preferred extension directories are the same path"));
+            case SOURCE_MISSING -> operations.add(FeatureLegacyPruneOperation.skipped(
+                    result.sourceRoot(), null, "source_missing",
+                    "Legacy extension directory does not exist", null, null, List.of()));
+            case SOURCE_NOT_DIRECTORY -> operations.add(FeatureLegacyPruneOperation.error(
+                    result.sourceRoot(), null, "source_not_directory",
+                    "Legacy extension path is not a directory"));
+            case TARGET_MISSING -> operations.add(FeatureLegacyPruneOperation.skipped(
+                    result.sourceRoot(), null, "target_missing",
+                    "Preferred extension directory does not exist", null, null, List.of()));
+            case READY -> {
+                // All discovered legacy jars have been processed by the migration service.
             }
         }
-        return legacyMigrationReport(source, target, rawTarget, dryRun, operations);
+        return legacyMigrationReport(
+                result.sourceRoot(), result.targetRoot(), rawTarget, dryRun, operations);
     }
 
     private static FeatureLegacyMigrationReport legacyMigrationReport(
