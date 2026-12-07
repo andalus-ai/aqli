@@ -204,3 +204,13 @@ Existing packages such as `audio`, `route`, `pipeline`, `request`, `runtime`, `e
 The current CLI build directly composes several runner implementations. That is a deployment-coupling issue, not a reason to move engine code into the CLI. Before optional deployment profiles are introduced, move direct runner references behind SDK/runtime capability boundaries and verify that Quarkus augmentation and service discovery work when a runner is absent.
 
 Use curated deployment compositions (initial candidates: text-only, text-plus-audio, multimodal, full-development) over existing runtime capability modules. Add a dedicated distribution module only if it creates a separately buildable/packageable application artifact. Do not create one Gradle module per CLI capability or command. Each profile must document included implementations, native/device requirements, excluded providers, and startup/capability-inventory smoke tests.
+
+### Latest completed audit slice — Safetensors artifact recognition
+
+- Moved local checkpoint-directory and individual weight-file recognition into `SafetensorArtifactPathPolicy`.
+- Kept Gemma 4 compatibility diagnosis in `SafetensorCompatibilityPreflightValidator`; it now consumes the artifact policy instead of owning filesystem classification.
+- Updated `RunCommand`, `RunModelPathPolicy`, and `SafetensorModelSourceResolver` to use the shared artifact policy. Route reporting still receives explicit predicates and does not acquire filesystem ownership.
+- Added focused path-policy tests and retained compatibility-preflight tests.
+- This is a CLI ownership cleanup only: provider selection, source precedence, compatibility decisions, and inference routing are unchanged.
+- Validation not yet run in this environment; run the focused CLI tests and compile check before merge.
+
