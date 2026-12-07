@@ -49,7 +49,6 @@ append_java_tool_option() {
 }
 
 append_java_tool_option "--enable-native-access=ALL-UNNAMED"
-append_java_tool_option "--add-modules=jdk.incubator.vector"
 append_java_tool_option "-XX:MaxDirectMemorySize=24g"
 export JAVA_TOOL_OPTIONS
 
@@ -130,4 +129,4 @@ if [[ ! -f "$JAR_FILE" ]]; then
   exit 1
 fi
 
-exec java -jar "$JAR_FILE" "$@"
+exec java --add-modules=jdk.incubator.vector -jar "$JAR_FILE" "$@"
