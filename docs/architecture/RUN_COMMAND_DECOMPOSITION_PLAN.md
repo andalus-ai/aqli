@@ -214,3 +214,31 @@ Use curated deployment compositions (initial candidates: text-only, text-plus-au
 - This is a CLI ownership cleanup only: provider selection, source precedence, compatibility decisions, and inference routing are unchanged.
 - Validation not yet run in this environment; run the focused CLI tests and compile check before merge.
 
+
+
+### Latest completed source-resolution slice — Hugging Face pull progress presentation
+
+- Extracted the inline PullProgress formatting callback from RunCommand into HuggingFacePullProgressRenderer under the existing CLI progress package.
+- The renderer owns only terminal formatting and quiet-mode suppression; SDK pull orchestration, cache/offline/force policy, local-index refresh, and model-source decisions remain in their existing owners.
+- Added focused tests for byte progress, status-only progress, and quiet mode.
+- This keeps terminal presentation out of HuggingFaceRunRepositoryResolver and avoids conflating SDK PullProgress with the separate lower-level DownloadProgressListener renderer.
+- Validation has not been run in this environment.
+
+
+### Latest completed source-index consolidation — Safetensors lookup ownership
+
+- Consolidated the exact-format Safetensors index lookup under `SafetensorModelSourceResolver`, which already owns Safetensors source recognition and checkpoint discovery.
+- Removed the duplicate private wrapper from `RunCommand`; the cached Gemma 4 LiteRT QAT path now reuses the same lookup operation.
+- Preserved `LocalModelIndexResolver.findExactFormat` semantics: exact reference, preferred `safetensor` lookup, then unfiltered fallback with format verification and existing-artifact validation.
+- No SDK or runner dependency was introduced; this remains CLI model-source policy.
+- Validation has not been run in this environment.
+
+
+### Latest completed source-resolution slice — model-preparation progress presentation
+
+- Extracted the SDK model-preparation progress callback from `RunCommand` into `ModelPreparationProgressRenderer` in the CLI progress package.
+- Kept this separate from `HuggingFacePullProgressRenderer`: the preparation renderer retains the cyan status, 20-character progress bar, percentage, and completed/total MB display, while the Hugging Face renderer retains repository-pull wording.
+- The renderer accepts an injected `PrintStream` and quiet-mode flag for deterministic tests; SDK preparation and repository-resolution behavior remain unchanged.
+- `RunCommand` still owns the completion newline and preparation notices.
+- Added focused tests for known totals, unknown totals, and quiet mode.
+- Validation has not been run in this environment.
