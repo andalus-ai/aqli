@@ -158,6 +158,8 @@ Use existing runtime registries and contracts as the data source. Do not duplica
 
 ### Legacy prune per-artifact application service
 
+`features.migration.FeatureLegacyPruneDiscovery` owns the directory-level prune inventory: normalized root validation, sorted top-level JAR enumeration, and readable preferred-JAR inspection. It short-circuits invalid roots before inspecting the preferred directory and performs no identity matching or mutation. `FeatureLegacyPruneService` remains the per-artifact application workflow owner; discovery does not duplicate its matching or decision logic.
+
 `features.migration.FeatureLegacyPruneService` owns one artifact's workflow: path containment, inspection, target filtering, identity matching, decision evaluation, and delegation to the prune executor. `FeaturesCommand` adapts its private JAR report and backup record types through narrow collaborators, then maps the service result into the existing CLI report model. The directory-level scan remains separate. Backup persistence, install-lock persistence, and filesystem deletion remain behind their existing owning boundaries.
 
 ## 3. Boundaries and SOLID rules
