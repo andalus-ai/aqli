@@ -102,7 +102,7 @@ final class SafetensorModelSourceResolver {
                 && LocalModelIndex.find(modelId, "gguf").isEmpty();
     }
 
-    private static Optional<LocalModelIndex.Entry> findSafetensorIndexEntry(String modelRef) {
+    static Optional<LocalModelIndex.Entry> findSafetensorIndexEntry(String modelRef) {
         return LocalModelIndexResolver.findExactFormat(
                 modelRef,
                 "safetensor",
