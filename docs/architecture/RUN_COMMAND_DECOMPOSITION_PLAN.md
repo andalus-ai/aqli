@@ -232,3 +232,13 @@ Use curated deployment compositions (initial candidates: text-only, text-plus-au
 - Preserved `LocalModelIndexResolver.findExactFormat` semantics: exact reference, preferred `safetensor` lookup, then unfiltered fallback with format verification and existing-artifact validation.
 - No SDK or runner dependency was introduced; this remains CLI model-source policy.
 - Validation has not been run in this environment.
+
+
+### Latest completed source-resolution slice — model-preparation progress presentation
+
+- Extracted the SDK model-preparation progress callback from `RunCommand` into `ModelPreparationProgressRenderer` in the CLI progress package.
+- Kept this separate from `HuggingFacePullProgressRenderer`: the preparation renderer retains the cyan status, 20-character progress bar, percentage, and completed/total MB display, while the Hugging Face renderer retains repository-pull wording.
+- The renderer accepts an injected `PrintStream` and quiet-mode flag for deterministic tests; SDK preparation and repository-resolution behavior remain unchanged.
+- `RunCommand` still owns the completion newline and preparation notices.
+- Added focused tests for known totals, unknown totals, and quiet mode.
+- Validation has not been run in this environment.
