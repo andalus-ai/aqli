@@ -1839,7 +1839,8 @@ public class RunCommand implements Runnable {
     }
 
     private Optional<String> findCachedGemma4MobileQatLiteRtPath(String modelRef) {
-        return findSafetensorIndexEntry(modelRef).map(entry -> entry.path);
+        return SafetensorModelSourceResolver.findSafetensorIndexEntry(modelRef)
+                .map(entry -> entry.path);
     }
 
     boolean shouldUseCachedGemma4MobileQatLiteRtRun(boolean providerExplicit) {
@@ -1856,15 +1857,6 @@ public class RunCommand implements Runnable {
                 requestedProviderId,
                 providerExplicit,
                 isSimpleStandaloneTextRun()));
-    }
-
-    private Optional<LocalModelIndex.Entry> findSafetensorIndexEntry(String modelRef) {
-        return LocalModelIndexResolver.findExactFormat(
-                modelRef,
-                "safetensor",
-                (reference, preferredFormat) -> preferredFormat == null
-                        ? LocalModelIndex.find(reference)
-                        : LocalModelIndex.find(reference, preferredFormat));
     }
 
     boolean shouldUseStandaloneGgufRun() {
