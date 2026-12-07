@@ -22,6 +22,7 @@ import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootConfigurationR
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneService;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneExecutor;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
@@ -2472,67 +2473,33 @@ public class FeaturesCommand implements Runnable {
             String rawTarget,
             boolean dryRun,
             String backupReason) throws java.io.IOException {
-        Path source = normalize(sourceRoot);
-        Path target = normalize(targetRoot);
+        FeatureLegacyPruneDiscovery.Result<FeatureJarReport> discovery =
+                FeatureLegacyPruneDiscovery.discover(
+                        new FeatureLegacyPruneDiscovery.Request(sourceRoot, targetRoot),
+                        new FeatureLegacyPruneDiscovery.Operations<>(
+                                FeaturesCommand::inspectJar,
+                                report -> report.error() == null || report.error().isBlank(),
+                                FeaturesCommand::isJar));
+        Path source = discovery.sourceRoot();
+        Path target = discovery.targetRoot();
         List<FeatureLegacyPruneOperation> operations = new ArrayList<>();
-        if (source.equals(target)) {
-            operations.add(FeatureLegacyPruneOperation.error(
-                    source,
-                    null,
-                    "same_directory",
+        switch (discovery.status()) {
+            case SAME_DIRECTORY -> operations.add(FeatureLegacyPruneOperation.error(
+                    source, null, "same_directory",
                     "Legacy and preferred extension directories are the same path"));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
-        }
-        if (!Files.exists(source)) {
-            operations.add(FeatureLegacyPruneOperation.skipped(
-                    source,
-                    null,
-                    "source_missing",
-                    "Legacy extension directory does not exist",
-                    null,
-                    null,
-                    List.of()));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
-        }
-        if (!Files.isDirectory(source)) {
-            operations.add(FeatureLegacyPruneOperation.error(
-                    source,
-                    null,
-                    "source_not_directory",
-                    "Legacy extension path is not a directory"));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
-        }
-        if (!Files.isDirectory(target)) {
-            operations.add(FeatureLegacyPruneOperation.skipped(
-                    source,
-                    null,
-                    "target_missing",
-                    "Preferred extension directory does not exist",
-                    null,
-                    null,
-                    List.of()));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
-        }
-
-        List<FeatureJarReport> preferredJars = installedJars(target).stream()
-                .map(FeaturesCommand::inspectJar)
-                .filter(report -> report.error() == null || report.error().isBlank())
-                .toList();
-        try (var stream = Files.list(source)) {
-            List<Path> legacyJars = stream
-                    .filter(path -> Files.isRegularFile(path) && isJar(path))
-                    .map(FeaturesCommand::normalize)
-                    .sorted()
-                    .toList();
-            for (Path jar : legacyJars) {
-                operations.add(pruneLegacyExtensionJar(
-                        source,
-                        target,
-                        jar,
-                        preferredJars,
-                        rawTarget,
-                        dryRun,
-                        backupReason));
+            case SOURCE_MISSING -> operations.add(FeatureLegacyPruneOperation.skipped(
+                    source, null, "source_missing", "Legacy extension directory does not exist",
+                    null, null, List.of()));
+            case SOURCE_NOT_DIRECTORY -> operations.add(FeatureLegacyPruneOperation.error(
+                    source, null, "source_not_directory", "Legacy extension path is not a directory"));
+            case TARGET_MISSING -> operations.add(FeatureLegacyPruneOperation.skipped(
+                    source, null, "target_missing", "Preferred extension directory does not exist",
+                    null, null, List.of()));
+            case READY -> {
+                for (Path jar : discovery.legacyJars()) {
+                    operations.add(pruneLegacyExtensionJar(
+                            source, target, jar, discovery.preferredJars(), rawTarget, dryRun, backupReason));
+                }
             }
         }
         return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
