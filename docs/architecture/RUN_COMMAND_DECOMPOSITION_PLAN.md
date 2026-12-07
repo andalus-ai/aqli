@@ -242,3 +242,12 @@ Use curated deployment compositions (initial candidates: text-only, text-plus-au
 - `RunCommand` still owns the completion newline and preparation notices.
 - Added focused tests for known totals, unknown totals, and quiet mode.
 - Validation has not been run in this environment.
+
+
+### Latest completed source-resolution slice — repository fallback callback adapter
+
+- Replaced the inline Hugging Face repository-fallback lambda in `RunCommand` with the named `resolveModelPreparationRepositoryFallback` adapter.
+- Kept repository acquisition in the existing `autoPullHfRepositoryForRunIfNeeded` method and preserved the contextual `IllegalStateException` message and original cause.
+- This is an adapter-boundary cleanup only: no change to fallback selection, refresh/offline behavior, preferred-format handling, or resolver ownership.
+- The callback remains supplied to `RunModelPreparationResolver`; SDK/runtime code does not gain CLI repository dependencies.
+- Validation has not been run in this environment.
