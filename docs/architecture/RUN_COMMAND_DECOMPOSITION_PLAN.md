@@ -242,3 +242,14 @@ Use curated deployment compositions (initial candidates: text-only, text-plus-au
 - `RunCommand` still owns the completion newline and preparation notices.
 - Added focused tests for known totals, unknown totals, and quiet mode.
 - Validation has not been run in this environment.
+
+ 
+### Latest completed model-preparation outcome audit — preserve CLI ownership
+
+- Audited every production caller of `RunModelPreparationResolver.resolve`: the current command has one call site.
+- The caller owns terminal presentation and process flow: it prints notices, prints a prefixed error to stderr, returns on error, and separately returns when `stopExecution` is set.
+- These are CLI-specific effects, not reusable outcome policy. Extracting a separate result renderer or generic error mapper would add an abstraction for a single five-line call site without creating a meaningful reuse or dependency boundary.
+- Keep the resolver's structured result as the seam; keep terminal output and command termination in `RunCommand`. Revisit only if another transport/CLI command consumes the same preparation outcome.
+- Corrected the resolver's recovery boundary: only SDK preparation exceptions enter recovery; fallback failures are not retried, and compatibility-check failures are not misclassified as preparation failures.
+- Added focused regression tests for successful recovery, one-attempt fallback failure, and compatibility-check isolation.
+- Validation has not been run in this environment.
