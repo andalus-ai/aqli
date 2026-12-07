@@ -143,7 +143,6 @@ class RunModelPreparationResolverTest {
         assertEquals(1, fallbackCalls.get());
     }
 
-
     @Test
     void providerInferenceFailureDoesNotRepeatRepositoryLookup() throws Exception {
         Path model = Files.createFile(temporaryDirectory.resolve("inference-failure.safetensors"));
