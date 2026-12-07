@@ -27,6 +27,7 @@ import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureMigrationIdentityClaims;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyMigrationService;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneDecisionPolicy;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneExecutor;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
 import tech.kayys.aqli.cli.commands.features.install.FeatureSourcePackageProvenanceEnricher;
@@ -2544,18 +2545,22 @@ public class FeaturesCommand implements Runnable {
                         null,
                         List.of());
                 case ARCHIVE -> {
-                    FeatureBackupRecord backup = null;
-                    if (!dryRun) {
-                        backup = createFeatureBackup(
-                                sourceRoot, sourceJar, firstNonBlank(backupReason, "prune-legacy"));
-                        Files.delete(sourceJar);
-                        removeInstallLockEntry(sourceRoot, sourceJar);
-                    }
+                    FeatureLegacyPruneExecutor.Result<FeatureBackupRecord> execution =
+                            FeatureLegacyPruneExecutor.execute(
+                                    new FeatureLegacyPruneExecutor.Request(
+                                            sourceRoot,
+                                            sourceJar,
+                                            dryRun,
+                                            firstNonBlank(backupReason, "prune-legacy")),
+                                    new FeatureLegacyPruneExecutor.Operations<>(
+                                            FeaturesCommand::createFeatureBackup,
+                                            Files::delete,
+                                            FeaturesCommand::removeInstallLockEntry));
                     yield FeatureLegacyPruneOperation.archived(
                             sourceJar,
                             normalize(Path.of(match.jar().path())),
-                            dryRun,
-                            backup,
+                            execution.dryRun(),
+                            execution.backup(),
                             sourceReport,
                             match.jar(),
                             match.reasons());
