@@ -223,3 +223,12 @@ Use curated deployment compositions (initial candidates: text-only, text-plus-au
 - Added focused tests for byte progress, status-only progress, and quiet mode.
 - This keeps terminal presentation out of HuggingFaceRunRepositoryResolver and avoids conflating SDK PullProgress with the separate lower-level DownloadProgressListener renderer.
 - Validation has not been run in this environment.
+
+
+### Latest completed source-index consolidation — Safetensors lookup ownership
+
+- Consolidated the exact-format Safetensors index lookup under `SafetensorModelSourceResolver`, which already owns Safetensors source recognition and checkpoint discovery.
+- Removed the duplicate private wrapper from `RunCommand`; the cached Gemma 4 LiteRT QAT path now reuses the same lookup operation.
+- Preserved `LocalModelIndexResolver.findExactFormat` semantics: exact reference, preferred `safetensor` lookup, then unfiltered fallback with format verification and existing-artifact validation.
+- No SDK or runner dependency was introduced; this remains CLI model-source policy.
+- Validation has not been run in this environment.
