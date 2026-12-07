@@ -156,6 +156,10 @@ commands/modules/
 
 Use existing runtime registries and contracts as the data source. Do not duplicate plugin discovery, model-family registries or runtime compatibility policy inside the CLI. Report builders should project those values into CLI-facing DTOs; they should not own runtime policy.
 
+### Legacy prune directory discovery
+
+`features.migration.FeatureLegacyPruneDiscovery` owns normalized source/target validation, sorted top-level JAR enumeration, and readable preferred-installation inventory preparation. It short-circuits invalid roots before scanning or inspecting inventory and performs no identity matching or mutation. `FeatureLegacyPruneService` remains the sole owner of the per-artifact workflow, while `FeatureLegacyPruneExecutor` owns the archive mutation sequence.
+
 ### Legacy prune per-artifact application service
 
 `features.migration.FeatureLegacyPruneService` owns one artifact's workflow: path containment, inspection, target filtering, identity matching, decision evaluation, and delegation to the prune executor. `FeaturesCommand` adapts its private JAR report and backup record types through narrow collaborators, then maps the service result into the existing CLI report model. The directory-level scan remains separate. Backup persistence, install-lock persistence, and filesystem deletion remain behind their existing owning boundaries.
