@@ -251,3 +251,12 @@ Use curated deployment compositions (initial candidates: text-only, text-plus-au
 - This is an adapter-boundary cleanup only: no change to fallback selection, refresh/offline behavior, preferred-format handling, or resolver ownership.
 - The callback remains supplied to `RunModelPreparationResolver`; SDK/runtime code does not gain CLI repository dependencies.
 - Validation has not been run in this environment.
+
+### Latest completed resolver correctness slice — preparation recovery boundary
+
+- Restricted repository-fallback recovery to failures from the SDK runtime preparation call; post-preparation work is no longer inside the same broad recovery catch.
+- Preserved recovery when SDK preparation throws and a usable local repository artifact can be resolved.
+- Normal fallback resolution is attempted once. If repository acquisition or provider/format inference fails, the resolver returns a preparation error instead of retrying the callback.
+- Compatibility-check failures no longer trigger repository acquisition; they remain visible to the caller rather than being misclassified as model-preparation failures.
+- Added regression coverage for SDK-failure recovery, single-attempt fallback failure, and compatibility-check isolation.
+- Validation has not been run in this environment.
