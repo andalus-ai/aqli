@@ -696,21 +696,8 @@ public class RunCommand implements Runnable {
                                     (reference, selectedProvider) ->
                                             ModelSourceRoutingPolicy.requiresLocalHfRepositoryResolution(
                                                     reference, selectedProvider, isMcpProvider()),
-                                    progress -> {
-                                        if (quietRouteResolutionOutput()) {
-                                            return;
-                                        }
-                                        if (progress.getTotal() > 0) {
-                                            System.out.printf("\r%s %s %3d%% (%d/%d MB)",
-                                                    ChatUIRenderer.CYAN + progress.getStatus() + ChatUIRenderer.RESET,
-                                                    progress.getProgressBar(20), progress.getPercentComplete(),
-                                                    progress.getCompleted() / 1024 / 1024,
-                                                    progress.getTotal() / 1024 / 1024);
-                                        } else {
-                                            System.out.print("\r" + ChatUIRenderer.CYAN
-                                                    + progress.getStatus() + ChatUIRenderer.RESET);
-                                        }
-                                    });
+                                    new tech.kayys.aqli.cli.commands.progress.ModelPreparationProgressRenderer(
+                                            quietRouteResolutionOutput(), System.out));
                     if (!quietRouteResolutionOutput()) {
                         System.out.println();
                         preparation.notices().forEach(System.out::println);
