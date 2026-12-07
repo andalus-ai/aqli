@@ -18,6 +18,7 @@ import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorTerminalPr
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorReportMapper;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRootReport;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
+import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootConfigurationResolver;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
@@ -58,8 +59,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
@@ -103,7 +104,6 @@ public class FeaturesCommand implements Runnable {
     private static final String EXTENSION_PATH_ENV = "AQLI_EXTENSION_PATH";
     private static final String LEGACY_FEATURE_PATH_PROPERTY = "aqli.features.path";
     private static final String LEGACY_FEATURE_PATH_ENV = "AQLI_FEATURE_PATH";
-    private static final String DEFAULT_RUNTIME_VERSION = "dev";
     private static final String INSTALL_LOCKFILE = "aqli-extensions.lock.json";
     private static final String LEGACY_INSTALL_LOCKFILE = "aqli-features.lock.json";
     private static final String FEATURE_BACKUP_DIR = ".aqli-extension-backups";
@@ -3223,35 +3223,16 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static List<Path> configuredFeatureRoots(List<String> configuredRoots) {
-        List<Path> roots = new ArrayList<>();
-        if (configuredRoots != null) {
-            for (String root : configuredRoots) {
-                addConfiguredRoots(roots, root);
-            }
-        }
-        return roots.stream()
-                .map(FeaturesCommand::normalize)
-                .distinct()
-                .toList();
+        return FeatureRootConfigurationResolver.configuredRoots(configuredRoots, FeaturesCommand::normalize);
     }
 
     private static List<Path> runtimeFeatureRoots(List<String> extraRoots) {
-        List<Path> roots = new ArrayList<>();
-        if (extraRoots != null) {
-            for (String root : extraRoots) {
-                addConfiguredRoots(roots, root);
-            }
-        }
-        addConfiguredRoots(roots, System.getProperty(EXTENSION_PATH_PROPERTY));
-        addConfiguredRoots(roots, System.getenv(EXTENSION_PATH_ENV));
-        String home = System.getProperty("user.home");
-        if (home != null && !home.isBlank()) {
-            roots.add(Path.of(home, ".aqli", "extensions"));
-        }
-        return roots.stream()
-                .map(FeaturesCommand::normalize)
-                .distinct()
-                .toList();
+        return FeatureRootConfigurationResolver.runtimeRoots(
+                extraRoots,
+                System.getProperty(EXTENSION_PATH_PROPERTY),
+                System.getenv(EXTENSION_PATH_ENV),
+                System.getProperty("user.home"),
+                FeaturesCommand::normalize);
     }
 
     private static Path installDirectory(String configured) {
@@ -3316,27 +3297,6 @@ public class FeaturesCommand implements Runnable {
             throw new IllegalStateException("Cannot resolve user home for legacy extension directory");
         }
         return normalize(Path.of(home, ".aqli", "features"));
-    }
-
-    private static void addConfiguredRoots(List<Path> roots, String value) {
-        if (value == null || value.isBlank()) {
-            return;
-        }
-        String normalizedSeparators = value.contains(File.pathSeparator)
-                ? value
-                : value.replace(',', File.pathSeparatorChar);
-        String[] parts = normalizedSeparators.split(Pattern.quote(File.pathSeparator));
-        for (String part : parts) {
-            String text = part == null ? "" : part.trim();
-            if (text.isEmpty()) {
-                continue;
-            }
-            try {
-                roots.add(Path.of(text));
-            } catch (InvalidPathException ignored) {
-                // The doctor output will simply omit invalid paths.
-            }
-        }
     }
 
     private static void printDoctor(FeatureDoctorReport report, boolean strict) {
@@ -3937,68 +3897,12 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureRuntimeContext runtimeCompatibilityContext() {
-        return new FeatureRuntimeContext(
-                runtimeAqliVersion(),
-                firstNonBlank(System.getProperty("java.specification.version"), System.getProperty("java.version"), ""),
-                isNativeImageRuntime(),
-                !isNativeImageRuntime(),
-                ignoredLegacyExtensionPathSettings());
-    }
-
-    private static List<String> ignoredLegacyExtensionPathSettings() {
-        List<String> ignored = new ArrayList<>();
-        addIgnoredLegacySetting(ignored, "-D" + LEGACY_FEATURE_PATH_PROPERTY, System.getProperty(LEGACY_FEATURE_PATH_PROPERTY));
-        addIgnoredLegacySetting(ignored, LEGACY_FEATURE_PATH_ENV, System.getenv(LEGACY_FEATURE_PATH_ENV));
-        return List.copyOf(ignored);
-    }
-
-    private static void addIgnoredLegacySetting(List<String> ignored, String name, String value) {
-        if (hasUsableText(value)) {
-            ignored.add(name + "=" + value.trim());
-        }
-    }
-
-    private static String runtimeAqliVersion() {
-        String quarkusVersion = System.getProperty("quarkus.application.version");
-        if (hasUsableText(quarkusVersion)) {
-            return quarkusVersion.trim();
-        }
-        try (var input = FeaturesCommand.class.getResourceAsStream("/META-INF/aqli-version.properties")) {
-            if (input != null) {
-                var props = new java.util.Properties();
-                props.load(input);
-                String version = props.getProperty("version");
-                if (hasUsableText(version)) {
-                    return version.trim();
-                }
-            }
-        } catch (Exception ignored) {
-            // Fall through to Maven metadata.
-        }
-        try (var input = FeaturesCommand.class.getResourceAsStream(
-                "/META-INF/maven/tech.kayys.aqli/aqli-cli/pom.properties")) {
-            if (input != null) {
-                var props = new java.util.Properties();
-                props.load(input);
-                String version = props.getProperty("version");
-                if (hasUsableText(version)) {
-                    return version.trim();
-                }
-            }
-        } catch (Exception ignored) {
-            // Fall through to default.
-        }
-        return DEFAULT_RUNTIME_VERSION;
-    }
-
-    private static boolean hasUsableText(String value) {
-        return value != null && !value.isBlank() && !value.contains("${");
-    }
-
-    private static boolean isNativeImageRuntime() {
-        String imageCode = System.getProperty("org.graalvm.nativeimage.imagecode", "");
-        String imageKind = System.getProperty("org.graalvm.nativeimage.kind", "");
-        return "runtime".equalsIgnoreCase(imageCode) || !imageKind.isBlank();
+        Properties runtimeProperties = new Properties();
+        runtimeProperties.putAll(System.getProperties());
+        return FeatureRuntimeContextResolver.resolve(
+                runtimeProperties,
+                System.getenv(),
+                FeaturesCommand.class.getClassLoader());
     }
 
     private static boolean matchesTarget(Path root, FeatureJarReport report, String rawTarget) {
@@ -5144,25 +5048,6 @@ public class FeaturesCommand implements Runnable {
             value.put("tokenizer_lock_ok", tokenizerLockOk);
             value.put("tokenizer_lock_missing", tokenizerLockMissing);
             value.put("tokenizer_lock_stale", tokenizerLockStale);
-            return value;
-        }
-    }
-
-    private record FeatureRuntimeContext(
-            String aqliVersion,
-            String javaVersion,
-            boolean nativeImage,
-            boolean dynamicExtensionLoading,
-            List<String> ignoredLegacyExtensionPaths) {
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("aqli_version", aqliVersion);
-            value.put("java_version", javaVersion);
-            value.put("native_image", nativeImage);
-            value.put("dynamic_extension_loading", dynamicExtensionLoading);
-            value.put("extension_loading_mode", dynamicExtensionLoading ? "jvm-dynamic" : "aot-only");
-            value.put("ignored_legacy_extension_paths",
-                    ignoredLegacyExtensionPaths == null ? List.of() : ignoredLegacyExtensionPaths);
             return value;
         }
     }
