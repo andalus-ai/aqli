@@ -242,3 +242,13 @@ Use curated deployment compositions (initial candidates: text-only, text-plus-au
 - `RunCommand` still owns the completion newline and preparation notices.
 - Added focused tests for known totals, unknown totals, and quiet mode.
 - Validation has not been run in this environment.
+
+
+### Latest model-index lookup audit — shared storage access, separate policies
+
+- Audited `RunCommand`, `LocalModelIndexInputResolver`, `LocalModelIndexResolver`, and `SafetensorModelSourceResolver` on the current main baseline.
+- Kept the two resolution contracts distinct: general model input uses exact-reference metadata (including disabled entries) before checking artifact availability; Safetensors discovery requires a usable existing artifact and exact-format fallback semantics.
+- Centralized only the low-level `LocalModelIndex.find(reference, format)` dispatch in `LocalModelIndexResolver.lookup`, and reused it from both source resolvers. The Safetensors-vs-GGUF conflict check now also uses the exact-reference resolver rather than bypassing the shared lookup boundary.
+- Explicit path precedence remains unchanged: `RunCommand` resolves explicit model file/directory/path inputs before consulting the local index.
+- Provider inference still runs only for non-explicit providers; format inference still runs only when no format was supplied. Disabled-entry reporting and normal SDK fallback remain unchanged.
+- This is a narrow CLI consolidation; it does not move Picocli policy or model-source behavior into the SDK. Validation has not been run in this environment.
