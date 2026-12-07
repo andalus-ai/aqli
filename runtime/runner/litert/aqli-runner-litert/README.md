@@ -366,8 +366,8 @@ wget https://storage.googleapis.com/download.tensorflow.org/models/mobilenet_v1_
 
 ```bash
 cd inference-adapter-litert-cpu
-javac --enable-preview --source 21 src/test/java/.../LiteRTBindingsTest.java
-java --enable-preview LiteRTBindingsTest
+javac --release 25 src/test/java/.../LiteRTBindingsTest.java
+java --enable-native-access=ALL-UNNAMED LiteRTBindingsTest
 ```
 
 ### Expected Output
