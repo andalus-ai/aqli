@@ -1474,7 +1474,7 @@ else
     if [ -f "$ACCEL_OPS_PATCH_SRC" ]; then
         echo -e "${BLUE}>>> Compiling AccelOps patch...${NC}"
         mkdir -p "$ACCEL_OPS_PATCH_OUT"
-        javac --release 25 --enable-preview --add-modules jdk.incubator.vector \
+        javac --release 25 --add-modules jdk.incubator.vector \
             -cp "$JAR_PATH" -d "$ACCEL_OPS_PATCH_OUT" "$ACCEL_OPS_PATCH_SRC"
         (
             cd "$ACCEL_OPS_PATCH_OUT"
@@ -1500,7 +1500,7 @@ else
     else
         echo -e "${BLUE}>>> Compiling safetensor engine patch set directly against the packaged jar...${NC}"
         mkdir -p "$SAFETENSOR_ENGINE_PATCH_OUT"
-        if javac --release 25 --enable-preview --add-modules jdk.incubator.vector \
+        if javac --release 25 --add-modules jdk.incubator.vector \
             -cp "$JAR_PATH" -d "$SAFETENSOR_ENGINE_PATCH_OUT" \
             "$DIRECT_FORWARD_PASS_PATCH_SRC" \
             "$DIRECT_INFERENCE_ENGINE_PATCH_SRC" \
@@ -2375,7 +2375,6 @@ if [ "\${AQLI_GGUF_FAST_RUN:-true}" != "false" ] && aqli_gguf_fast_command "\${1
     aqli_run_java_filtered \\
         -Xmx"\${AQLI_JAVA_HEAP}" \\
         -XX:MaxDirectMemorySize="\${AQLI_MAX_DIRECT_MEMORY}" \\
-        --enable-preview \\
         --add-modules jdk.incubator.vector \\
         --enable-native-access=ALL-UNNAMED \\
         \${AQLI_JAVA_OPTS:-} \\
@@ -2401,7 +2400,6 @@ if [ "\${AQLI_LITERT_FAST_RUN:-true}" != "false" ] && aqli_litert_fast_command "
     aqli_run_java_filtered \\
         -Xmx"\${AQLI_JAVA_HEAP}" \\
         -XX:MaxDirectMemorySize="\${AQLI_MAX_DIRECT_MEMORY}" \\
-        --enable-preview \\
         --add-modules jdk.incubator.vector \\
         --enable-native-access=ALL-UNNAMED \\
         \${AQLI_JAVA_OPTS:-} \\
@@ -2427,7 +2425,6 @@ fi
 aqli_run_java_filtered \\
     -Xmx"\${AQLI_JAVA_HEAP}" \\
     -XX:MaxDirectMemorySize="\${AQLI_MAX_DIRECT_MEMORY}" \\
-    --enable-preview \\
     --add-modules jdk.incubator.vector \\
     --enable-native-access=ALL-UNNAMED \\
     \${AQLI_JAVA_OPTS:-} \\
