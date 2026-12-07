@@ -26,6 +26,7 @@ import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureMigrationIdentityClaims;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyMigrationService;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneDecisionPolicy;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
 import tech.kayys.aqli.cli.commands.features.install.FeatureSourcePackageProvenanceEnricher;
@@ -2505,17 +2506,28 @@ public class FeaturesCommand implements Runnable {
         try {
             ensureInside(sourceRoot, sourceJar);
             FeatureJarReport sourceReport = inspectJar(sourceJar);
-            if (sourceReport.error() != null && !sourceReport.error().isBlank()) {
-                return FeatureLegacyPruneOperation.error(
+            boolean readable = sourceReport.error() == null || sourceReport.error().isBlank();
+            boolean targetMatches = true;
+            FeatureJarMatch match = null;
+
+            if (readable) {
+                targetMatches = rawTarget == null || rawTarget.trim().isBlank()
+                        || matchesTarget(sourceRoot, sourceReport, rawTarget);
+                if (targetMatches) {
+                    match = bestPreferredMatch(sourceReport, preferredJars);
+                }
+            }
+
+            FeatureLegacyPruneDecisionPolicy.Decision decision =
+                    FeatureLegacyPruneDecisionPolicy.decide(readable, targetMatches, match != null);
+            return switch (decision) {
+                case UNREADABLE -> FeatureLegacyPruneOperation.error(
                         sourceJar,
                         null,
                         "unreadable",
                         "Legacy extension jar is not readable: " + sourceReport.error(),
                         sourceReport);
-            }
-            if (rawTarget != null && !rawTarget.trim().isBlank()
-                    && !matchesTarget(sourceRoot, sourceReport, rawTarget)) {
-                return FeatureLegacyPruneOperation.skipped(
+                case TARGET_FILTERED -> FeatureLegacyPruneOperation.skipped(
                         sourceJar,
                         null,
                         "target_filter",
@@ -2523,11 +2535,7 @@ public class FeaturesCommand implements Runnable {
                         sourceReport,
                         null,
                         List.of());
-            }
-
-            FeatureJarMatch match = bestPreferredMatch(sourceReport, preferredJars);
-            if (match == null) {
-                return FeatureLegacyPruneOperation.skipped(
+                case NO_PREFERRED_MATCH -> FeatureLegacyPruneOperation.skipped(
                         sourceJar,
                         null,
                         "no_preferred_match",
@@ -2535,22 +2543,24 @@ public class FeaturesCommand implements Runnable {
                         sourceReport,
                         null,
                         List.of());
-            }
-
-            FeatureBackupRecord backup = null;
-            if (!dryRun) {
-                backup = createFeatureBackup(sourceRoot, sourceJar, firstNonBlank(backupReason, "prune-legacy"));
-                Files.delete(sourceJar);
-                removeInstallLockEntry(sourceRoot, sourceJar);
-            }
-            return FeatureLegacyPruneOperation.archived(
-                    sourceJar,
-                    normalize(Path.of(match.jar().path())),
-                    dryRun,
-                    backup,
-                    sourceReport,
-                    match.jar(),
-                    match.reasons());
+                case ARCHIVE -> {
+                    FeatureBackupRecord backup = null;
+                    if (!dryRun) {
+                        backup = createFeatureBackup(
+                                sourceRoot, sourceJar, firstNonBlank(backupReason, "prune-legacy"));
+                        Files.delete(sourceJar);
+                        removeInstallLockEntry(sourceRoot, sourceJar);
+                    }
+                    yield FeatureLegacyPruneOperation.archived(
+                            sourceJar,
+                            normalize(Path.of(match.jar().path())),
+                            dryRun,
+                            backup,
+                            sourceReport,
+                            match.jar(),
+                            match.reasons());
+                }
+            };
         } catch (Exception e) {
             return FeatureLegacyPruneOperation.error(sourceJar, null, "failed", e.getMessage());
         }
