@@ -92,6 +92,7 @@ class RunModelPreparationResolverTest {
         assertEquals(1, result.notices().size());
         assertTrue(result.notices().get(0).startsWith("Model ready at:"));
     }
+
     @Test
     void sdkPreparationFailureCanRecoverThroughRepositoryFallbackOnce() throws Exception {
         Path model = Files.createFile(temporaryDirectory.resolve("recovered.safetensors"));
