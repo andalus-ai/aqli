@@ -6,6 +6,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
+import tech.kayys.aqli.cli.commands.run.routing.RunModelPathPolicy;
 import tech.kayys.aqli.model.repo.local.ManifestStore;
 import tech.kayys.aqli.sdk.runtime.AqliRuntime;
 
@@ -64,8 +65,8 @@ final class ExplicitModelInputResolver {
         String format = options.format();
 
         if (options.modelFile() != null && !options.modelFile().isBlank()) {
-            Path filePath = Paths.get(options.modelFile());
-            if (!Files.exists(filePath)) {
+            Path filePath = RunModelPathPolicy.resolveExistingLocalPath(options.modelFile());
+            if (filePath == null) {
                 return failure(providerId, format, "Error: Model file not found: " + options.modelFile());
             }
 
@@ -101,8 +102,8 @@ final class ExplicitModelInputResolver {
         }
 
         if (options.modelDir() != null && !options.modelDir().isBlank()) {
-            Path dirPath = Paths.get(options.modelDir());
-            if (!Files.isDirectory(dirPath)) {
+            Path dirPath = RunModelPathPolicy.resolveExistingLocalPath(options.modelDir());
+            if (dirPath == null || !Files.isDirectory(dirPath)) {
                 return failure(providerId, format, "Error: Model directory not found: " + options.modelDir());
             }
 
@@ -130,8 +131,8 @@ final class ExplicitModelInputResolver {
         }
 
         if (options.modelPath() != null && !options.modelPath().isEmpty()) {
-            Path customModelPath = Paths.get(options.modelPath());
-            if (!Files.exists(customModelPath)) {
+            Path customModelPath = RunModelPathPolicy.resolveExistingLocalPath(options.modelPath());
+            if (customModelPath == null) {
                 return failure(providerId, format, "Error: Model file not found: " + options.modelPath());
             }
             messages.add("Using model from: " + customModelPath.toAbsolutePath());
