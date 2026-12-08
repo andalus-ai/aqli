@@ -160,6 +160,14 @@ commands/modules/
 
 Use existing runtime registries and contracts as the data source. Do not duplicate plugin discovery, model-family registries or runtime compatibility policy inside the CLI. Report builders should project those values into CLI-facing DTOs; they should not own runtime policy.
 
+### Legacy prune directory discovery
+
+`features.migration.FeatureLegacyPruneDiscovery` owns normalized source/target validation, sorted top-level JAR enumeration, and readable preferred-installation inventory preparation. It short-circuits invalid roots before scanning or inspecting inventory and performs no identity matching or mutation. `FeatureLegacyPruneService` remains the sole owner of the per-artifact workflow, while `FeatureLegacyPruneExecutor` owns the archive mutation sequence.
+
+### Legacy prune per-artifact application service
+
+`features.migration.FeatureLegacyPruneService` owns one artifact's workflow: path containment, inspection, target filtering, identity matching, decision evaluation, and delegation to the prune executor. `FeatureLegacyPruneResultMapper` translates the service result into CLI-neutral operation semantics (skip, archive, or error) while preserving match evidence, dry-run state, backup, and failure detail. `FeaturesCommand` retains ownership of its private JAR/backup report records and projects the mapped outcome into the existing CLI report model. The directory-level scan remains separate. Backup persistence, install-lock persistence, and filesystem deletion remain behind their existing owning boundaries.
+
 ## 3. Boundaries and SOLID rules
 
 - **Single responsibility:** Picocli classes parse options, invoke one use case and select an output mode. They do not own archive parsing, installation transactions, policy evaluation or large JSON assembly.
