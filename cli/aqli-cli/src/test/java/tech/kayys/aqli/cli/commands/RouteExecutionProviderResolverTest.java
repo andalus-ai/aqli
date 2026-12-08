@@ -31,6 +31,14 @@ class RouteExecutionProviderResolverTest {
     }
 
     @Test
+    void mapsWhitespacePaddedLibTorchAliasToSafetensorsProvider() {
+        assertEquals(
+                "safetensor",
+                RouteExecutionProviderResolver.resolve(
+                        " PyTorch ", "/models/model.safetensors", value -> false, value -> true));
+    }
+
+    @Test
     void preservesLibTorchForOtherArtifacts() {
         assertEquals(
                 "libtorch",
