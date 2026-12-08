@@ -46,3 +46,10 @@ Before changing the baseline, verify:
 - JVM CLI, Quarkus forks, native launchers and Native Image are validated independently.
 
 See the [Gradle compatibility matrix](https://docs.gradle.org/current/userguide/compatibility.html) and [Gradle toolchains guide](https://docs.gradle.org/current/userguide/toolchains.html) before proposing an upgrade.
+
+
+## Repository-specific notes
+
+- The root build's Java toolchain and CI baseline are JDK 25. The standalone prototype at `stubs/yaff-ffm-adapter` still declares JDK 21 independently; it is not evidence of a supported JDK 21 AQLI build. Keep that stub isolated until its owning integration is deliberately migrated or retired.
+- Do not infer a published bytecode/API compatibility level from the toolchain declaration alone. If a lower Java release is promised, set and verify the compiler `--release` option for the relevant artifacts.
+- The current Gradle compatibility matrix lists support for running Gradle through JDK 27 and toolchains through JDK 27; JDK 28 is not listed as supported. Re-check the official matrix at upgrade time: https://docs.gradle.org/current/userguide/compatibility.html.

@@ -243,20 +243,13 @@ Use curated deployment compositions (initial candidates: text-only, text-plus-au
 - Added focused tests for known totals, unknown totals, and quiet mode.
 - Validation has not been run in this environment.
 
+ 
+### Latest completed model-preparation outcome audit — preserve CLI ownership
 
-### Latest completed source-resolution slice — repository fallback callback adapter
-
-- Replaced the inline Hugging Face repository-fallback lambda in `RunCommand` with the named `resolveModelPreparationRepositoryFallback` adapter.
-- Kept repository acquisition in the existing `autoPullHfRepositoryForRunIfNeeded` method and preserved the contextual `IllegalStateException` message and original cause.
-- This is an adapter-boundary cleanup only: no change to fallback selection, refresh/offline behavior, preferred-format handling, or resolver ownership.
-- The callback remains supplied to `RunModelPreparationResolver`; SDK/runtime code does not gain CLI repository dependencies.
-- Validation has not been run in this environment.
-
-### Latest completed resolver correctness slice — preparation recovery boundary
-
-- Restricted repository-fallback recovery to failures from the SDK runtime preparation call; post-preparation work is no longer inside the same broad recovery catch.
-- Preserved recovery when SDK preparation throws and a usable local repository artifact can be resolved.
-- Normal fallback resolution is attempted once. If repository acquisition or provider/format inference fails, the resolver returns a preparation error instead of retrying the callback.
-- Compatibility-check failures no longer trigger repository acquisition; they remain visible to the caller rather than being misclassified as model-preparation failures.
-- Added regression coverage for SDK-failure recovery, single-attempt fallback failure, and compatibility-check isolation.
+- Audited every production caller of `RunModelPreparationResolver.resolve`: the current command has one call site.
+- The caller owns terminal presentation and process flow: it prints notices, prints a prefixed error to stderr, returns on error, and separately returns when `stopExecution` is set.
+- These are CLI-specific effects, not reusable outcome policy. Extracting a separate result renderer or generic error mapper would add an abstraction for a single five-line call site without creating a meaningful reuse or dependency boundary.
+- Keep the resolver's structured result as the seam; keep terminal output and command termination in `RunCommand`. Revisit only if another transport/CLI command consumes the same preparation outcome.
+- Corrected the resolver's recovery boundary: only SDK preparation exceptions enter recovery; fallback failures are not retried, and compatibility-check failures are not misclassified as preparation failures.
+- Added focused regression tests for successful recovery, one-attempt fallback failure, and compatibility-check isolation.
 - Validation has not been run in this environment.

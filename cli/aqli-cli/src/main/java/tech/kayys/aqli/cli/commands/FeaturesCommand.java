@@ -21,6 +21,10 @@ import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionServ
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootConfigurationResolver;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneService;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneResultMapper;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneDiscovery;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneExecutor;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
 import tech.kayys.aqli.cli.commands.features.install.FeatureSourcePackageProvenanceEnricher;
@@ -2470,67 +2474,33 @@ public class FeaturesCommand implements Runnable {
             String rawTarget,
             boolean dryRun,
             String backupReason) throws java.io.IOException {
-        Path source = normalize(sourceRoot);
-        Path target = normalize(targetRoot);
+        FeatureLegacyPruneDiscovery.Result<FeatureJarReport> discovery =
+                FeatureLegacyPruneDiscovery.discover(
+                        new FeatureLegacyPruneDiscovery.Request(sourceRoot, targetRoot),
+                        new FeatureLegacyPruneDiscovery.Operations<>(
+                                FeaturesCommand::inspectJar,
+                                report -> report.error() == null || report.error().isBlank(),
+                                FeaturesCommand::isJar));
+        Path source = discovery.sourceRoot();
+        Path target = discovery.targetRoot();
         List<FeatureLegacyPruneOperation> operations = new ArrayList<>();
-        if (source.equals(target)) {
-            operations.add(FeatureLegacyPruneOperation.error(
-                    source,
-                    null,
-                    "same_directory",
+        switch (discovery.status()) {
+            case SAME_DIRECTORY -> operations.add(FeatureLegacyPruneOperation.error(
+                    source, null, "same_directory",
                     "Legacy and preferred extension directories are the same path"));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
-        }
-        if (!Files.exists(source)) {
-            operations.add(FeatureLegacyPruneOperation.skipped(
-                    source,
-                    null,
-                    "source_missing",
-                    "Legacy extension directory does not exist",
-                    null,
-                    null,
-                    List.of()));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
-        }
-        if (!Files.isDirectory(source)) {
-            operations.add(FeatureLegacyPruneOperation.error(
-                    source,
-                    null,
-                    "source_not_directory",
-                    "Legacy extension path is not a directory"));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
-        }
-        if (!Files.isDirectory(target)) {
-            operations.add(FeatureLegacyPruneOperation.skipped(
-                    source,
-                    null,
-                    "target_missing",
-                    "Preferred extension directory does not exist",
-                    null,
-                    null,
-                    List.of()));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
-        }
-
-        List<FeatureJarReport> preferredJars = installedJars(target).stream()
-                .map(FeaturesCommand::inspectJar)
-                .filter(report -> report.error() == null || report.error().isBlank())
-                .toList();
-        try (var stream = Files.list(source)) {
-            List<Path> legacyJars = stream
-                    .filter(path -> Files.isRegularFile(path) && isJar(path))
-                    .map(FeaturesCommand::normalize)
-                    .sorted()
-                    .toList();
-            for (Path jar : legacyJars) {
-                operations.add(pruneLegacyExtensionJar(
-                        source,
-                        target,
-                        jar,
-                        preferredJars,
-                        rawTarget,
-                        dryRun,
-                        backupReason));
+            case SOURCE_MISSING -> operations.add(FeatureLegacyPruneOperation.skipped(
+                    source, null, "source_missing", "Legacy extension directory does not exist",
+                    null, null, List.of()));
+            case SOURCE_NOT_DIRECTORY -> operations.add(FeatureLegacyPruneOperation.error(
+                    source, null, "source_not_directory", "Legacy extension path is not a directory"));
+            case TARGET_MISSING -> operations.add(FeatureLegacyPruneOperation.skipped(
+                    source, null, "target_missing", "Preferred extension directory does not exist",
+                    null, null, List.of()));
+            case READY -> {
+                for (Path jar : discovery.legacyJars()) {
+                    operations.add(pruneLegacyExtensionJar(
+                            source, target, jar, discovery.preferredJars(), rawTarget, dryRun, backupReason));
+                }
             }
         }
         return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
@@ -2560,118 +2530,78 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureLegacyPruneOperation pruneLegacyExtensionJar(
-            Path sourceRoot,
-            Path targetRoot,
-            Path sourceJar,
-            List<FeatureJarReport> preferredJars,
-            String rawTarget,
-            boolean dryRun,
-            String backupReason) {
-        try {
-            ensureInside(sourceRoot, sourceJar);
-            FeatureJarReport sourceReport = inspectJar(sourceJar);
-            if (sourceReport.error() != null && !sourceReport.error().isBlank()) {
-                return FeatureLegacyPruneOperation.error(
-                        sourceJar,
-                        null,
-                        "unreadable",
-                        "Legacy extension jar is not readable: " + sourceReport.error(),
-                        sourceReport);
+            Path sourceRoot, Path targetRoot, Path sourceJar, List<FeatureJarReport> preferredJars,
+            String rawTarget, boolean dryRun, String backupReason) {
+        List<FeatureLegacyPruneService.Preferred<FeatureJarReport>> preferred =
+                preferredJars == null ? List.of() : preferredJars.stream()
+                        .filter(java.util.Objects::nonNull)
+                        .map(jar -> new FeatureLegacyPruneService.Preferred<>(jar, extensionIdentityClaims(jar)))
+                        .toList();
+        FeatureLegacyPruneService.Result<FeatureJarReport, FeatureBackupRecord> result =
+                FeatureLegacyPruneService.process(
+                        new FeatureLegacyPruneService.Request(sourceRoot, sourceJar, rawTarget, dryRun, backupReason),
+                        preferred,
+                        new FeatureLegacyPruneService.Operations<>(
+                                FeaturesCommand::inspectJar,
+                                report -> report.error() == null || report.error().isBlank(),
+                                (root, report, target) -> matchesTarget(root, report, target),
+                                FeaturesCommand::extensionIdentityClaims,
+                                new FeatureLegacyPruneExecutor.Operations<>(
+                                        FeaturesCommand::createFeatureBackup, Files::delete,
+                                        FeaturesCommand::removeInstallLockEntry)));
+        FeatureLegacyPruneResultMapper.Outcome<FeatureJarReport, FeatureBackupRecord> outcome =
+                FeatureLegacyPruneResultMapper.map(result);
+        FeatureJarReport report = outcome.source();
+        return switch (outcome.kind()) {
+            case ERROR -> {
+                String message = "failed".equals(outcome.action())
+                        ? outcome.error()
+                        : "Legacy extension jar is not readable: " + (report == null ? "" : report.error());
+                yield FeatureLegacyPruneOperation.error(sourceJar, null, outcome.action(), message, report);
             }
-            if (rawTarget != null && !rawTarget.trim().isBlank()
-                    && !matchesTarget(sourceRoot, sourceReport, rawTarget)) {
-                return FeatureLegacyPruneOperation.skipped(
-                        sourceJar,
-                        null,
-                        "target_filter",
-                        "Legacy jar does not match requested target",
-                        sourceReport,
-                        null,
-                        List.of());
-            }
-
-            FeatureJarMatch match = bestPreferredMatch(sourceReport, preferredJars);
-            if (match == null) {
-                return FeatureLegacyPruneOperation.skipped(
-                        sourceJar,
-                        null,
-                        "no_preferred_match",
-                        "No preferred extension jar claims the same identity",
-                        sourceReport,
-                        null,
-                        List.of());
-            }
-
-            FeatureBackupRecord backup = null;
-            if (!dryRun) {
-                backup = createFeatureBackup(sourceRoot, sourceJar, firstNonBlank(backupReason, "prune-legacy"));
-                Files.delete(sourceJar);
-                removeInstallLockEntry(sourceRoot, sourceJar);
-            }
-            return FeatureLegacyPruneOperation.archived(
+            case SKIPPED -> FeatureLegacyPruneOperation.skipped(
                     sourceJar,
-                    normalize(Path.of(match.jar().path())),
-                    dryRun,
-                    backup,
-                    sourceReport,
-                    match.jar(),
-                    match.reasons());
-        } catch (Exception e) {
-            return FeatureLegacyPruneOperation.error(sourceJar, null, "failed", e.getMessage());
-        }
-    }
-
-    private static FeatureJarMatch bestPreferredMatch(
-            FeatureJarReport source,
-            List<FeatureJarReport> preferredJars) {
-        if (source == null || preferredJars == null || preferredJars.isEmpty()) {
-            return null;
-        }
-        List<FeatureIdentityMatcher.Candidate<FeatureJarReport>> candidates = preferredJars.stream()
-                .filter(java.util.Objects::nonNull)
-                .map(jar -> new FeatureIdentityMatcher.Candidate<>(jar, extensionIdentityClaims(jar)))
-                .toList();
-        return FeatureIdentityMatcher.bestMatch(extensionIdentityClaims(source), candidates)
-                .map(match -> new FeatureJarMatch(match.value(), match.reasons()))
-                .orElse(null);
+                    null,
+                    outcome.action(),
+                    "target_filter".equals(outcome.action())
+                            ? "Legacy jar does not match requested target"
+                            : "No preferred extension jar claims the same identity",
+                    report,
+                    null,
+                    outcome.matchReasons());
+            case ARCHIVED -> FeatureLegacyPruneOperation.archived(
+                    sourceJar,
+                    normalize(Path.of(outcome.match().path())),
+                    outcome.dryRun(),
+                    outcome.backup(),
+                    report,
+                    outcome.match(),
+                    outcome.matchReasons());
+        };
     }
 
     private static Set<String> extensionIdentityClaims(FeatureJarReport jar) {
         Set<String> claims = new LinkedHashSet<>();
-        if (jar == null) {
-            return claims;
-        }
+        if (jar == null) return claims;
         try {
             Path path = normalize(Path.of(jar.path()));
             String filename = path.getFileName() == null ? "" : path.getFileName().toString();
-            if (!filename.isBlank()) {
-                claims.add("filename:" + filename);
-            }
+            if (!filename.isBlank()) claims.add("filename:" + filename);
             String hash = sha256(path);
-            if (!hash.isBlank()) {
-                claims.add("sha256:" + hash);
-            }
+            if (!hash.isBlank()) claims.add("sha256:" + hash);
         } catch (Exception ignored) {
-            // Hash and filename matching are best-effort; manifest and provider claims still apply.
+            // Path-derived claims are best-effort; metadata claims remain useful.
         }
         Map<String, Object> manifest = jar.manifest();
         addIdentityClaim(claims, "extension_id", manifestValue(manifest, "id"));
-        for (String provider : jar.providers()) {
-            addIdentityClaim(claims, "provider_class", provider);
-        }
-        for (String provider : jar.adapterProviders()) {
-            addIdentityClaim(claims, "adapter_provider_class", provider);
-        }
+        for (String provider : jar.providers()) addIdentityClaim(claims, "provider_class", provider);
+        for (String provider : jar.adapterProviders()) addIdentityClaim(claims, "adapter_provider_class", provider);
         for (Map<String, Object> capability : manifestCapabilities(manifest)) {
             String kind = manifestCapabilityKind(capability);
             String id = manifestValue(capability, "id");
-            if (FeatureAdapterKinds.PIPELINE.equals(kind)) {
-                addIdentityClaim(claims, "pipeline_id", id);
-            } else if (FeatureAdapterKinds.ADAPTER.equals(kind)) {
-                addIdentityClaim(claims, "adapter_id", id);
-            } else {
-                addIdentityClaim(claims, "feature_id", id);
-            }
+            if (FeatureAdapterKinds.PIPELINE.equals(kind)) addIdentityClaim(claims, "pipeline_id", id);
+            else if (FeatureAdapterKinds.ADAPTER.equals(kind)) addIdentityClaim(claims, "adapter_id", id);
+            else addIdentityClaim(claims, "feature_id", id);
             addIdentityClaim(claims, "feature_id", id);
             addIdentityClaim(claims, "implementation_class", manifestValue(capability, "class"));
             addIdentityClaim(claims, "provider_id", manifestValue(capability, "provider"));
@@ -2680,10 +2610,7 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static void addIdentityClaim(Set<String> claims, String kind, String value) {
-        if (value == null || value.isBlank()) {
-            return;
-        }
-        claims.add(kind + ":" + value.trim());
+        if (value != null && !value.isBlank()) claims.add(kind + ":" + value.trim());
     }
 
     private static boolean sameSha256(Path left, Path right) {
