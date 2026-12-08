@@ -2431,7 +2431,7 @@ public class FeaturesCommand implements Runnable {
                 }
             }
         }
-        return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
+        return legacyMigrationReport(source, target, rawTarget, dryRun, operations);
     }
 
     static FeatureLegacyMigrationReport inspectLegacyMigrationStatus() {
