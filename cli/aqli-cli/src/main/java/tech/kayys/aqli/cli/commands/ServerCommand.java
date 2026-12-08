@@ -190,7 +190,6 @@ public class ServerCommand implements Runnable {
 
             java.util.List<String> command = new java.util.ArrayList<>();
             command.add(javaCmd);
-            command.add("--enable-preview");
             command.add("--add-modules=jdk.incubator.vector");
             command.add("--enable-native-access=ALL-UNNAMED");
             command.add("-jar");
