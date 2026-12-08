@@ -244,10 +244,11 @@ Use curated deployment compositions (initial candidates: text-only, text-plus-au
 - Validation has not been run in this environment.
 
 
-### Latest explicit-input path audit — shared local path recognition
+### Latest model-index lookup audit — shared storage access, separate policies
 
-- Audited `ExplicitModelInputResolver`, `ModelSourceResolver`, and `RunModelPathPolicy`.
-- Centralized parsing and existence checks for local paths in `RunModelPathPolicy.resolveExistingLocalPath`; both explicit-input resolution and source classification now reuse it.
-- Kept file-versus-directory decisions with their callers. Explicit `--modelFile` retains its existing acceptance behavior, `--modelDir` still requires a directory, and positional/source classification still distinguishes regular files from directories.
-- Preserved explicit-input precedence: model file first, model directory second, and model path third. Import/copy execution, manifest format detection, provider inference, and explicit provider/format overrides remain in `ExplicitModelInputResolver`.
-- Added focused tests for shared existing/missing path handling and explicit-input precedence. Validation has not been run in this environment.
+- Audited `RunCommand`, `LocalModelIndexInputResolver`, `LocalModelIndexResolver`, and `SafetensorModelSourceResolver` on the current main baseline.
+- Kept the two resolution contracts distinct: general model input uses exact-reference metadata (including disabled entries) before checking artifact availability; Safetensors discovery requires a usable existing artifact and exact-format fallback semantics.
+- Centralized only the low-level `LocalModelIndex.find(reference, format)` dispatch in `LocalModelIndexResolver.lookup`, and reused it from both source resolvers. The Safetensors-vs-GGUF conflict check now also uses the exact-reference resolver rather than bypassing the shared lookup boundary.
+- Explicit path precedence remains unchanged: `RunCommand` resolves explicit model file/directory/path inputs before consulting the local index.
+- Provider inference still runs only for non-explicit providers; format inference still runs only when no format was supplied. Disabled-entry reporting and normal SDK fallback remain unchanged.
+- This is a narrow CLI consolidation; it does not move Picocli policy or model-source behavior into the SDK. Validation has not been run in this environment.
