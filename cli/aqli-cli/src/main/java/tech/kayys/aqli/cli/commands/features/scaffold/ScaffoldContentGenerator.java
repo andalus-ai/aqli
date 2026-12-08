@@ -155,13 +155,12 @@ private static String featureBuildGradle(ScaffoldDefinition scaffold) {
 
                 tasks.withType<JavaCompile>().configureEach {
                     options.encoding = "UTF-8"
-                    options.compilerArgs.add("--enable-preview")
                     options.compilerArgs.add("--add-modules=jdk.incubator.vector")
                 }
 
                 tasks.withType<Test>().configureEach {
                     useJUnitPlatform()
-                    jvmArgs("--enable-preview", "--add-modules=jdk.incubator.vector")
+                    jvmArgs("--add-modules=jdk.incubator.vector")
                 }
 
                 tasks.jar {

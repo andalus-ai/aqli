@@ -54,6 +54,28 @@ class FeatureLegacyMigrationReportTest {
     }
 
     @Test
+    void preservesFinalizeActionAndDetailedArchiveOperationMetadata() {
+        FeatureLegacyMigrationReport.Operation operation = new FeatureLegacyMigrationReport.Operation(
+                "/legacy/model.jar", "/extensions/model.jar", "archive", "would_archive",
+                "Legacy jar would be archived", false, true,
+                Map.of("path", "/backups/model.jar"),
+                Map.of("id", "legacy-model"),
+                Map.of("id", "installed-model"),
+                List.of("model-family-id"));
+        FeatureLegacyMigrationReport report = report(List.of(operation));
+
+        Map<String, Object> value = report.toMap("finalize-migration");
+        assertEquals("finalize-migration", value.get("action"));
+        assertEquals("/extensions/aqli-extensions.lock.json", value.get("lockfile"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> operations = (List<Map<String, Object>>) value.get("operations");
+        assertEquals("/backups/model.jar", ((Map<?, ?>) operations.get(0).get("backup")).get("path"));
+        assertEquals("legacy-model", ((Map<?, ?>) operations.get(0).get("jar")).get("id"));
+        assertEquals("installed-model", ((Map<?, ?>) operations.get(0).get("matched_jar")).get("id"));
+        assertEquals(List.of("model-family-id"), operations.get(0).get("match_reasons"));
+    }
+
+    @Test
     void projectsTerminalStatusAndNormalizesNullOperations() {
         FeatureLegacyMigrationReport empty = report(null);
         assertFalse(empty.shouldPrintMigrationStatus());
