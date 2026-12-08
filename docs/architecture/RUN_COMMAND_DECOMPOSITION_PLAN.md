@@ -242,3 +242,12 @@ Use curated deployment compositions (initial candidates: text-only, text-plus-au
 - `RunCommand` still owns the completion newline and preparation notices.
 - Added focused tests for known totals, unknown totals, and quiet mode.
 - Validation has not been run in this environment.
+
+
+### Latest explicit-input path audit — shared local path recognition
+
+- Audited `ExplicitModelInputResolver`, `ModelSourceResolver`, and `RunModelPathPolicy`.
+- Centralized parsing and existence checks for local paths in `RunModelPathPolicy.resolveExistingLocalPath`; both explicit-input resolution and source classification now reuse it.
+- Kept file-versus-directory decisions with their callers. Explicit `--modelFile` retains its existing acceptance behavior, `--modelDir` still requires a directory, and positional/source classification still distinguishes regular files from directories.
+- Preserved explicit-input precedence: model file first, model directory second, and model path third. Import/copy execution, manifest format detection, provider inference, and explicit provider/format overrides remain in `ExplicitModelInputResolver`.
+- Added focused tests for shared existing/missing path handling and explicit-input precedence. Validation has not been run in this environment.
