@@ -9,6 +9,56 @@ public final class FeatureDoctorTerminalPrinter {
     private FeatureDoctorTerminalPrinter() {
     }
 
+    public static void printRepair(RepairReport report, PrintStream output) {
+        RepairSummary summary = report.summary();
+        output.println("Extension Lock Repair");
+        output.println("---------------------");
+        output.printf("%s: %d operation(s), %d changed, %d unchanged, %d skipped, %d error%n",
+                report.dryRun() ? "Dry run" : "Applied",
+                summary.operations(), summary.changed(), summary.unchanged(), summary.skipped(), summary.error());
+        for (RepairOperation operation : report.operations()) {
+            if ("unchanged".equals(operation.status())) continue;
+            output.printf("  %-12s %-18s %s%n", operation.status(), operation.action(), operation.path());
+            if (operation.message() != null && !operation.message().isBlank()) {
+                output.printf("    %s%n", operation.message());
+            }
+        }
+    }
+
+    public static void printLegacyMigrationStatus(LegacyMigrationReport report, PrintStream output) {
+        if (report == null || !report.shouldPrint()) return;
+        output.println("Legacy migration:");
+        output.printf("  source    %s (migration-only, not a runtime extension path)%n", report.sourceRoot());
+        if (report.wouldArchive() > 0) {
+            output.printf("  info      %d legacy jar(s) are already represented in %s%n",
+                    report.wouldArchive(), report.targetRoot());
+            output.println("  next      aqli extensions finalize-migration --dry-run");
+        }
+        if (report.unpaired() > 0) {
+            output.printf("  info      %d legacy jar(s) are not installed in %s%n", report.unpaired(), report.targetRoot());
+            output.println("  next      aqli extensions migrate --dry-run");
+        }
+        if (report.errors() > 0) {
+            output.printf("  warning   %d legacy migration issue(s) need attention%n", report.errors());
+        }
+    }
+
+    public static void printSummary(FeatureDoctorSummary summary, PrintStream output) {
+        output.printf("%nSummary: %d root(s), %d jar(s), %d ok, %d warning, %d error, %d collision(s), %d ignored legacy path setting(s), %d plugin-ready, %d plugin-not-ready, tokenizer-lock %d ok/%d missing/%d stale%n",
+                summary.roots(),
+                summary.jars(),
+                summary.ok(),
+                summary.warning(),
+                summary.error(),
+                summary.collisions(),
+                summary.ignoredLegacyPaths(),
+                summary.pluginInstallReady(),
+                summary.pluginInstallNotReady(),
+                summary.tokenizerLockOk(),
+                summary.tokenizerLockMissing(),
+                summary.tokenizerLockStale());
+    }
+
     public static void print(Report report, PrintStream output) {
         output.println("Extension Path Doctor");
         output.println("---------------------");
@@ -92,6 +142,25 @@ public final class FeatureDoctorTerminalPrinter {
             }
         }
     }
+
+    public record RepairReport(boolean dryRun, List<RepairOperation> operations) {
+        public RepairReport { operations = operations == null ? List.of() : List.copyOf(operations); }
+        RepairSummary summary() {
+            int changed=0, unchanged=0, skipped=0, error=0;
+            for (RepairOperation operation : operations) {
+                String status=operation.status();
+                if ("changed".equals(status) || "would_change".equals(status)) changed++;
+                else if ("unchanged".equals(status)) unchanged++;
+                else if ("skipped".equals(status)) skipped++;
+                else if ("error".equals(status)) error++;
+            }
+            return new RepairSummary(operations.size(), changed, unchanged, skipped, error);
+        }
+    }
+    public record RepairSummary(int operations, int changed, int unchanged, int skipped, int error) {}
+    public record RepairOperation(String path, String action, String status, String message) {}
+    public record LegacyMigrationReport(
+            String sourceRoot, String targetRoot, int wouldArchive, int unpaired, int errors, boolean shouldPrint) {}
 
     public record Report(
             String aqliVersion,

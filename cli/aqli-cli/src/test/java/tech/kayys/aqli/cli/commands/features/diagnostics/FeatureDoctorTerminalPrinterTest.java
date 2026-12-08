@@ -77,6 +77,63 @@ class FeatureDoctorTerminalPrinterTest {
                 render(report));
     }
 
+    @Test
+    void rendersRepairSummaryAndSkipsUnchangedOperations() {
+        FeatureDoctorTerminalPrinter.RepairReport report = new FeatureDoctorTerminalPrinter.RepairReport(
+                false,
+                List.of(
+                        new FeatureDoctorTerminalPrinter.RepairOperation(
+                                "/extensions/updated.jar", "refresh", "changed", "lock refreshed"),
+                        new FeatureDoctorTerminalPrinter.RepairOperation(
+                                "/extensions/clean.jar", "verify", "unchanged", "")));
+
+        assertEquals(
+                "Extension Lock Repair\\n"
+                        + "---------------------\\n"
+                        + "Applied: 2 operation(s), 1 changed, 1 unchanged, 0 skipped, 0 error\\n"
+                        + "  changed      refresh            /extensions/updated.jar\\n"
+                        + "    lock refreshed\\n",
+                renderRepair(report));
+    }
+
+    @Test
+    void rendersLegacyMigrationHintsOnlyWhenMigrationNeedsAttention() {
+        FeatureDoctorTerminalPrinter.LegacyMigrationReport report =
+                new FeatureDoctorTerminalPrinter.LegacyMigrationReport(
+                        "/legacy/features", "/extensions", 2, 1, 0, true);
+
+        assertEquals(
+                "Legacy migration:\\n"
+                        + "  source    /legacy/features (migration-only, not a runtime extension path)\\n"
+                        + "  info      2 legacy jar(s) are already represented in /extensions\\n"
+                        + "  next      aqli extensions finalize-migration --dry-run\\n"
+                        + "  info      1 legacy jar(s) are not installed in /extensions\\n"
+                        + "  next      aqli extensions migrate --dry-run\\n",
+                renderLegacy(report));
+    }
+
+    @Test
+    void omitsCleanLegacyMigrationStatus() {
+        assertEquals("", renderLegacy(new FeatureDoctorTerminalPrinter.LegacyMigrationReport(
+                "/legacy/features", "/extensions", 0, 0, 0, false)));
+    }
+
+    private static String renderRepair(FeatureDoctorTerminalPrinter.RepairReport report) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (PrintStream output = new PrintStream(bytes, true, StandardCharsets.UTF_8)) {
+            FeatureDoctorTerminalPrinter.printRepair(report, output);
+        }
+        return bytes.toString(StandardCharsets.UTF_8);
+    }
+
+    private static String renderLegacy(FeatureDoctorTerminalPrinter.LegacyMigrationReport report) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (PrintStream output = new PrintStream(bytes, true, StandardCharsets.UTF_8)) {
+            FeatureDoctorTerminalPrinter.printLegacyMigrationStatus(report, output);
+        }
+        return bytes.toString(StandardCharsets.UTF_8);
+    }
+
     private static String render(FeatureDoctorTerminalPrinter.Report report) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (PrintStream output = new PrintStream(bytes, true, StandardCharsets.UTF_8)) {
