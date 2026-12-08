@@ -14,9 +14,9 @@ class ModelSourceRoutingPolicyTest {
     Path tempDir;
 
     @Test
-    void recognizesRemoteProvidersCaseInsensitively() {
+    void recognizesRemoteProvidersCaseInsensitivelyAndWithWhitespace() {
         assertTrue(ModelSourceRoutingPolicy.isRemoteProvider("OpenAI"));
-        assertTrue(ModelSourceRoutingPolicy.isRemoteProvider("ollama"));
+        assertTrue(ModelSourceRoutingPolicy.isRemoteProvider(" ollama "));
         assertFalse(ModelSourceRoutingPolicy.isRemoteProvider("onnx"));
         assertFalse(ModelSourceRoutingPolicy.isRemoteProvider(null));
         assertFalse(ModelSourceRoutingPolicy.isRemoteProvider(" "));
@@ -35,6 +35,8 @@ class ModelSourceRoutingPolicyTest {
         assertFalse(ModelSourceRoutingPolicy.requiresLocalHfRepositoryResolution(
                 "hf:org/model", "openai", false));
         assertFalse(ModelSourceRoutingPolicy.requiresLocalHfRepositoryResolution(
+                "hf:org/model", " OpenAI ", false));
+        assertFalse(ModelSourceRoutingPolicy.requiresLocalHfRepositoryResolution(
                 "hf:org/model", "onnx", true));
     }
 
@@ -45,6 +47,7 @@ class ModelSourceRoutingPolicyTest {
         assertFalse(ModelSourceRoutingPolicy.requiresLocalHfRepositoryResolution(
                 "custom:model", "onnx", false));
     }
+
     @Test
     void existingLocalPathsTakePrecedenceOverRepositorySyntax() throws Exception {
         Path localDirectory = Files.createDirectory(tempDir.resolve("org-model"));
