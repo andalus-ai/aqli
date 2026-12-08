@@ -27,7 +27,7 @@ as an inference fallback.
 
 ## Module Summary
 
-Provider for local LiteRT (.litertlm) inference with delegate support (CPU/GPU/NNAPI) using Java 21 FFM bindings.
+Provider for local LiteRT (.litertlm) inference with delegate support (CPU/GPU/NNAPI) using Java FFM bindings; the AQLI build baseline is JDK 25.
 
 ## Apple Silicon (Metal)
 
@@ -75,7 +75,7 @@ Notes:
 
 **Status**: ✅ **PRODUCTION READY**
 **Compatibility**: TensorFlow Lite 2.16+ C API
-**Java Version**: Java 21+ (FFM API - JEP 454 Final)
+**Java Build Baseline**: JDK 25 (FFM API finalized by JEP 454)
 **Platform Support**: Linux, macOS, Windows
 
 ---
@@ -333,7 +333,7 @@ runner.close();
 - [x] **Documentation**: Comprehensive Javadoc
 - [x] **Test Coverage**: Full example test included
 - [x] **Platform Support**: Linux/macOS/Windows compatible
-- [x] **Java Compatibility**: Java 21+ FFM API (final)
+- [x] **Java Compatibility**: JDK 25 AQLI build baseline; finalized FFM API
 
 ---
 
@@ -366,8 +366,8 @@ wget https://storage.googleapis.com/download.tensorflow.org/models/mobilenet_v1_
 
 ```bash
 cd inference-adapter-litert-cpu
-javac --enable-preview --source 21 src/test/java/.../LiteRTBindingsTest.java
-java --enable-preview LiteRTBindingsTest
+javac --release 25 src/test/java/.../LiteRTBindingsTest.java
+java --enable-native-access=ALL-UNNAMED LiteRTBindingsTest
 ```
 
 ### Expected Output

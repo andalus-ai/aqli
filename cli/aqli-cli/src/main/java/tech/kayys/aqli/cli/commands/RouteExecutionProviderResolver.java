@@ -18,7 +18,7 @@ final class RouteExecutionProviderResolver {
             String localPath,
             Predicate<String> isSafetensorCheckpointDir,
             Predicate<String> isSafetensorWeightFile) {
-        if (!"libtorch".equalsIgnoreCase(provider)
+        if (!ProviderIdentityPolicy.is(provider, "libtorch")
                 || localPath == null
                 || localPath.isBlank()) {
             return provider;
