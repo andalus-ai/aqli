@@ -680,37 +680,15 @@ public class RunCommand implements Runnable {
                                             ggufQuant, ggufOutType, forceGguf, modelRepositoryOptions.force(), providerExplicit,
                                             quietRouteResolutionOutput(), fallbackModelOptions.modelIds()),
                                     sdk,
-                                    reference -> {
-                                        try {
-                                            return autoPullHfRepositoryForRunIfNeeded(
-                                                    reference.modelId(), reference.preferredFormat());
-                                        } catch (Exception repositoryFallbackFailure) {
-                                            throw new IllegalStateException(
-                                                    "Failed to resolve the Hugging Face repository fallback",
-                                                    repositoryFallbackFailure);
-                                        }
-                                    },
+                                    this::resolveModelPreparationRepositoryFallback,
                                     LocalModelIndexMetadataInference::providerFor,
                                     LocalModelIndexMetadataInference::formatFor,
                                     path -> SafetensorCompatibilityPreflightValidator.detect(preparationProviderId, path),
                                     (reference, selectedProvider) ->
                                             ModelSourceRoutingPolicy.requiresLocalHfRepositoryResolution(
                                                     reference, selectedProvider, isMcpProvider()),
-                                    progress -> {
-                                        if (quietRouteResolutionOutput()) {
-                                            return;
-                                        }
-                                        if (progress.getTotal() > 0) {
-                                            System.out.printf("\r%s %s %3d%% (%d/%d MB)",
-                                                    ChatUIRenderer.CYAN + progress.getStatus() + ChatUIRenderer.RESET,
-                                                    progress.getProgressBar(20), progress.getPercentComplete(),
-                                                    progress.getCompleted() / 1024 / 1024,
-                                                    progress.getTotal() / 1024 / 1024);
-                                        } else {
-                                            System.out.print("\r" + ChatUIRenderer.CYAN
-                                                    + progress.getStatus() + ChatUIRenderer.RESET);
-                                        }
-                                    });
+                                    new tech.kayys.aqli.cli.commands.progress.ModelPreparationProgressRenderer(
+                                            quietRouteResolutionOutput(), System.out));
                     if (!quietRouteResolutionOutput()) {
                         System.out.println();
                         preparation.notices().forEach(System.out::println);
@@ -1677,6 +1655,18 @@ public class RunCommand implements Runnable {
         return modelRepositoryOptions != null && modelRepositoryOptions.offline();
     }
 
+    private LocalModelIndex.Entry resolveModelPreparationRepositoryFallback(
+            RunModelPreparationResolver.ModelReference reference) {
+        try {
+            return autoPullHfRepositoryForRunIfNeeded(
+                    reference.modelId(), reference.preferredFormat());
+        } catch (Exception repositoryFallbackFailure) {
+            throw new IllegalStateException(
+                    "Failed to resolve the Hugging Face repository fallback",
+                    repositoryFallbackFailure);
+        }
+    }
+
     private LocalModelIndex.Entry autoPullHfRepositoryForRunIfNeeded(String requestedModel, String preferredFormat)
             throws Exception {
         return HuggingFaceRunRepositoryResolver.resolve(
@@ -1695,21 +1685,10 @@ public class RunCommand implements Runnable {
                 LocalModelIndex::refreshFromDisk,
                 System.out::println,
                 System.err::println,
-                progress -> {
-                    if (quietRouteResolutionOutput()) {
-                        return;
-                    }
-                    if (progress.getTotal() > 0) {
-                        System.out.printf("\r  Downloading %s: %3d%% (%d/%d MB)",
-                                ModelSourceResolver.huggingFaceRepositoryId(requestedModel),
-                                progress.getPercentComplete(),
-                                progress.getCompleted() / 1024 / 1024,
-                                progress.getTotal() / 1024 / 1024);
-                    } else {
-                        System.out.printf("\r  %s", progress.getStatus());
-                    }
-                    System.out.flush();
-                });
+                new tech.kayys.aqli.cli.commands.progress.HuggingFacePullProgressRenderer(
+                        ModelSourceResolver.huggingFaceRepositoryId(requestedModel),
+                        quietRouteResolutionOutput(),
+                        System.out));
     }
 
     private Optional<LocalModelIndex.Entry> findLocalIndexEntry(String repoId, String preferredFormat) {
@@ -1850,7 +1829,8 @@ public class RunCommand implements Runnable {
     }
 
     private Optional<String> findCachedGemma4MobileQatLiteRtPath(String modelRef) {
-        return findSafetensorIndexEntry(modelRef).map(entry -> entry.path);
+        return SafetensorModelSourceResolver.findSafetensorIndexEntry(modelRef)
+                .map(entry -> entry.path);
     }
 
     boolean shouldUseCachedGemma4MobileQatLiteRtRun(boolean providerExplicit) {
@@ -1867,15 +1847,6 @@ public class RunCommand implements Runnable {
                 requestedProviderId,
                 providerExplicit,
                 isSimpleStandaloneTextRun()));
-    }
-
-    private Optional<LocalModelIndex.Entry> findSafetensorIndexEntry(String modelRef) {
-        return LocalModelIndexResolver.findExactFormat(
-                modelRef,
-                "safetensor",
-                (reference, preferredFormat) -> preferredFormat == null
-                        ? LocalModelIndex.find(reference)
-                        : LocalModelIndex.find(reference, preferredFormat));
     }
 
     boolean shouldUseStandaloneGgufRun() {
