@@ -52,24 +52,30 @@ class ModelFormatResolverTest {
     }
 
     @Test
-    void mapsCanonicalFormatsAndEverySupportedAliasToDefaultProviders() {
-        assertEquals("gguf", ModelFormatResolver.providerForFormat("GGUF"));
-        assertEquals("safetensor", ModelFormatResolver.providerForFormat("safetensors"));
-        assertEquals("safetensor", ModelFormatResolver.providerForFormat("SafeTensor"));
-        assertEquals("libtorch", ModelFormatResolver.providerForFormat("torchscript"));
-        assertEquals("libtorch", ModelFormatResolver.providerForFormat("PTH"));
-        assertEquals("libtorch", ModelFormatResolver.providerForFormat("pt"));
-        assertEquals("libtorch", ModelFormatResolver.providerForFormat("pytorch"));
-        assertEquals("litert", ModelFormatResolver.providerForFormat("tflite"));
-        assertEquals("litert", ModelFormatResolver.providerForFormat("LiteRTLM"));
-        assertEquals("litert", ModelFormatResolver.providerForFormat("task"));
-        assertEquals("onnx", ModelFormatResolver.providerForFormat("ONNX"));
-        assertNull(ModelFormatResolver.providerForFormat("unknown"));
-        assertNull(ModelFormatResolver.providerForFormat(" "));
+    void identifiesSafetensorsFormatByCanonicalNameOnly() {
+        assertTrue(ModelFormatResolver.isSafetensorsFormat("safetensors"));
+        assertTrue(ModelFormatResolver.isSafetensorsFormat(" SafeTensor "));
+        assertFalse(ModelFormatResolver.isSafetensorsFormat("not-safetensor-compatible"));
+        assertFalse(ModelFormatResolver.isSafetensorsFormat("gguf"));
+        assertFalse(ModelFormatResolver.isSafetensorsFormat(null));
+        assertFalse(ModelFormatResolver.isSafetensorsFormat(" "));
     }
 
     @Test
-    void normalizesProviderAliases() {
+    void mapsFormatsToDefaultProvidersAndNormalizesProviderAliases() {
+        assertEquals("safetensor", ModelFormatResolver.providerForFormat("safetensors"));
+        assertEquals("safetensor", ModelFormatResolver.providerForFormat(" SafeTensor "));
+        assertEquals("libtorch", ModelFormatResolver.providerForFormat("torchscript"));
+        assertEquals("libtorch", ModelFormatResolver.providerForFormat(" PyTorch "));
+        assertEquals("libtorch", ModelFormatResolver.providerForFormat("PT"));
+        assertEquals("libtorch", ModelFormatResolver.providerForFormat("pth"));
+        assertEquals("libtorch", ModelFormatResolver.providerForFormat("pts"));
+        assertEquals("litert", ModelFormatResolver.providerForFormat("tflite"));
+        assertEquals("litert", ModelFormatResolver.providerForFormat("LiteRTLM"));
+        assertEquals("onnx", ModelFormatResolver.providerForFormat("ONNX"));
+        assertEquals("gguf", ModelFormatResolver.providerForFormat(" GGUF "));
+        assertNull(ModelFormatResolver.providerForFormat("unknown"));
+        assertNull(ModelFormatResolver.providerForFormat(null));
         assertEquals("libtorch", ModelFormatResolver.normalizeProvider(" PyTorch "));
         assertEquals("cuda", ModelFormatResolver.normalizeProvider("CUDA"));
         assertNull(ModelFormatResolver.normalizeProvider(null));
