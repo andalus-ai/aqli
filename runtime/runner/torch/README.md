@@ -219,9 +219,8 @@ xattr -dr com.apple.quarantine <YOUR-LIBTORCH-PATH>/libtorch/libtorch-macos/lib
 # Set library path
 export LD_LIBRARY_PATH=$LIBTORCH_PATH/lib:$PWD/build/lib:$LD_LIBRARY_PATH
 
-# Run with JDK 25 FFM options
-java --enable-preview \
-     --add-modules=jdk.incubator.foreign \
+# Run with JDK 25 FFM native access
+java --enable-native-access=ALL-UNNAMED \
      -cp target/pylibtorch-quarkus-binding-1.0.0-SNAPSHOT.jar \
      io.quarkus.pylibtorch.examples.MNISTNet
 ```

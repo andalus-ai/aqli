@@ -23,7 +23,7 @@ public final class SafetensorCompatibilityPreflightValidator {
      * or {@code null} when this check does not apply or cannot establish a problem.
      */
     public static String detect(String providerId, String localPath) {
-        if (!"safetensor".equalsIgnoreCase(providerId) || !isSafetensorCheckpointDir(localPath)) {
+        if (!"safetensor".equalsIgnoreCase(providerId) || !SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(localPath)) {
             return null;
         }
 
@@ -86,45 +86,6 @@ public final class SafetensorCompatibilityPreflightValidator {
         }
 
         return null;
-    }
-
-    /**
-     * Identifies a local Safetensors checkpoint directory with a config and weights.
-     */
-    public static boolean isSafetensorCheckpointDir(String localPath) {
-        if (localPath == null || localPath.isBlank()) {
-            return false;
-        }
-        try {
-            Path path = Path.of(localPath);
-            if (!Files.isDirectory(path) || !Files.exists(path.resolve("config.json"))) {
-                return false;
-            }
-            return Files.exists(path.resolve("model.safetensors"))
-                    || Files.exists(path.resolve("model.safetensor"))
-                    || Files.exists(path.resolve("model.safetensors.index.json"));
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
-    /**
-     * Identifies an individual Safetensors weight file.
-     */
-    public static boolean isSafetensorWeightFile(String localPath) {
-        if (localPath == null || localPath.isBlank()) {
-            return false;
-        }
-        try {
-            Path path = Path.of(localPath);
-            if (!Files.isRegularFile(path)) {
-                return false;
-            }
-            String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
-            return name.endsWith(".safetensors") || name.endsWith(".safetensor");
-        } catch (Exception ignored) {
-            return false;
-        }
     }
 
     private static boolean isGemma4UnifiedWrapper(String modelType, String architecture) {
