@@ -144,6 +144,34 @@ class RunModelPreparationResolverTest {
     }
 
     @Test
+    void providerInferenceFailureDoesNotRepeatRepositoryLookup() throws Exception {
+        Path model = Files.createFile(temporaryDirectory.resolve("inference-failure.safetensors"));
+        LocalModelIndex.Entry entry = new LocalModelIndex.Entry();
+        entry.path = model.toString();
+        entry.format = "safetensor";
+        AtomicInteger fallbackCalls = new AtomicInteger();
+        AqliRuntime runtime = runtimeReturning(new ModelResolution("requested-model", null, null));
+
+        RunModelPreparationResolver.Result result = RunModelPreparationResolver.resolve(
+                options(), runtime,
+                reference -> {
+                    fallbackCalls.incrementAndGet();
+                    return entry;
+                },
+                ignored -> {
+                    throw new IllegalStateException("provider inference failed");
+                },
+                ignored -> "safetensor",
+                ignored -> null,
+                (reference, provider) -> false,
+                progress -> { });
+
+        assertTrue(!result.successful());
+        assertTrue(result.error().contains("provider inference failed"));
+        assertEquals(1, fallbackCalls.get());
+    }
+
+    @Test
     void compatibilityCheckFailureDoesNotTriggerRepositoryFallback() throws Exception {
         Path model = Files.createDirectory(temporaryDirectory.resolve("prepared-model"));
         AtomicInteger fallbackCalls = new AtomicInteger();
