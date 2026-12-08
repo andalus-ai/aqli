@@ -6,6 +6,7 @@ import tech.kayys.aqli.cli.commands.route.LiteRtRoutePreflightValidator;
 import tech.kayys.aqli.cli.commands.route.RouteReportRunOptions;
 import tech.kayys.aqli.cli.commands.pipeline.FeaturePipelineRunOptions;
 import tech.kayys.aqli.cli.commands.route.RunnerSelectionRunOptions;
+import tech.kayys.aqli.cli.commands.route.SafetensorArtifactPathPolicy;
 import tech.kayys.aqli.cli.commands.route.SafetensorCompatibilityPreflightValidator;
 import tech.kayys.aqli.cli.commands.route.ExecutionRouteTerminalRenderer;
 import tech.kayys.aqli.cli.commands.route.GgufRouteAliasPolicy;
@@ -679,37 +680,15 @@ public class RunCommand implements Runnable {
                                             ggufQuant, ggufOutType, forceGguf, modelRepositoryOptions.force(), providerExplicit,
                                             quietRouteResolutionOutput(), fallbackModelOptions.modelIds()),
                                     sdk,
-                                    reference -> {
-                                        try {
-                                            return autoPullHfRepositoryForRunIfNeeded(
-                                                    reference.modelId(), reference.preferredFormat());
-                                        } catch (Exception repositoryFallbackFailure) {
-                                            throw new IllegalStateException(
-                                                    "Failed to resolve the Hugging Face repository fallback",
-                                                    repositoryFallbackFailure);
-                                        }
-                                    },
+                                    this::resolveModelPreparationRepositoryFallback,
                                     LocalModelIndexMetadataInference::providerFor,
                                     LocalModelIndexMetadataInference::formatFor,
                                     path -> SafetensorCompatibilityPreflightValidator.detect(preparationProviderId, path),
                                     (reference, selectedProvider) ->
                                             ModelSourceRoutingPolicy.requiresLocalHfRepositoryResolution(
                                                     reference, selectedProvider, isMcpProvider()),
-                                    progress -> {
-                                        if (quietRouteResolutionOutput()) {
-                                            return;
-                                        }
-                                        if (progress.getTotal() > 0) {
-                                            System.out.printf("\r%s %s %3d%% (%d/%d MB)",
-                                                    ChatUIRenderer.CYAN + progress.getStatus() + ChatUIRenderer.RESET,
-                                                    progress.getProgressBar(20), progress.getPercentComplete(),
-                                                    progress.getCompleted() / 1024 / 1024,
-                                                    progress.getTotal() / 1024 / 1024);
-                                        } else {
-                                            System.out.print("\r" + ChatUIRenderer.CYAN
-                                                    + progress.getStatus() + ChatUIRenderer.RESET);
-                                        }
-                                    });
+                                    new tech.kayys.aqli.cli.commands.progress.ModelPreparationProgressRenderer(
+                                            quietRouteResolutionOutput(), System.out));
                     if (!quietRouteResolutionOutput()) {
                         System.out.println();
                         preparation.notices().forEach(System.out::println);
@@ -740,8 +719,8 @@ public class RunCommand implements Runnable {
                             providerId,
                             modelId,
                             finalLocalPath,
-                            SafetensorCompatibilityPreflightValidator::isSafetensorCheckpointDir,
-                            SafetensorCompatibilityPreflightValidator::isSafetensorWeightFile,
+                            SafetensorArtifactPathPolicy::isSafetensorCheckpointDir,
+                            SafetensorArtifactPathPolicy::isSafetensorWeightFile,
                             System.out::println,
                             System.err::println);
             if (!providerLocalPathResolution.ok()) {
@@ -1568,7 +1547,7 @@ public class RunCommand implements Runnable {
 
     private String routeExecutionProviderId(String provider, String localPath) {
         return RouteExecutionProviderResolver.resolve(
-                provider, localPath, SafetensorCompatibilityPreflightValidator::isSafetensorCheckpointDir, SafetensorCompatibilityPreflightValidator::isSafetensorWeightFile);
+                provider, localPath, SafetensorArtifactPathPolicy::isSafetensorCheckpointDir, SafetensorArtifactPathPolicy::isSafetensorWeightFile);
     }
 
     private int printOnnxDiagnostics(String modelId, String finalLocalPath) {
@@ -1676,6 +1655,18 @@ public class RunCommand implements Runnable {
         return modelRepositoryOptions != null && modelRepositoryOptions.offline();
     }
 
+    private LocalModelIndex.Entry resolveModelPreparationRepositoryFallback(
+            RunModelPreparationResolver.ModelReference reference) {
+        try {
+            return autoPullHfRepositoryForRunIfNeeded(
+                    reference.modelId(), reference.preferredFormat());
+        } catch (Exception repositoryFallbackFailure) {
+            throw new IllegalStateException(
+                    "Failed to resolve the Hugging Face repository fallback",
+                    repositoryFallbackFailure);
+        }
+    }
+
     private LocalModelIndex.Entry autoPullHfRepositoryForRunIfNeeded(String requestedModel, String preferredFormat)
             throws Exception {
         return HuggingFaceRunRepositoryResolver.resolve(
@@ -1694,21 +1685,10 @@ public class RunCommand implements Runnable {
                 LocalModelIndex::refreshFromDisk,
                 System.out::println,
                 System.err::println,
-                progress -> {
-                    if (quietRouteResolutionOutput()) {
-                        return;
-                    }
-                    if (progress.getTotal() > 0) {
-                        System.out.printf("\r  Downloading %s: %3d%% (%d/%d MB)",
-                                ModelSourceResolver.huggingFaceRepositoryId(requestedModel),
-                                progress.getPercentComplete(),
-                                progress.getCompleted() / 1024 / 1024,
-                                progress.getTotal() / 1024 / 1024);
-                    } else {
-                        System.out.printf("\r  %s", progress.getStatus());
-                    }
-                    System.out.flush();
-                });
+                new tech.kayys.aqli.cli.commands.progress.HuggingFacePullProgressRenderer(
+                        ModelSourceResolver.huggingFaceRepositoryId(requestedModel),
+                        quietRouteResolutionOutput(),
+                        System.out));
     }
 
     private Optional<LocalModelIndex.Entry> findLocalIndexEntry(String repoId, String preferredFormat) {
@@ -1761,7 +1741,7 @@ public class RunCommand implements Runnable {
         return DirectSafetensorRoutePolicy.shouldUseDirectRun(
                 currentProvider,
                 checkpointPath,
-                checkpointPath != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(checkpointPath.toString()),
+                checkpointPath != null && SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(checkpointPath.toString()),
                 conversationSessionOptions.sessionId(),
                 textRunOptions.grammar(),
                 prompt,
@@ -1849,7 +1829,8 @@ public class RunCommand implements Runnable {
     }
 
     private Optional<String> findCachedGemma4MobileQatLiteRtPath(String modelRef) {
-        return findSafetensorIndexEntry(modelRef).map(entry -> entry.path);
+        return SafetensorModelSourceResolver.findSafetensorIndexEntry(modelRef)
+                .map(entry -> entry.path);
     }
 
     boolean shouldUseCachedGemma4MobileQatLiteRtRun(boolean providerExplicit) {
@@ -1868,15 +1849,6 @@ public class RunCommand implements Runnable {
                 isSimpleStandaloneTextRun()));
     }
 
-    private Optional<LocalModelIndex.Entry> findSafetensorIndexEntry(String modelRef) {
-        return LocalModelIndexResolver.findExactFormat(
-                modelRef,
-                "safetensor",
-                (reference, preferredFormat) -> preferredFormat == null
-                        ? LocalModelIndex.find(reference)
-                        : LocalModelIndex.find(reference, preferredFormat));
-    }
-
     boolean shouldUseStandaloneGgufRun() {
         return GgufStandaloneRunPolicy.shouldUse(new GgufStandaloneRunPolicy.Request(
                 routeReportOptions.enabled(),
@@ -1885,7 +1857,7 @@ public class RunCommand implements Runnable {
                 GgufRouteAliasPolicy.isProviderAlias(providerId),
                 GgufRouteAliasPolicy.isPluginAlias(pluginId),
                 hasExplicitGgufEngine(),
-                requestsSafetensorModel(),
+                SafetensorModelSourceResolver.requestsSafetensorModel(new SafetensorModelSourceResolver.Request(format, modelDir, modelFile, modelPath, modelId)),
                 explicitLlamaCppEngine(),
                 forceGguf,
                 isGgufFormat(format),
@@ -2023,21 +1995,18 @@ public class RunCommand implements Runnable {
      * @return {@code false} only when a conversion was needed and failed (message already printed)
      */
     private boolean prepareLlamaCppFromLocalSafetensor() {
-        Path checkpoint = localSafetensorCheckpointForConversion();
+        Path checkpoint = SafetensorModelSourceResolver.localCheckpointForConversion(new SafetensorModelSourceResolver.Request(format, modelDir, modelFile, modelPath, modelId));
         if (checkpoint == null) {
             return true;
         }
         try {
-            String requestedType = ggufQuant != null && !ggufQuant.isBlank() ? ggufQuant : ggufOutType;
-            LocalSafetensorGgufConverter.Config config = LocalSafetensorGgufConverter.resolveConfig(
-                    System.getenv(), System.getProperties(), Path.of(System.getProperty("user.home")));
-            LocalSafetensorGgufConverter.Result result = LocalSafetensorGgufConverter.convert(
-                    checkpoint, requestedType, config, line -> {
+            Path convertedGguf = SafetensorGgufConversionCoordinator.convert(
+                    checkpoint, ggufQuant, ggufOutType, line -> {
                         if (!quietRouteResolutionOutput()) {
                             System.err.println(line);
                         }
                     });
-            modelFile = result.gguf().toString();
+            modelFile = convertedGguf.toString();
             modelId = modelFile;
             modelDir = null;
             modelPath = null;
@@ -2053,65 +2022,6 @@ public class RunCommand implements Runnable {
             return false;
         }
     }
-
-    /** The local safetensors checkpoint the user pointed at, or {@code null} if it is not one. */
-    private Path localSafetensorCheckpointForConversion() {
-        for (String ref : new String[] { modelDir, modelFile, modelPath, modelId }) {
-            Path p = RunModelPathPolicy.resolveSafetensorCheckpointPath(ref);
-            if (p != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(p.toString())) {
-                return p;
-            }
-        }
-        if (modelId != null && !modelId.isBlank() && !RunModelPathPolicy.looksLikeGgufPath(modelId)) {
-            try {
-                Optional<LocalModelIndex.Entry> indexed = findSafetensorIndexEntry(modelId);
-                if (indexed.isPresent() && LocalModelIndex.find(modelId, "gguf").isEmpty()) {
-                    Path p = RunModelPathPolicy.resolveSafetensorCheckpointPath(indexed.get().path);
-                    if (p != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(p.toString())) {
-                        return p;
-                    }
-                }
-            } catch (Exception ignored) {
-                // fall through: not an indexed safetensors model
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Cheap, pre-resolution check for "the user pointed at a safetensors model", used so an
-     * explicit {@code --java}/{@code --llamacpp} is not mistaken for a GGUF-only request.
-     * An indexed reference counts only if no GGUF entry exists for it (e.g. {@code hf:org/x-GGUF}
-     * stays on the GGUF path).
-     */
-    private boolean requestsSafetensorModel() {
-        if (format != null && format.toLowerCase(Locale.ROOT).contains("safetensor")) {
-            return true;
-        }
-        if (modelDir != null && !modelDir.isBlank()) {
-            return true;
-        }
-        for (String ref : new String[] { modelFile, modelPath, modelId }) {
-            if (ref == null || ref.isBlank()) {
-                continue;
-            }
-            if (ref.toLowerCase(Locale.ROOT).endsWith(".safetensors") || SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(ref)) {
-                return true;
-            }
-        }
-        if (modelId != null && !modelId.isBlank() && !RunModelPathPolicy.looksLikeGgufPath(modelId)) {
-            try {
-                return findSafetensorIndexEntry(modelId).isPresent()
-                        && LocalModelIndex.find(modelId, "gguf").isEmpty();
-            } catch (Exception ignored) {
-                return false;
-            }
-        }
-        return false;
-    }
-
-
-
 
     private boolean isGgufFormat(String value) {
         return ModelFormatResolver.isGgufFormat(value);

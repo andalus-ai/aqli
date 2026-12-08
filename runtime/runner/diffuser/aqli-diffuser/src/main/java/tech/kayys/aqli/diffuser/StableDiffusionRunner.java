@@ -10,7 +10,7 @@ import java.util.List;
  * Stable Diffusion loader/runner using JDK 25 Foreign Function & Memory API
  * and the Vector API for SIMD-accelerated post-processing.
  *
- * Targets: JDK 25, --enable-preview
+ * Targets: JDK 25 (FFM is finalized; no preview flags required).
  * Native backend: ONNX Runtime (libonnxruntime.so / .dylib / .dll)
  *
  * Pipeline:
