@@ -22,6 +22,8 @@ import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootConfigurationR
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneService;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneResultMapper;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneExecutor;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
@@ -2472,67 +2474,33 @@ public class FeaturesCommand implements Runnable {
             String rawTarget,
             boolean dryRun,
             String backupReason) throws java.io.IOException {
-        Path source = normalize(sourceRoot);
-        Path target = normalize(targetRoot);
+        FeatureLegacyPruneDiscovery.Result<FeatureJarReport> discovery =
+                FeatureLegacyPruneDiscovery.discover(
+                        new FeatureLegacyPruneDiscovery.Request(sourceRoot, targetRoot),
+                        new FeatureLegacyPruneDiscovery.Operations<>(
+                                FeaturesCommand::inspectJar,
+                                report -> report.error() == null || report.error().isBlank(),
+                                FeaturesCommand::isJar));
+        Path source = discovery.sourceRoot();
+        Path target = discovery.targetRoot();
         List<FeatureLegacyPruneOperation> operations = new ArrayList<>();
-        if (source.equals(target)) {
-            operations.add(FeatureLegacyPruneOperation.error(
-                    source,
-                    null,
-                    "same_directory",
+        switch (discovery.status()) {
+            case SAME_DIRECTORY -> operations.add(FeatureLegacyPruneOperation.error(
+                    source, null, "same_directory",
                     "Legacy and preferred extension directories are the same path"));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
-        }
-        if (!Files.exists(source)) {
-            operations.add(FeatureLegacyPruneOperation.skipped(
-                    source,
-                    null,
-                    "source_missing",
-                    "Legacy extension directory does not exist",
-                    null,
-                    null,
-                    List.of()));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
-        }
-        if (!Files.isDirectory(source)) {
-            operations.add(FeatureLegacyPruneOperation.error(
-                    source,
-                    null,
-                    "source_not_directory",
-                    "Legacy extension path is not a directory"));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
-        }
-        if (!Files.isDirectory(target)) {
-            operations.add(FeatureLegacyPruneOperation.skipped(
-                    source,
-                    null,
-                    "target_missing",
-                    "Preferred extension directory does not exist",
-                    null,
-                    null,
-                    List.of()));
-            return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
-        }
-
-        List<FeatureJarReport> preferredJars = installedJars(target).stream()
-                .map(FeaturesCommand::inspectJar)
-                .filter(report -> report.error() == null || report.error().isBlank())
-                .toList();
-        try (var stream = Files.list(source)) {
-            List<Path> legacyJars = stream
-                    .filter(path -> Files.isRegularFile(path) && isJar(path))
-                    .map(FeaturesCommand::normalize)
-                    .sorted()
-                    .toList();
-            for (Path jar : legacyJars) {
-                operations.add(pruneLegacyExtensionJar(
-                        source,
-                        target,
-                        jar,
-                        preferredJars,
-                        rawTarget,
-                        dryRun,
-                        backupReason));
+            case SOURCE_MISSING -> operations.add(FeatureLegacyPruneOperation.skipped(
+                    source, null, "source_missing", "Legacy extension directory does not exist",
+                    null, null, List.of()));
+            case SOURCE_NOT_DIRECTORY -> operations.add(FeatureLegacyPruneOperation.error(
+                    source, null, "source_not_directory", "Legacy extension path is not a directory"));
+            case TARGET_MISSING -> operations.add(FeatureLegacyPruneOperation.skipped(
+                    source, null, "target_missing", "Preferred extension directory does not exist",
+                    null, null, List.of()));
+            case READY -> {
+                for (Path jar : discovery.legacyJars()) {
+                    operations.add(pruneLegacyExtensionJar(
+                            source, target, jar, discovery.preferredJars(), rawTarget, dryRun, backupReason));
+                }
             }
         }
         return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
@@ -2581,18 +2549,34 @@ public class FeaturesCommand implements Runnable {
                                 new FeatureLegacyPruneExecutor.Operations<>(
                                         FeaturesCommand::createFeatureBackup, Files::delete,
                                         FeaturesCommand::removeInstallLockEntry)));
-        FeatureJarReport report = result.source();
-        return switch (result.status()) {
-            case UNREADABLE -> FeatureLegacyPruneOperation.error(sourceJar, null, "unreadable",
-                    "Legacy extension jar is not readable: " + (report == null ? "" : report.error()), report);
-            case TARGET_FILTERED -> FeatureLegacyPruneOperation.skipped(sourceJar, null, "target_filter",
-                    "Legacy jar does not match requested target", report, null, List.of());
-            case NO_PREFERRED_MATCH -> FeatureLegacyPruneOperation.skipped(sourceJar, null, "no_preferred_match",
-                    "No preferred extension jar claims the same identity", report, null, List.of());
-            case ARCHIVED -> FeatureLegacyPruneOperation.archived(sourceJar,
-                    normalize(Path.of(result.match().path())), result.dryRun(), result.backup(),
-                    report, result.match(), result.matchReasons());
-            case FAILED -> FeatureLegacyPruneOperation.error(sourceJar, null, "failed", result.error());
+        FeatureLegacyPruneResultMapper.Outcome<FeatureJarReport, FeatureBackupRecord> outcome =
+                FeatureLegacyPruneResultMapper.map(result);
+        FeatureJarReport report = outcome.source();
+        return switch (outcome.kind()) {
+            case ERROR -> {
+                String message = "failed".equals(outcome.action())
+                        ? outcome.error()
+                        : "Legacy extension jar is not readable: " + (report == null ? "" : report.error());
+                yield FeatureLegacyPruneOperation.error(sourceJar, null, outcome.action(), message, report);
+            }
+            case SKIPPED -> FeatureLegacyPruneOperation.skipped(
+                    sourceJar,
+                    null,
+                    outcome.action(),
+                    "target_filter".equals(outcome.action())
+                            ? "Legacy jar does not match requested target"
+                            : "No preferred extension jar claims the same identity",
+                    report,
+                    null,
+                    outcome.matchReasons());
+            case ARCHIVED -> FeatureLegacyPruneOperation.archived(
+                    sourceJar,
+                    normalize(Path.of(outcome.match().path())),
+                    outcome.dryRun(),
+                    outcome.backup(),
+                    report,
+                    outcome.match(),
+                    outcome.matchReasons());
         };
     }
 
