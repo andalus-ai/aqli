@@ -28,6 +28,10 @@ final class ModelFormatResolver {
         };
     }
 
+    static boolean isSafetensorsFormat(String value) {
+        return "safetensors".equals(canonicalFormat(value));
+    }
+
     static String formatForPath(Path modelPath) {
         if (modelPath == null || modelPath.getFileName() == null) {
             return null;
@@ -96,22 +100,34 @@ final class ModelFormatResolver {
         return "onnx".equals(canonicalFormat(requestedFormat));
     }
 
+    /**
+     * Returns the default provider for a recognized model format or format alias.
+     *
+     * <p>Canonicalization is intentionally shared with the rest of model-source
+     * resolution so aliases such as {@code litertlm} and {@code pt} cannot be
+     * accepted as formats but silently lose their default provider.</p>
+     */
     static String providerForFormat(String format) {
-        if (format == null) {
+        String canonical = canonicalFormat(format);
+        if (canonical == null) {
             return null;
         }
-        return switch (format.trim().toLowerCase(Locale.ROOT)) {
+        return switch (canonical) {
             case "gguf" -> "gguf";
-            case "safetensors", "safetensor" -> "safetensor";
-            case "litert", "task", "tflite" -> "litert";
+            case "safetensors" -> "safetensor";
+            case "litert" -> "litert";
             case "onnx" -> "onnx";
-            case "torchscript", "pytorch" -> "libtorch";
+            case "torchscript" -> "libtorch";
             default -> null;
         };
     }
 
     static String normalizeProvider(String rawProviderId) {
         return ProviderIdentityPolicy.normalize(rawProviderId);
+    }
+
+    static boolean isSafetensorsFormat(String value) {
+        return "safetensors".equals(canonicalFormat(value));
     }
 
     static boolean isGgufFormat(String value) {
