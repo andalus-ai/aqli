@@ -1,6 +1,7 @@
 package tech.kayys.aqli.cli.commands.run.routing;
 
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Locale;
 
@@ -26,6 +27,28 @@ public final class RunModelPathPolicy {
             case "safetensor", "gguf", "native", "litert", "onnx", "libtorch" -> true;
             default -> false;
         };
+    }
+
+    /**
+     * Resolves an existing local path without imposing file-versus-directory policy.
+     *
+     * <p>Callers retain responsibility for deciding whether the path must be a file,
+     * a directory, or either. Relative paths remain relative so explicit-input
+     * resolution can preserve its established absolute-path presentation.</p>
+     *
+     * @param reference user-supplied local path
+     * @return the parsed path when it exists, otherwise {@code null}
+     */
+    public static Path resolveExistingLocalPath(String reference) {
+        if (reference == null || reference.isBlank()) {
+            return null;
+        }
+        try {
+            Path path = Path.of(reference);
+            return Files.exists(path) ? path : null;
+        } catch (InvalidPathException ignored) {
+            return null;
+        }
     }
 
     /**

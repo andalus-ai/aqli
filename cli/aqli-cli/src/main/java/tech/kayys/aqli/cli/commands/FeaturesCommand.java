@@ -22,6 +22,7 @@ import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootConfigurationR
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneService;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneResultMapper;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneExecutor;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
@@ -2548,18 +2549,34 @@ public class FeaturesCommand implements Runnable {
                                 new FeatureLegacyPruneExecutor.Operations<>(
                                         FeaturesCommand::createFeatureBackup, Files::delete,
                                         FeaturesCommand::removeInstallLockEntry)));
-        FeatureJarReport report = result.source();
-        return switch (result.status()) {
-            case UNREADABLE -> FeatureLegacyPruneOperation.error(sourceJar, null, "unreadable",
-                    "Legacy extension jar is not readable: " + (report == null ? "" : report.error()), report);
-            case TARGET_FILTERED -> FeatureLegacyPruneOperation.skipped(sourceJar, null, "target_filter",
-                    "Legacy jar does not match requested target", report, null, List.of());
-            case NO_PREFERRED_MATCH -> FeatureLegacyPruneOperation.skipped(sourceJar, null, "no_preferred_match",
-                    "No preferred extension jar claims the same identity", report, null, List.of());
-            case ARCHIVED -> FeatureLegacyPruneOperation.archived(sourceJar,
-                    normalize(Path.of(result.match().path())), result.dryRun(), result.backup(),
-                    report, result.match(), result.matchReasons());
-            case FAILED -> FeatureLegacyPruneOperation.error(sourceJar, null, "failed", result.error());
+        FeatureLegacyPruneResultMapper.Outcome<FeatureJarReport, FeatureBackupRecord> outcome =
+                FeatureLegacyPruneResultMapper.map(result);
+        FeatureJarReport report = outcome.source();
+        return switch (outcome.kind()) {
+            case ERROR -> {
+                String message = "failed".equals(outcome.action())
+                        ? outcome.error()
+                        : "Legacy extension jar is not readable: " + (report == null ? "" : report.error());
+                yield FeatureLegacyPruneOperation.error(sourceJar, null, outcome.action(), message, report);
+            }
+            case SKIPPED -> FeatureLegacyPruneOperation.skipped(
+                    sourceJar,
+                    null,
+                    outcome.action(),
+                    "target_filter".equals(outcome.action())
+                            ? "Legacy jar does not match requested target"
+                            : "No preferred extension jar claims the same identity",
+                    report,
+                    null,
+                    outcome.matchReasons());
+            case ARCHIVED -> FeatureLegacyPruneOperation.archived(
+                    sourceJar,
+                    normalize(Path.of(outcome.match().path())),
+                    outcome.dryRun(),
+                    outcome.backup(),
+                    report,
+                    outcome.match(),
+                    outcome.matchReasons());
         };
     }
 
