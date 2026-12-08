@@ -25,9 +25,9 @@ import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionServ
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootConfigurationResolver;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureIdentityMatcher;
-import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneService;
-import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneResultMapper;
-import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneDiscovery;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureMigrationIdentityClaims;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyMigrationService;
+import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneDecisionPolicy;
 import tech.kayys.aqli.cli.commands.features.migration.FeatureLegacyPruneExecutor;
 import tech.kayys.aqli.cli.commands.features.identity.FeatureArtifactTargetMatcher;
 import tech.kayys.aqli.cli.commands.features.install.FeatureInstallLockStore;
