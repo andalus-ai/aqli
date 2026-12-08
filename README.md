@@ -66,7 +66,8 @@ flowchart TD
 
 ## Requirements
 
-- JDK 25 for the documented baseline.
+- JDK 25 for the documented baseline. See the [Java compatibility and JDK readiness policy](docs/JDK_COMPATIBILITY.md).
+
 - The Gradle Wrapper included in the repository.
 - macOS/Apple Silicon for Metal-specific paths, or a supported Linux/CPU/CUDA setup for those paths.
 - GraalVM 25 only if building the native-image CLI.

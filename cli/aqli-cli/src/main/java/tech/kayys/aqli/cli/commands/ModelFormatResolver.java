@@ -74,7 +74,6 @@ final class ModelFormatResolver {
                 || normalized.contains("_onnx_");
     }
 
-
     static boolean shouldPreferOnnxResolution(String requestedModel, String requestedFormat, String requestedProvider) {
         if (isOnnxFormat(requestedFormat) || isOnnxProvider(requestedProvider)) {
             return true;
@@ -101,6 +100,13 @@ final class ModelFormatResolver {
         return "onnx".equals(canonicalFormat(requestedFormat));
     }
 
+    /**
+     * Returns the default provider for a recognized model format or format alias.
+     *
+     * <p>Canonicalization is intentionally shared with the rest of model-source
+     * resolution so aliases such as {@code litertlm} and {@code pt} cannot be
+     * accepted as formats but silently lose their default provider.</p>
+     */
     static String providerForFormat(String format) {
         String canonical = canonicalFormat(format);
         if (canonical == null) {
