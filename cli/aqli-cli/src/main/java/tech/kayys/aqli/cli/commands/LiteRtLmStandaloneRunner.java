@@ -975,7 +975,6 @@ public final class LiteRtLmStandaloneRunner {
                     System.getProperty("aqli.litert.fast_run.heap", "8g")));
             command.add("-XX:MaxDirectMemorySize=" + System.getProperty("aqli.litert.fast_run.daemon_direct_memory", "24g"));
             addDaemonCrashDiagnostics(command);
-            command.add("--enable-preview");
             command.add("--add-modules");
             command.add("jdk.incubator.vector");
             command.add("--enable-native-access=ALL-UNNAMED");
