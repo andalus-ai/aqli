@@ -123,17 +123,7 @@ final class ModelFormatResolver {
     }
 
     static String normalizeProvider(String rawProviderId) {
-        if (rawProviderId == null) {
-            return null;
-        }
-        String trimmed = rawProviderId.trim();
-        if (trimmed.isEmpty()) {
-            return trimmed;
-        }
-        return switch (trimmed.toLowerCase(Locale.ROOT)) {
-            case "torch", "torchscript", "pytorch" -> "libtorch";
-            default -> trimmed.toLowerCase(Locale.ROOT);
-        };
+        return ProviderIdentityPolicy.normalize(rawProviderId);
     }
 
     static boolean isSafetensorsFormat(String value) {
@@ -145,6 +135,6 @@ final class ModelFormatResolver {
     }
 
     static boolean isOnnxProvider(String value) {
-        return value != null && "onnx".equalsIgnoreCase(value.trim());
+        return ProviderIdentityPolicy.is(value, "onnx");
     }
 }
