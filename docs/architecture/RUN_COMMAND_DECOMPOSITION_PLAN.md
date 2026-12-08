@@ -243,12 +243,13 @@ Use curated deployment compositions (initial candidates: text-only, text-plus-au
 - Added focused tests for known totals, unknown totals, and quiet mode.
 - Validation has not been run in this environment.
 
+ 
+### Latest completed model-preparation outcome audit — preserve CLI ownership
 
-### Latest model-index lookup audit — shared storage access, separate policies
-
-- Audited `RunCommand`, `LocalModelIndexInputResolver`, `LocalModelIndexResolver`, and `SafetensorModelSourceResolver` on the current main baseline.
-- Kept the two resolution contracts distinct: general model input uses exact-reference metadata (including disabled entries) before checking artifact availability; Safetensors discovery requires a usable existing artifact and exact-format fallback semantics.
-- Centralized only the low-level `LocalModelIndex.find(reference, format)` dispatch in `LocalModelIndexResolver.lookup`, and reused it from both source resolvers. The Safetensors-vs-GGUF conflict check now also uses the exact-reference resolver rather than bypassing the shared lookup boundary.
-- Explicit path precedence remains unchanged: `RunCommand` resolves explicit model file/directory/path inputs before consulting the local index.
-- Provider inference still runs only for non-explicit providers; format inference still runs only when no format was supplied. Disabled-entry reporting and normal SDK fallback remain unchanged.
-- This is a narrow CLI consolidation; it does not move Picocli policy or model-source behavior into the SDK. Validation has not been run in this environment.
+- Audited every production caller of `RunModelPreparationResolver.resolve`: the current command has one call site.
+- The caller owns terminal presentation and process flow: it prints notices, prints a prefixed error to stderr, returns on error, and separately returns when `stopExecution` is set.
+- These are CLI-specific effects, not reusable outcome policy. Extracting a separate result renderer or generic error mapper would add an abstraction for a single five-line call site without creating a meaningful reuse or dependency boundary.
+- Keep the resolver's structured result as the seam; keep terminal output and command termination in `RunCommand`. Revisit only if another transport/CLI command consumes the same preparation outcome.
+- Corrected the resolver's recovery boundary: only SDK preparation exceptions enter recovery; fallback failures are not retried, and compatibility-check failures are not misclassified as preparation failures.
+- Added focused regression tests for successful recovery, one-attempt fallback failure, and compatibility-check isolation.
+- Validation has not been run in this environment.
