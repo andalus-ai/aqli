@@ -16,7 +16,11 @@ import tech.kayys.aqli.cli.commands.features.packaging.ExtensionPackageReader;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureCollisionScanner;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorTerminalPrinter;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorReportMapper;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorReportAssembler;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorSummary;
 import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRootReport;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
+import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureLegacyMigrationReport;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootInspectionService;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureRootConfigurationResolver;
 import tech.kayys.aqli.cli.commands.features.discovery.FeatureManifestDiscovery;
@@ -81,7 +85,7 @@ import java.util.zip.ZipFile;
                 FeaturesCommand.Init.class,
                 FeaturesCommand.Kinds.class,
                 FeaturesCommand.Index.class,
-                FeaturesCommand.Doctor.class,
+                DoctorCommand.class,
                 FeaturesCommand.Inspect.class,
                 FeaturesCommand.Install.class,
                 FeaturesCommand.Migrate.class,
@@ -640,89 +644,6 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    @Command(name = "doctor", mixinStandardHelpOptions = true,
-            description = "Validate runtime extension paths and return a CI-friendly status code")
-    public static class Doctor implements Callable<Integer> {
-        @Option(names = { "--path", "--dir", "--plugin-dir" }, split = ",",
-                description = "Additional extension jar or directory path to inspect")
-        List<String> featurePaths = new ArrayList<>();
-
-        @Option(names = { "--strict" }, description = "Return non-zero for warnings as well as errors")
-        boolean strict;
-
-        @Option(names = { "--json" }, description = "Print doctor report as JSON")
-        boolean json;
-
-        @Option(names = { "--repair" }, description = "Refresh feature install locks and remove stale lock entries")
-        boolean repair;
-
-        @Option(names = { "--dry-run" }, description = "Preview --repair changes without writing lockfiles")
-        boolean dryRun;
-
-        @Override
-        public Integer call() {
-            try {
-                if (dryRun && !repair) {
-                    throw new IllegalArgumentException("--dry-run is only valid with --repair");
-                }
-                List<Path> roots = runtimeFeatureRoots(featurePaths);
-                FeatureDoctorReport report = inspectFeatureRoots(roots);
-                FeatureLegacyPruneReport legacyMigration = inspectLegacyMigrationStatus();
-                FeatureRepairReport repairReport = null;
-                if (repair) {
-                    repairReport = repairInstallLocks(roots, dryRun);
-                    if (!dryRun) {
-                        report = inspectFeatureRoots(roots);
-                    }
-                }
-                FeatureDoctorSummary summary = report.validationSummary(strict);
-                if (json) {
-                    Map<String, Object> result = new LinkedHashMap<>();
-                    result.put("action", "doctor");
-                    result.put("strict", strict);
-                    result.put("repair_requested", repair);
-                    result.put("dry_run", dryRun);
-                    if (repairReport != null) {
-                        result.put("repair", repairReport.toMap());
-                    }
-                    result.put("doctor", report.toMap(strict));
-                    result.put("legacy_migration", legacyMigration.toStatusMap());
-                    printObjectJson(result);
-                } else {
-                    if (repairReport != null) {
-                        printRepair(repairReport);
-                        System.out.println();
-                    }
-                    printDoctor(report, strict);
-                    printLegacyMigrationStatus(legacyMigration);
-                    System.out.printf("%nSummary: %d root(s), %d jar(s), %d ok, %d warning, %d error, %d collision(s), %d ignored legacy path setting(s), %d plugin-ready, %d plugin-not-ready, tokenizer-lock %d ok/%d missing/%d stale%n",
-                            summary.roots(),
-                            summary.jars(),
-                            summary.ok(),
-                            summary.warning(),
-                            summary.error(),
-                            summary.collisions(),
-                            summary.ignoredLegacyPaths(),
-                            summary.pluginInstallReady(),
-                            summary.pluginInstallNotReady(),
-                            summary.tokenizerLockOk(),
-                            summary.tokenizerLockMissing(),
-                            summary.tokenizerLockStale());
-                }
-                if (repairReport != null && repairReport.hasErrors()) {
-                    return 1;
-                }
-                return summary.exitCode();
-            } catch (Exception e) {
-                if (json) {
-                    printErrorJson("doctor", e.getMessage());
-                } else {
-                    System.err.println("Failed to inspect extension paths: " + e.getMessage());
-                }
-                return 1;
-            }
-        }
-    }
 
     @Command(name = "install", mixinStandardHelpOptions = true,
             description = "Install an extension jar or package into Aqli's runtime extension directory")
@@ -989,7 +910,7 @@ public class FeaturesCommand implements Runnable {
             try {
                 Path source = legacyInstallDirectory(sourceDir);
                 Path preferred = installDirectory(targetDir);
-                FeatureLegacyPruneReport report = pruneLegacyExtensions(source, preferred, target, dryRun);
+                FeatureLegacyMigrationReport report = pruneLegacyExtensions(source, preferred, target, dryRun);
                 if (json) {
                     printObjectJson(report.toMap());
                 } else {
@@ -1031,7 +952,7 @@ public class FeaturesCommand implements Runnable {
             try {
                 Path source = legacyInstallDirectory(sourceDir);
                 Path preferred = installDirectory(targetDir);
-                FeatureLegacyPruneReport report = pruneLegacyExtensions(
+                FeatureLegacyMigrationReport report = pruneLegacyExtensions(
                         source,
                         preferred,
                         target,
@@ -1865,7 +1786,7 @@ public class FeaturesCommand implements Runnable {
         return inspectFeatureRoots(configuredFeatureRoots(configuredRoots));
     }
 
-    private static FeatureDoctorReport inspectFeatureRoots(List<Path> roots) {
+    static FeatureDoctorReport inspectFeatureRoots(List<Path> roots) {
         FeatureRootInspectionService.Result<FeatureJarReport> result = FeatureRootInspectionService.inspect(
                 roots,
                 FeaturesCommand::isJar,
@@ -2082,29 +2003,36 @@ public class FeaturesCommand implements Runnable {
     }
 
     private static FeatureCollisionScanner.Report detectFeatureCollisions(List<FeatureJarReport> jars) {
-        List<FeatureCollisionScanner.JarClaims> inputs = new ArrayList<>();
-        for (FeatureJarReport jar : jars == null ? List.<FeatureJarReport>of() : jars) {
-            if (jar == null || jar.error() != null && !jar.error().isBlank()) continue;
-            Map<String, Object> manifest = jar.manifest();
-            List<FeatureCollisionScanner.CapabilityClaim> capabilities = new ArrayList<>();
-            int index = 0;
-            for (Map<String, Object> capability : manifestCapabilities(manifest)) {
-                String source = firstNonBlank(manifestValue(capability, "_manifest_source"), "capabilities");
-                String kind = manifestCapabilityKind(capability);
-                String claimSource = source + "[" + index + "]" + (kind.isBlank() ? "" : ":" + kind);
-                capabilities.add(new FeatureCollisionScanner.CapabilityClaim(
-                        manifestValue(capability, "id"), kind,
-                        manifestValue(capability, "class"), manifestValue(capability, "provider"), claimSource));
-                index++;
-            }
-            inputs.add(new FeatureCollisionScanner.JarClaims(
-                    jar.path(), manifestValue(manifest, "id"), jar.providers(),
-                    jar.adapterProviders(), jar.modelFamilyProviders(), capabilities));
-        }
-        return FeatureCollisionScanner.scan(inputs, SERVICE_ENTRY, ADAPTER_SERVICE_ENTRY, MODEL_FAMILY_SERVICE_ENTRY);
+        List<FeatureCollisionScanner.JarClaims> claims = (jars == null ? List.<FeatureJarReport>of() : jars)
+                .stream()
+                .map(FeaturesCommand::collisionClaims)
+                .filter(claim -> claim != null)
+                .toList();
+        return FeatureCollisionScanner.scan(claims, SERVICE_ENTRY, ADAPTER_SERVICE_ENTRY, MODEL_FAMILY_SERVICE_ENTRY);
     }
 
-    private static FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
+    private static FeatureCollisionScanner.JarClaims collisionClaims(FeatureJarReport jar) {
+        if (jar == null || jar.error() != null && !jar.error().isBlank()) {
+            return null;
+        }
+        Map<String, Object> manifest = jar.manifest();
+        List<FeatureCollisionScanner.CapabilityClaim> capabilities = new ArrayList<>();
+        int index = 0;
+        for (Map<String, Object> capability : manifestCapabilities(manifest)) {
+            String source = firstNonBlank(manifestValue(capability, "_manifest_source"), "capabilities");
+            String kind = manifestCapabilityKind(capability);
+            String claimSource = source + "[" + index + "]" + (kind.isBlank() ? "" : ":" + kind);
+            capabilities.add(new FeatureCollisionScanner.CapabilityClaim(
+                    manifestValue(capability, "id"), kind,
+                    manifestValue(capability, "class"), manifestValue(capability, "provider"), claimSource));
+            index++;
+        }
+        return new FeatureCollisionScanner.JarClaims(
+                jar.path(), manifestValue(manifest, "id"), jar.providers(),
+                jar.adapterProviders(), jar.modelFamilyProviders(), capabilities);
+    }
+
+    static FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
         FeatureInstallLockRepairService.Report report = FeatureInstallLockRepairService.repair(
                 roots,
                 dryRun,
@@ -2117,8 +2045,8 @@ public class FeaturesCommand implements Runnable {
                 },
                 FeatureSourcePackageProvenanceEnricher::enrich,
                 runtimeCompatibilityContext().toMap());
-        List<FeatureRepairOperation> operations = report.operations().stream()
-                .map(operation -> new FeatureRepairOperation(
+        List<FeatureRepairReport.Operation> operations = report.operations().stream()
+                .map(operation -> new FeatureRepairReport.Operation(
                         operation.root().toString(),
                         operation.path().toString(),
                         operation.action(),
@@ -2460,7 +2388,7 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private static FeatureLegacyPruneReport pruneLegacyExtensions(
+    private static FeatureLegacyMigrationReport pruneLegacyExtensions(
             Path sourceRoot,
             Path targetRoot,
             String rawTarget,
@@ -2468,7 +2396,7 @@ public class FeaturesCommand implements Runnable {
         return pruneLegacyExtensions(sourceRoot, targetRoot, rawTarget, dryRun, "prune-legacy");
     }
 
-    private static FeatureLegacyPruneReport pruneLegacyExtensions(
+    private static FeatureLegacyMigrationReport pruneLegacyExtensions(
             Path sourceRoot,
             Path targetRoot,
             String rawTarget,
@@ -2506,7 +2434,7 @@ public class FeaturesCommand implements Runnable {
         return new FeatureLegacyPruneReport(source, target, rawTarget, dryRun, operations);
     }
 
-    private static FeatureLegacyPruneReport inspectLegacyMigrationStatus() {
+    static FeatureLegacyMigrationReport inspectLegacyMigrationStatus() {
         Path source = null;
         Path target = null;
         try {
@@ -2516,7 +2444,7 @@ public class FeaturesCommand implements Runnable {
         } catch (Exception e) {
             Path resolvedSource = source == null ? normalize(Path.of(".", ".aqli", "features")) : source;
             Path resolvedTarget = target == null ? normalize(Path.of(".", ".aqli", "extensions")) : target;
-            return new FeatureLegacyPruneReport(
+            return legacyMigrationReport(
                     resolvedSource,
                     resolvedTarget,
                     "",
@@ -3310,54 +3238,6 @@ public class FeaturesCommand implements Runnable {
                 jar.manifestError());
     }
 
-    private static void printLegacyMigrationStatus(FeatureLegacyPruneReport report) {
-        if (report == null || !report.shouldPrintMigrationStatus()) {
-            return;
-        }
-        FeatureLegacyPruneSummary summary = report.summary();
-        System.out.println("Legacy migration:");
-        System.out.printf("  source    %s (migration-only, not a runtime extension path)%n", report.sourceRoot());
-        if (summary.wouldArchive() > 0) {
-            System.out.printf("  info      %d legacy jar(s) are already represented in %s%n",
-                    summary.wouldArchive(), report.targetRoot());
-            System.out.println("  next      aqli extensions finalize-migration --dry-run");
-        }
-        int unpaired = report.unpairedLegacyJarCount();
-        if (unpaired > 0) {
-            System.out.printf("  info      %d legacy jar(s) are not installed in %s%n",
-                    unpaired, report.targetRoot());
-            System.out.println("  next      aqli extensions migrate --dry-run");
-        }
-        if (summary.error() > 0) {
-            System.out.printf("  warning   %d legacy migration issue(s) need attention%n", summary.error());
-        }
-    }
-
-    private static void printRepair(FeatureRepairReport report) {
-        FeatureRepairSummary summary = report.summary();
-        System.out.println("Extension Lock Repair");
-        System.out.println("---------------------");
-        System.out.printf("%s: %d operation(s), %d changed, %d unchanged, %d skipped, %d error%n",
-                report.dryRun() ? "Dry run" : "Applied",
-                summary.operations(),
-                summary.changed(),
-                summary.unchanged(),
-                summary.skipped(),
-                summary.error());
-        for (FeatureRepairOperation operation : report.operations()) {
-            if ("unchanged".equals(operation.status())) {
-                continue;
-            }
-            System.out.printf("  %-12s %-18s %s%n",
-                    operation.status(),
-                    operation.action(),
-                    operation.path());
-            if (operation.message() != null && !operation.message().isBlank()) {
-                System.out.printf("    %s%n", operation.message());
-            }
-        }
-    }
-
     private static void printMigration(FeatureMigrationReport report) {
         FeatureMigrationSummary summary = report.summary();
         System.out.println("Extension Migration");
@@ -3392,16 +3272,16 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private static void printLegacyPrune(FeatureLegacyPruneReport report) {
+    private static void printLegacyPrune(FeatureLegacyMigrationReport report) {
         printLegacyArchiveReport(report, "Legacy Extension Prune", "----------------------");
     }
 
-    private static void printFinalizeMigration(FeatureLegacyPruneReport report) {
+    private static void printFinalizeMigration(FeatureLegacyMigrationReport report) {
         printLegacyArchiveReport(report, "Extension Migration Finalize", "----------------------------");
     }
 
-    private static void printLegacyArchiveReport(FeatureLegacyPruneReport report, String title, String rule) {
-        FeatureLegacyPruneSummary summary = report.summary();
+    private static void printLegacyArchiveReport(FeatureLegacyMigrationReport report, String title, String rule) {
+        FeatureLegacyMigrationReport.Summary summary = report.summary();
         System.out.println(title);
         System.out.println(rule);
         System.out.printf("From: %s%n", report.sourceRoot());
@@ -3420,7 +3300,7 @@ public class FeaturesCommand implements Runnable {
             System.out.println("No legacy extension jars found.");
             return;
         }
-        for (FeatureLegacyPruneOperation operation : report.operations()) {
+        for (FeatureLegacyMigrationReport.Operation operation : report.operations()) {
             System.out.printf("  %-14s %-18s %s%n",
                     operation.status(),
                     operation.action(),
@@ -3435,7 +3315,7 @@ public class FeaturesCommand implements Runnable {
                 System.out.printf("    matches: %s%n", String.join(", ", operation.matchReasons()));
             }
             if (operation.backup() != null) {
-                System.out.printf("    backup: %s%n", operation.backup().path());
+                System.out.printf("    backup: %s%n", operation.backup().getOrDefault("path", ""));
             } else if (operation.wouldBackup()) {
                 System.out.println("    backup: would create rollback backup before archiving legacy jar");
             }
@@ -3990,7 +3870,7 @@ public class FeaturesCommand implements Runnable {
         return value.substring(0, Math.max(0, width - 3)) + "...";
     }
 
-    private static void printObjectJson(Map<String, Object> value) {
+    static void printObjectJson(Map<String, Object> value) {
         try {
             System.out.println(objectJson(value));
         } catch (Exception e) {
@@ -4004,7 +3884,7 @@ public class FeaturesCommand implements Runnable {
                 .writeValueAsString(value);
     }
 
-    private static void printErrorJson(String action, String error) {
+    static void printErrorJson(String action, String error) {
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("action", action);
         value.put("error", error == null ? "" : error);
@@ -4184,7 +4064,7 @@ public class FeaturesCommand implements Runnable {
         }
     }
 
-    private record FeatureDoctorReport(
+    record FeatureDoctorReport(
             List<FeatureRootReport> roots,
             List<FeatureJarReport> jars) {
         Map<String, Object> toMap() {
@@ -4192,52 +4072,69 @@ public class FeaturesCommand implements Runnable {
         }
 
         Map<String, Object> toMap(boolean strict) {
+            FeatureDoctorReportAssembler.Result assembled = assemble(strict);
             return FeatureDoctorReportMapper.toMap(
                     runtimeCompatibilityContext().toMap(),
                     roots.stream().map(FeatureRootReport::toMap).toList(),
-                    validationSummary(strict).toMap(),
-                    collisionReport().toMap(),
-                    jars.stream().map(jar -> jarWithValidation(jar, strict)).toList());
+                    assembled.summary(),
+                    assembled.collisions().toMap(),
+                    assembled.jars());
         }
 
-        private Map<String, Object> jarWithValidation(FeatureJarReport jar, boolean strict) {
-            Map<String, Object> value = jar.toMap();
-            value.put("validation", validateJar(jar, strict).toMap());
-            return value;
-        }
-
-        private FeatureDoctorSummary validationSummary(boolean strict) {
-            List<FeatureDoctorSummaryCalculator.JarStatus> jarStatuses = jars.stream()
-                    .map(jar -> new FeatureDoctorSummaryCalculator.JarStatus(
-                            validateJar(jar, strict).status(),
-                            modelFamilyOnly(jar),
-                            modelFamilyPluginInstallReadinessErrors(jar).isEmpty(),
-                            tokenizerInstallLockStatus(jar)))
-                    .toList();
-            FeatureDoctorSummaryCalculator.Summary summary = FeatureDoctorSummaryCalculator.calculate(
-                    roots.size(),
-                    jarStatuses,
-                    collisionReport().items().size(),
-                    runtimeCompatibilityContext().ignoredLegacyExtensionPaths().size(),
-                    strict);
-            return new FeatureDoctorSummary(
-                    summary.roots(),
-                    summary.jars(),
-                    summary.ok(),
-                    summary.warning(),
-                    summary.error(),
-                    summary.collisions(),
-                    summary.ignoredLegacyPaths(),
-                    summary.pluginInstallCandidates(),
-                    summary.pluginInstallReady(),
-                    summary.pluginInstallNotReady(),
-                    summary.tokenizerLockOk(),
-                    summary.tokenizerLockMissing(),
-                    summary.tokenizerLockStale());
-        }
-
-        private FeatureCollisionScanner.Report collisionReport() {
+        FeatureCollisionScanner.Report collisionReport() {
             return detectFeatureCollisions(jars);
+        }
+
+        FeatureDoctorSummary validationSummary(boolean strict) {
+            Map<String, Object> summary = assemble(strict).summary();
+            return new FeatureDoctorSummary(
+                    summaryCount(summary, "roots"),
+                    summaryCount(summary, "jars"),
+                    summaryCount(summary, "ok"),
+                    summaryCount(summary, "warning"),
+                    summaryCount(summary, "error"),
+                    summaryCount(summary, "collisions"),
+                    summaryCount(summary, "ignored_legacy_paths"),
+                    summaryCount(summary, "plugin_install_candidates"),
+                    summaryCount(summary, "plugin_install_ready"),
+                    summaryCount(summary, "plugin_install_not_ready"),
+                    summaryCount(summary, "tokenizer_lock_ok"),
+                    summaryCount(summary, "tokenizer_lock_missing"),
+                    summaryCount(summary, "tokenizer_lock_stale"));
+        }
+
+        private int summaryCount(Map<String, Object> summary, String key) {
+            Object value = summary.get(key);
+            return value instanceof Number number ? number.intValue() : 0;
+        }
+
+        private FeatureDoctorReportAssembler.Result assemble(boolean strict) {
+            List<FeatureDoctorReportAssembler.JarFacts> facts = jars.stream()
+                    .map(jar -> {
+                        FeatureJarValidation validation = validateJar(jar, strict);
+                        boolean pluginCandidate = modelFamilyOnly(jar);
+                        boolean pluginReady = !pluginCandidate
+                                || modelFamilyPluginInstallReadinessErrors(jar).isEmpty();
+                        Map<String, Object> jarMap = jar.toMap();
+                        return new FeatureDoctorReportAssembler.JarFacts(
+                                jarMap,
+                                validation.toMap(),
+                                validation.status(),
+                                pluginCandidate,
+                                pluginReady,
+                                tokenizerInstallLockStatus(jar),
+                                collisionClaims(jar));
+                    })
+                    .toList();
+            FeatureRuntimeContext runtime = runtimeCompatibilityContext();
+            return FeatureDoctorReportAssembler.assemble(
+                    roots.size(),
+                    runtime.ignoredLegacyExtensionPaths().size(),
+                    strict,
+                    SERVICE_ENTRY,
+                    ADAPTER_SERVICE_ENTRY,
+                    MODEL_FAMILY_SERVICE_ENTRY,
+                    facts);
         }
     }
 
@@ -4421,133 +4318,6 @@ public class FeaturesCommand implements Runnable {
             List<String> reasons) {
     }
 
-    private record FeatureLegacyPruneReport(
-            Path sourceRoot,
-            Path targetRoot,
-            String target,
-            boolean dryRun,
-            List<FeatureLegacyPruneOperation> operations) {
-        FeatureLegacyPruneSummary summary() {
-            int archived = 0;
-            int wouldArchive = 0;
-            int skipped = 0;
-            int error = 0;
-            for (FeatureLegacyPruneOperation operation : operations) {
-                String status = operation.status();
-                if ("archived".equals(status)) {
-                    archived++;
-                } else if ("would_archive".equals(status)) {
-                    wouldArchive++;
-                } else if ("skipped".equals(status)) {
-                    skipped++;
-                } else if ("error".equals(status)) {
-                    error++;
-                }
-            }
-            return new FeatureLegacyPruneSummary(operations.size(), archived, wouldArchive, skipped, error);
-        }
-
-        boolean hasErrors() {
-            return summary().error() > 0;
-        }
-
-        boolean shouldPrintMigrationStatus() {
-            FeatureLegacyPruneSummary summary = summary();
-            return summary.wouldArchive() > 0 || summary.error() > 0 || unpairedLegacyJarCount() > 0;
-        }
-
-        int unpairedLegacyJarCount() {
-            int count = 0;
-            for (FeatureLegacyPruneOperation operation : operations) {
-                if ("skipped".equals(operation.status())
-                        && "no_preferred_match".equals(operation.action())
-                        && operation.hasLegacyJar()) {
-                    count++;
-                }
-            }
-            return count;
-        }
-
-        Map<String, Object> toStatusMap() {
-            FeatureLegacyPruneSummary summary = summary();
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("source_root", sourceRoot.toString());
-            value.put("target_root", targetRoot.toString());
-            value.put("runtime_scanned", false);
-            value.put("status", migrationStatus());
-            value.put("summary", summary.toMap());
-            value.put("unpaired_legacy_jars", unpairedLegacyJarCount());
-            value.put("next_step", migrationNextStep());
-            value.put("operations", operations.stream()
-                    .filter(FeatureLegacyPruneOperation::hasLegacyJar)
-                    .map(FeatureLegacyPruneOperation::toStatusMap)
-                    .toList());
-            return value;
-        }
-
-        private String migrationStatus() {
-            FeatureLegacyPruneSummary summary = summary();
-            if (summary.error() > 0) {
-                return "needs_attention";
-            }
-            if (summary.wouldArchive() > 0) {
-                return "cleanup_available";
-            }
-            if (unpairedLegacyJarCount() > 0) {
-                return "migration_available";
-            }
-            return "clean";
-        }
-
-        private String migrationNextStep() {
-            FeatureLegacyPruneSummary summary = summary();
-            if (summary.error() > 0) {
-                return "Inspect the legacy migration issue, then rerun aqli extensions migrate --dry-run.";
-            }
-            if (summary.wouldArchive() > 0) {
-                return "aqli extensions finalize-migration --dry-run";
-            }
-            if (unpairedLegacyJarCount() > 0) {
-                return "aqli extensions migrate --dry-run";
-            }
-            return "";
-        }
-
-        Map<String, Object> toMap() {
-            return toMap("prune-legacy");
-        }
-
-        Map<String, Object> toMap(String action) {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("action", action == null || action.isBlank() ? "prune-legacy" : action);
-            value.put("source_root", sourceRoot.toString());
-            value.put("target_root", targetRoot.toString());
-            value.put("target", target == null ? "" : target);
-            value.put("dry_run", dryRun);
-            value.put("lockfile", installLockPath(sourceRoot).toString());
-            value.put("summary", summary().toMap());
-            value.put("operations", operations.stream().map(FeatureLegacyPruneOperation::toMap).toList());
-            return value;
-        }
-    }
-
-    private record FeatureLegacyPruneSummary(
-            int operations,
-            int archived,
-            int wouldArchive,
-            int skipped,
-            int error) {
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("operations", operations);
-            value.put("archived", archived);
-            value.put("would_archive", wouldArchive);
-            value.put("skipped", skipped);
-            value.put("error", error);
-            return value;
-        }
-    }
-
     private record FeatureLegacyPruneOperation(
             String source,
             String matched,
@@ -4629,51 +4399,6 @@ public class FeaturesCommand implements Runnable {
                     List.of());
         }
 
-        Map<String, Object> toMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("source", source);
-            value.put("matched", matched);
-            value.put("action", action);
-            value.put("status", status);
-            if (message != null && !message.isBlank()) {
-                value.put("message", message);
-            }
-            value.put("backup_created", backupCreated);
-            value.put("would_backup", wouldBackup);
-            if (backup != null) {
-                value.put("backup", backup.toMap());
-            }
-            if (jar != null) {
-                value.put("jar", jar.toMap());
-            }
-            if (matchedJar != null) {
-                value.put("matched_jar", matchedJar.toMap());
-            }
-            if (matchReasons != null && !matchReasons.isEmpty()) {
-                value.put("match_reasons", matchReasons);
-            }
-            return value;
-        }
-
-        boolean hasLegacyJar() {
-            return jar != null || "would_archive".equals(status) || "archived".equals(status)
-                    || "no_preferred_match".equals(action) || "unreadable".equals(action);
-        }
-
-        Map<String, Object> toStatusMap() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("source", source);
-            value.put("matched", matched);
-            value.put("action", action);
-            value.put("status", status);
-            if (message != null && !message.isBlank()) {
-                value.put("message", message);
-            }
-            if (matchReasons != null && !matchReasons.isEmpty()) {
-                value.put("match_reasons", matchReasons);
-            }
-            return value;
-        }
     }
 
     private record FeatureMigrationReport(
