@@ -81,13 +81,14 @@ final class RunModelPreparationResolver {
                 ? options.ggufQuant()
                 : (options.ggufOutType() != null ? options.ggufOutType() : "Q4_K_M");
 
+        ModelResolution resolution;
         try {
             String requestedReference = options.requestedModelRef() != null
                     ? options.requestedModelRef()
                     : modelId;
             boolean forceHuggingFaceRefresh = options.forceRepositoryRefresh()
                     && ModelSourceResolver.huggingFaceRepositoryId(requestedReference) != null;
-            ModelResolution resolution = forceHuggingFaceRefresh
+            resolution = forceHuggingFaceRefresh
                     ? new ModelResolution(modelId, null, null)
                     : runtime.prepareModel(
                             modelId,
@@ -97,15 +98,21 @@ final class RunModelPreparationResolver {
                             quant,
                             options.fallbackModelIds(),
                             progressCallback);
+        } catch (Exception preparationFailure) {
+            return recoverFromPreparationFailure(
+                    options, repositoryFallback, modelId, format, providerId,
+                    providerInference, formatInference, notices, preparationFailure);
+        }
 
-            modelId = resolution.getModelId();
-            if (resolution.getLocalPath() != null) {
-                localPath = resolution.getLocalPath();
-                localModelResolved = true;
-                notices.add("Model ready at: " + displayPath(localPath));
-            }
+        modelId = resolution.getModelId();
+        if (resolution.getLocalPath() != null) {
+            localPath = resolution.getLocalPath();
+            localModelResolved = true;
+            notices.add("Model ready at: " + displayPath(localPath));
+        }
 
-            if (!localModelResolved) {
+        if (!localModelResolved) {
+            try {
                 RunModelPreparationFallbackResolver.Result fallback =
                         RunModelPreparationFallbackResolver.resolve(
                                 options, repositoryFallback, modelId, format, providerId,
@@ -120,45 +127,54 @@ final class RunModelPreparationResolver {
                 } else if (localRepositoryRequired.test(options.requestedModelRef(), providerId)) {
                     return result(modelId, localPath, false, providerId, format, true, null, notices);
                 }
-            }
-
-            String notice = resolution.getNotice();
-            if (notice != null && !notice.isBlank()) {
-                String compatibilityIssue = compatibilityIssueDetector.apply(localPath);
-                boolean staleGemma4Notice = notice.contains("Gemma4 multimodal text checkpoints")
-                        && compatibilityIssue == null;
-                if (!staleGemma4Notice) {
-                    notices.add(notice);
-                }
-            }
-            if (providerId == null || providerId.isBlank()) {
-                providerId = resolution.getProviderId();
-            }
-            return result(modelId, localPath, localModelResolved, providerId, format, false, null, notices);
-        } catch (Exception preparationFailure) {
-            try {
-                RunModelPreparationFallbackResolver.Result fallback =
-                        RunModelPreparationFallbackResolver.resolve(
-                                options, repositoryFallback, modelId, format, providerId,
-                                providerInference, formatInference);
-                if (fallback.resolved()) {
-                    modelId = fallback.modelId();
-                    localPath = fallback.localPath();
-                    localModelResolved = true;
-                    providerId = fallback.providerId();
-                    format = fallback.format();
-                    notices.add("Model ready at: " + displayPath(localPath));
-                }
             } catch (Exception fallbackFailure) {
                 return result(modelId, localPath, false, providerId, format, true,
                         "Failed to prepare model: " + fallbackFailure.getMessage(), notices);
             }
-            if (!localModelResolved) {
-                return result(modelId, localPath, false, providerId, format, true,
-                        "Failed to prepare model: " + preparationFailure.getMessage(), notices);
-            }
-            return result(modelId, localPath, true, providerId, format, false, null, notices);
         }
+
+        String notice = resolution.getNotice();
+        if (notice != null && !notice.isBlank()) {
+            String compatibilityIssue = compatibilityIssueDetector.apply(localPath);
+            boolean staleGemma4Notice = notice.contains("Gemma4 multimodal text checkpoints")
+                    && compatibilityIssue == null;
+            if (!staleGemma4Notice) {
+                notices.add(notice);
+            }
+        }
+        if (providerId == null || providerId.isBlank()) {
+            providerId = resolution.getProviderId();
+        }
+        return result(modelId, localPath, localModelResolved, providerId, format, false, null, notices);
+    }
+
+    private static Result recoverFromPreparationFailure(
+            Options options,
+            Function<ModelReference, LocalModelIndex.Entry> repositoryFallback,
+            String modelId,
+            String format,
+            String providerId,
+            Function<LocalModelIndex.Entry, String> providerInference,
+            Function<LocalModelIndex.Entry, String> formatInference,
+            List<String> notices,
+            Exception preparationFailure) {
+        try {
+            RunModelPreparationFallbackResolver.Result fallback =
+                    RunModelPreparationFallbackResolver.resolve(
+                            options, repositoryFallback, modelId, format, providerId,
+                            providerInference, formatInference);
+            if (fallback.resolved()) {
+                notices.add("Model ready at: " + displayPath(fallback.localPath()));
+                return result(
+                        fallback.modelId(), fallback.localPath(), true,
+                        fallback.providerId(), fallback.format(), false, null, notices);
+            }
+        } catch (Exception fallbackFailure) {
+            return result(modelId, null, false, providerId, format, true,
+                    "Failed to prepare model: " + fallbackFailure.getMessage(), notices);
+        }
+        return result(modelId, null, false, providerId, format, true,
+                "Failed to prepare model: " + preparationFailure.getMessage(), notices);
     }
 
     private static String displayPath(String path) {

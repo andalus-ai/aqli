@@ -22,6 +22,17 @@ final class LocalModelIndexResolver {
     private LocalModelIndexResolver() {
     }
 
+    /**
+     * Performs the canonical low-level index query used by CLI source resolvers.
+     * Policy about aliases, artifact existence, disabled entries, and format fallback
+     * remains with the caller.
+     */
+    static Optional<LocalModelIndex.Entry> lookup(String reference, String preferredFormat) {
+        return preferredFormat == null
+                ? LocalModelIndex.find(reference)
+                : LocalModelIndex.find(reference, preferredFormat);
+    }
+
     static Optional<LocalModelIndex.Entry> find(
             String repositoryId,
             String preferredFormat,

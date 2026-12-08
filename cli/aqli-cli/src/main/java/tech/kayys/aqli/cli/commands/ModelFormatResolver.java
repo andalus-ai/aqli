@@ -28,6 +28,10 @@ final class ModelFormatResolver {
         };
     }
 
+    static boolean isSafetensorsFormat(String value) {
+        return "safetensors".equals(canonicalFormat(value));
+    }
+
     static String formatForPath(Path modelPath) {
         if (modelPath == null || modelPath.getFileName() == null) {
             return null;
@@ -70,7 +74,6 @@ final class ModelFormatResolver {
                 || normalized.contains("_onnx_");
     }
 
-
     static boolean shouldPreferOnnxResolution(String requestedModel, String requestedFormat, String requestedProvider) {
         if (isOnnxFormat(requestedFormat) || isOnnxProvider(requestedProvider)) {
             return true;
@@ -97,6 +100,13 @@ final class ModelFormatResolver {
         return "onnx".equals(canonicalFormat(requestedFormat));
     }
 
+    /**
+     * Returns the default provider for a recognized model format or format alias.
+     *
+     * <p>Canonicalization is intentionally shared with the rest of model-source
+     * resolution so aliases such as {@code litertlm} and {@code pt} cannot be
+     * accepted as formats but silently lose their default provider.</p>
+     */
     static String providerForFormat(String format) {
         String canonical = canonicalFormat(format);
         if (canonical == null) {
@@ -113,17 +123,7 @@ final class ModelFormatResolver {
     }
 
     static String normalizeProvider(String rawProviderId) {
-        if (rawProviderId == null) {
-            return null;
-        }
-        String trimmed = rawProviderId.trim();
-        if (trimmed.isEmpty()) {
-            return trimmed;
-        }
-        return switch (trimmed.toLowerCase(Locale.ROOT)) {
-            case "torch", "torchscript", "pytorch" -> "libtorch";
-            default -> trimmed.toLowerCase(Locale.ROOT);
-        };
+        return ProviderIdentityPolicy.normalize(rawProviderId);
     }
 
     static boolean isSafetensorsFormat(String value) {
@@ -135,6 +135,6 @@ final class ModelFormatResolver {
     }
 
     static boolean isOnnxProvider(String value) {
-        return value != null && "onnx".equalsIgnoreCase(value.trim());
+        return ProviderIdentityPolicy.is(value, "onnx");
     }
 }
