@@ -37,7 +37,6 @@ class ModelFormatResolverTest {
         assertFalse(ModelFormatResolver.looksLikeOnnxModelReference(null));
     }
 
-
     @Test
     void appliesOnnxResolutionPrecedenceWithoutOverridingExplicitChoices() {
         assertTrue(ModelFormatResolver.shouldPreferOnnxResolution("hf:onnx-community/model", null, null));

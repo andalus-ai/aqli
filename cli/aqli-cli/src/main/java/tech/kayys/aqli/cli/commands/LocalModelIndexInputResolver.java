@@ -68,9 +68,7 @@ final class LocalModelIndexInputResolver {
             var indexed = LocalModelIndexResolver.findExactReference(
                     modelId,
                     preferredIndexFormat,
-                    (reference, lookupFormat) -> lookupFormat == null
-                            ? LocalModelIndex.find(reference)
-                            : LocalModelIndex.find(reference, lookupFormat));
+                    LocalModelIndexResolver::lookup);
             if (indexed.isEmpty()) {
                 return unresolved(modelId, providerId, format);
             }
