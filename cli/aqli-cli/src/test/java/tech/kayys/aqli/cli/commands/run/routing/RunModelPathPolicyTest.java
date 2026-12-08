@@ -17,6 +17,24 @@ class RunModelPathPolicyTest {
     Path temporaryDirectory;
 
     @Test
+    void resolvesExistingLocalPathsWithoutChoosingFileOrDirectoryPolicy() throws Exception {
+        Path file = Files.createFile(temporaryDirectory.resolve("model.gguf"));
+        Path directory = Files.createDirectory(temporaryDirectory.resolve("model-dir"));
+
+        assertEquals(file, RunModelPathPolicy.resolveExistingLocalPath(file.toString()));
+        assertEquals(directory, RunModelPathPolicy.resolveExistingLocalPath(directory.toString()));
+    }
+
+    @Test
+    void returnsNullForBlankMissingAndNonPathReferences() {
+        assertNull(RunModelPathPolicy.resolveExistingLocalPath(null));
+        assertNull(RunModelPathPolicy.resolveExistingLocalPath(" "));
+        assertNull(RunModelPathPolicy.resolveExistingLocalPath(
+                temporaryDirectory.resolve("missing.gguf").toString()));
+        assertNull(RunModelPathPolicy.resolveExistingLocalPath("https://example.invalid/model"));
+    }
+
+    @Test
     void recognizesProvidersThatConsumeResolvedLocalPaths() {
         for (String provider : new String[] {"safetensor", "GGUF", " native ", "litert", "onnx", "libtorch"}) {
             assertTrue(RunModelPathPolicy.shouldUseLocalModelPath(provider, "/models/model"));
