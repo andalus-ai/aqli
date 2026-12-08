@@ -680,16 +680,7 @@ public class RunCommand implements Runnable {
                                             ggufQuant, ggufOutType, forceGguf, modelRepositoryOptions.force(), providerExplicit,
                                             quietRouteResolutionOutput(), fallbackModelOptions.modelIds()),
                                     sdk,
-                                    reference -> {
-                                        try {
-                                            return autoPullHfRepositoryForRunIfNeeded(
-                                                    reference.modelId(), reference.preferredFormat());
-                                        } catch (Exception repositoryFallbackFailure) {
-                                            throw new IllegalStateException(
-                                                    "Failed to resolve the Hugging Face repository fallback",
-                                                    repositoryFallbackFailure);
-                                        }
-                                    },
+                                    this::resolveModelPreparationRepositoryFallback,
                                     LocalModelIndexMetadataInference::providerFor,
                                     LocalModelIndexMetadataInference::formatFor,
                                     path -> SafetensorCompatibilityPreflightValidator.detect(preparationProviderId, path),
@@ -1662,6 +1653,18 @@ public class RunCommand implements Runnable {
 
     boolean isOffline() {
         return modelRepositoryOptions != null && modelRepositoryOptions.offline();
+    }
+
+    private LocalModelIndex.Entry resolveModelPreparationRepositoryFallback(
+            RunModelPreparationResolver.ModelReference reference) {
+        try {
+            return autoPullHfRepositoryForRunIfNeeded(
+                    reference.modelId(), reference.preferredFormat());
+        } catch (Exception repositoryFallbackFailure) {
+            throw new IllegalStateException(
+                    "Failed to resolve the Hugging Face repository fallback",
+                    repositoryFallbackFailure);
+        }
     }
 
     private LocalModelIndex.Entry autoPullHfRepositoryForRunIfNeeded(String requestedModel, String preferredFormat)
