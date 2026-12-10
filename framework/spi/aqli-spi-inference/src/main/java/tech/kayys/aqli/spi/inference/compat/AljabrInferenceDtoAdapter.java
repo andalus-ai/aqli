@@ -45,6 +45,12 @@ public final class AljabrInferenceDtoAdapter {
                     .map(AljabrInferenceSpiAdapter::toAljabr)
                     .forEach(builder::tool);
         }
+<<<<<<< HEAD
+=======
+        if (value.getToolCallProtocol() != null) {
+            builder.toolCallProtocol(value.getToolCallProtocol());
+        }
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         value.getPreferredProvider().ifPresent(builder::preferredProvider);
         value.getPlugin().ifPresent(builder::plugin);
         value.getTimeout().ifPresent(builder::timeout);
@@ -84,6 +90,12 @@ public final class AljabrInferenceDtoAdapter {
                     .map(AljabrInferenceSpiAdapter::fromAljabr)
                     .forEach(builder::tool);
         }
+<<<<<<< HEAD
+=======
+        if (value.getToolCallProtocol() != null) {
+            builder.toolCallProtocol(value.getToolCallProtocol());
+        }
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         value.getPreferredProvider().ifPresent(builder::preferredProvider);
         value.getPlugin().ifPresent(builder::plugin);
         value.getTimeout().ifPresent(builder::timeout);

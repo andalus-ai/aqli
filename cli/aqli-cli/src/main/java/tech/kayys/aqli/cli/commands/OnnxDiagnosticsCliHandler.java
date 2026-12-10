@@ -9,12 +9,16 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+<<<<<<< HEAD
 import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.function.IntSupplier;
 import java.util.function.ToIntFunction;
 
 import tech.kayys.aqli.cli.commands.diagnostics.OnnxDiagnosticsRunOptions;
+=======
+
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 /**
  * Handles ONNX and PaddleOCR-VL model diagnostics, preflight, and pipeline probing.
  */
@@ -36,6 +40,7 @@ final class OnnxDiagnosticsCliHandler {
         this.onnxProbeDecodeTokens = onnxProbeDecodeTokens;
     }
 
+<<<<<<< HEAD
     OptionalInt runRequestedOperations(
             OnnxDiagnosticsRunOptions options,
             String modelId,
@@ -68,6 +73,8 @@ final class OnnxDiagnosticsCliHandler {
         return OptionalInt.empty();
     }
 
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     int printOnnxDiagnostics(String modelId, String finalLocalPath) {
         Path diagnosticPath = resolveOnnxDiagnosticPath(modelId, finalLocalPath);
         if (diagnosticPath == null) {

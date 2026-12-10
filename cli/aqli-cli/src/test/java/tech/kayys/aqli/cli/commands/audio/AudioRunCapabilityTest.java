@@ -23,6 +23,10 @@ class AudioRunCapabilityTest {
                 "--tts-voice", "en_female_1",
                 "--voice-language", "en",
                 "--voice-gender", "female",
+<<<<<<< HEAD
+=======
+                "--tts-voice-search", "english female",
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
                 "--codec", "models/codec",
                 "--no-tts-auto-pull-codec",
                 "--tts-max-frames", "512",
@@ -54,7 +58,11 @@ class AudioRunCapabilityTest {
         assertEquals("en_female_1", options.voice());
         assertEquals("en", options.voiceLanguage());
         assertEquals("female", options.voiceGender());
+<<<<<<< HEAD
         assertEquals("en_female_1", options.effectiveVoiceSelector());
+=======
+        assertEquals("english female", options.voiceSearch());
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         assertEquals("models/codec", options.codec());
         assertTrue(options.disableAutoCodec());
         assertEquals(512, options.maxFrames());
@@ -92,7 +100,11 @@ class AudioRunCapabilityTest {
 
         assertNull(options.voice());
         assertNull(options.codec());
+<<<<<<< HEAD
         assertNull(options.effectiveVoiceSelector());
+=======
+        assertNull(options.voiceSearch());
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         assertFalse(options.disableAutoCodec());
         assertNull(options.maxFrames());
         assertNull(options.maxSeconds());
@@ -103,6 +115,7 @@ class AudioRunCapabilityTest {
         assertNull(options.flacCompression());
     }
 
+<<<<<<< HEAD
     @Test
     void mapsQualityPresetDefaultsAndExplicitAudioOverridesForInference() {
         CommandLine commandLine = new CommandLine(new TestCommand());
@@ -153,6 +166,8 @@ class AudioRunCapabilityTest {
         assertFalse(TtsCliOptionsValidator.validateAudioOptions(invalidOptions));
     }
 
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
     @Test
     void replayMetadataOnlyFillsOptionsNotExplicitlyProvidedOnTheCommandLine() {

@@ -4,6 +4,7 @@ import java.util.Map;
 
 import tech.kayys.aqli.cli.chat.ChatUIRenderer;
 import tech.kayys.aqli.cli.commands.audio.AudioRunStatsRenderer;
+<<<<<<< HEAD
 import tech.kayys.aqli.cli.commands.stream.RunStreamMetrics;
 import tech.kayys.aqli.spi.inference.InferenceResponse;
 
@@ -52,6 +53,14 @@ final class RunResponseCompletionCoordinator {
                 noBanner);
     }
 
+=======
+
+/** Coordinates the non-streaming and streaming completion side effects for {@code run}. */
+final class RunResponseCompletionCoordinator {
+    private RunResponseCompletionCoordinator() {
+    }
+
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     static void complete(
             ChatUIRenderer uiRenderer,
             String model,

@@ -29,7 +29,10 @@ sourceSets {
             exclude("tech/kayys/aqli/safetensor/engine/EngineIntegrationTest.java")
             exclude("tech/kayys/aqli/safetensor/engine/planning/InferenceRequestPlannerWiringTest.java")
             exclude("tech/kayys/aqli/safetensor/engine/planning/InferenceRequestRuntimeConfigMapperTest.java")
+<<<<<<< HEAD
             exclude("tech/kayys/aqli/safetensor/engine/planning/RequestQuantizationPlannerTest.java")
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             // Legacy no-op request-planning classes and their excluded tests were removed.
             // Stale tests referencing removed forward/attention types
             exclude("tech/kayys/aqli/safetensor/engine/forward/**")

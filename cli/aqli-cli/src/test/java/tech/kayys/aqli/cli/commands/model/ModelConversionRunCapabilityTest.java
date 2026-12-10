@@ -17,7 +17,12 @@ class ModelConversionRunCapabilityTest {
         commandLine.parseArgs(
                 "--convert-mode", "off",
                 "--gguf-outtype", "f16",
+<<<<<<< HEAD
                 "--gguf-quant", "Q4_K_M");
+=======
+                "--gguf-quant", "Q4_K_M",
+                "--gguf");
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
         ModelConversionRunOptions options =
                 new ModelConversionRunCapability().snapshot(commandLine.getParseResult());
@@ -25,6 +30,10 @@ class ModelConversionRunCapabilityTest {
         assertEquals("off", options.convertMode());
         assertEquals("f16", options.ggufOutType());
         assertEquals("Q4_K_M", options.ggufQuant());
+<<<<<<< HEAD
+=======
+        org.junit.jupiter.api.Assertions.assertTrue(options.forceGguf());
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     @Test
@@ -38,6 +47,10 @@ class ModelConversionRunCapabilityTest {
         assertEquals("auto", options.convertMode());
         assertNull(options.ggufOutType());
         assertNull(options.ggufQuant());
+<<<<<<< HEAD
+=======
+        org.junit.jupiter.api.Assertions.assertFalse(options.forceGguf());
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     private static CommandLine commandLine() {

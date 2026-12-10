@@ -1,9 +1,16 @@
 package tech.kayys.aqli.cli.commands;
 
 import java.nio.file.Files;
+<<<<<<< HEAD
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 
+=======
+import java.nio.file.Path;
+
+import tech.kayys.aqli.cli.commands.run.routing.RunModelPathPolicy;
+
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 /**
  * Classifies the origin of a model reference without downloading or resolving artifacts.
  *
@@ -31,6 +38,7 @@ final class ModelSourceResolver {
         }
 
         String value = reference.trim();
+<<<<<<< HEAD
         Path path = existingPath(value);
         if (path != null) {
             if (Files.isDirectory(path)) {
@@ -38,6 +46,16 @@ final class ModelSourceResolver {
             }
             if (Files.isRegularFile(path)) {
                 return new Source(Kind.LOCAL_FILE, value, path);
+=======
+        Path path = RunModelPathPolicy.resolveExistingLocalPath(value);
+        if (path != null) {
+            Path absolutePath = path.toAbsolutePath().normalize();
+            if (Files.isDirectory(path)) {
+                return new Source(Kind.LOCAL_DIRECTORY, value, absolutePath);
+            }
+            if (Files.isRegularFile(path)) {
+                return new Source(Kind.LOCAL_FILE, value, absolutePath);
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             }
         }
 
@@ -83,6 +101,7 @@ final class ModelSourceResolver {
         }
         return trimmed;
     }
+<<<<<<< HEAD
 
     private static Path existingPath(String value) {
         try {
@@ -92,4 +111,6 @@ final class ModelSourceResolver {
             return null;
         }
     }
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 }

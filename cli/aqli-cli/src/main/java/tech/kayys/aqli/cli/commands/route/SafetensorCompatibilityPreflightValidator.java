@@ -23,7 +23,11 @@ public final class SafetensorCompatibilityPreflightValidator {
      * or {@code null} when this check does not apply or cannot establish a problem.
      */
     public static String detect(String providerId, String localPath) {
+<<<<<<< HEAD
         if (!"safetensor".equalsIgnoreCase(providerId) || !isSafetensorCheckpointDir(localPath)) {
+=======
+        if (!"safetensor".equalsIgnoreCase(providerId) || !SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(localPath)) {
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             return null;
         }
 
@@ -88,6 +92,7 @@ public final class SafetensorCompatibilityPreflightValidator {
         return null;
     }
 
+<<<<<<< HEAD
     /**
      * Identifies a local Safetensors checkpoint directory with a config and weights.
      */
@@ -149,6 +154,8 @@ public final class SafetensorCompatibilityPreflightValidator {
         }
     }
 
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     private static boolean isGemma4UnifiedWrapper(String modelType, String architecture) {
         return modelType.equals("gemma4_unified")
                 || architecture.equals("gemma4formultimodallm")

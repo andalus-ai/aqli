@@ -62,7 +62,10 @@ tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     maxHeapSize = "4g"
     jvmArgs(
+<<<<<<< HEAD
         "--enable-preview",
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         "--enable-native-access=ALL-UNNAMED",
         "--add-modules=jdk.incubator.vector"
     )
@@ -76,7 +79,10 @@ tasks.register<JavaExec>("runLiteRtRegressionTests") {
     classpath = sourceSets["test"].runtimeClasspath
     jvmArgs(
         "-Xmx4g",
+<<<<<<< HEAD
         "--enable-preview",
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         "--enable-native-access=ALL-UNNAMED",
         "--add-modules=jdk.incubator.vector"
     )

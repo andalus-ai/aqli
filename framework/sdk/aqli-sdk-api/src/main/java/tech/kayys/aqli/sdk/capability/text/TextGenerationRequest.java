@@ -5,6 +5,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+<<<<<<< HEAD
+=======
+import tech.kayys.aljabr.spi.inference.ToolCallProtocolDescriptor;
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
 /** Transport-neutral text generation request. */
 public record TextGenerationRequest(
@@ -19,7 +23,12 @@ public record TextGenerationRequest(
         String sessionId,
         String traceId,
         String apiKey,
+<<<<<<< HEAD
         TextGenerationContext context) {
+=======
+        TextGenerationContext context,
+        ToolCallProtocolDescriptor toolCallProtocol) {
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
     public TextGenerationRequest {
         if (model == null || model.isBlank()) {
@@ -49,7 +58,11 @@ public record TextGenerationRequest(
             List<TextGenerationMessage> messages,
             TextGenerationParameters parameters,
             List<TextGenerationToolDefinition> tools) {
+<<<<<<< HEAD
         this(model, messages, parameters, tools, null, Map.of(), null, null, null, null, null, null);
+=======
+        this(model, messages, parameters, tools, null, Map.of(), null, null, null, null, null, null, null);
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     /** Source-compatible constructor for the original agentic-context request shape. */
@@ -65,7 +78,11 @@ public record TextGenerationRequest(
             String sessionId,
             String traceId) {
         this(model, messages, parameters, tools, toolChoice, metadata,
+<<<<<<< HEAD
                 requestId, userId, sessionId, traceId, null, null);
+=======
+                requestId, userId, sessionId, traceId, null, null, null);
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     /** Source-compatible constructor including the API key field. */
@@ -74,7 +91,21 @@ public record TextGenerationRequest(
             List<TextGenerationToolDefinition> tools, Object toolChoice, Map<String, Object> metadata,
             String requestId, String userId, String sessionId, String traceId, String apiKey) {
         this(model, messages, parameters, tools, toolChoice, metadata,
+<<<<<<< HEAD
                 requestId, userId, sessionId, traceId, apiKey, null);
+=======
+                requestId, userId, sessionId, traceId, apiKey, null, null);
+    }
+
+    /** Source-compatible constructor including retrieval context but no tool protocol. */
+    public TextGenerationRequest(
+            String model, List<TextGenerationMessage> messages, TextGenerationParameters parameters,
+            List<TextGenerationToolDefinition> tools, Object toolChoice, Map<String, Object> metadata,
+            String requestId, String userId, String sessionId, String traceId, String apiKey,
+            TextGenerationContext context) {
+        this(model, messages, parameters, tools, toolChoice, metadata,
+                requestId, userId, sessionId, traceId, apiKey, context, null);
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     public TextGenerationRequest(String model, List<TextGenerationMessage> messages, TextGenerationParameters parameters) {
@@ -99,7 +130,18 @@ public record TextGenerationRequest(
     public TextGenerationRequest withToolChoice(TextGenerationToolChoice choice) {
         return new TextGenerationRequest(
                 model, messages, parameters, tools, choice, metadata,
+<<<<<<< HEAD
                 requestId, userId, sessionId, traceId, apiKey, context);
+=======
+                requestId, userId, sessionId, traceId, apiKey, context, toolCallProtocol);
+    }
+
+    /** Returns a copy carrying the explicit model-output tool-call protocol. */
+    public TextGenerationRequest withToolCallProtocol(ToolCallProtocolDescriptor protocol) {
+        return new TextGenerationRequest(
+                model, messages, parameters, tools, toolChoice, metadata,
+                requestId, userId, sessionId, traceId, apiKey, context, protocol);
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     public static TextGenerationRequest of(String model, String prompt) {

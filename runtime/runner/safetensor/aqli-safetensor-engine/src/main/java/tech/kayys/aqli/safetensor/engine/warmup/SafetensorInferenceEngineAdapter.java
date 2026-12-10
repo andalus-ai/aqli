@@ -172,7 +172,15 @@ public class SafetensorInferenceEngineAdapter
         }
         return new tech.kayys.aljabr.spi.Message(
                 tech.kayys.aljabr.spi.Message.Role.valueOf(message.getRole().name()),
+<<<<<<< HEAD
                 message.getContent());
+=======
+                message.getContent(),
+                null,
+                message.getName(),
+                null,
+                message.getToolCallId());
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     private static tech.kayys.aqli.spi.inference.InferenceResponse toAqli(

@@ -21,6 +21,7 @@ class MediaOutputCliHandlerTest {
     Path temporaryDirectory;
 
     @Test
+<<<<<<< HEAD
     void derivesAudioExtensionFromProviderMetadataAndFallsBackToWav() {
         assertEquals(
                 "flac",
@@ -32,6 +33,8 @@ class MediaOutputCliHandlerTest {
     }
 
     @Test
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     void savesImageAndInvokesOnlyImageSidecarWriter() throws Exception {
         Path output = temporaryDirectory.resolve("generated.png");
         AtomicInteger imageWrites = new AtomicInteger();

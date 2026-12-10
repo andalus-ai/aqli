@@ -2,6 +2,7 @@ package tech.kayys.aqli.cli.commands.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+<<<<<<< HEAD
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -9,6 +10,9 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+=======
+
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 import org.junit.jupiter.api.Test;
 
 import picocli.CommandLine;
@@ -46,6 +50,7 @@ class QuantizationRunCapabilityTest {
         assertEquals("none", options.kvCacheMode());
     }
 
+<<<<<<< HEAD
     @Test
     void rendersEffectiveInferenceAndKvCacheSettings() {
         String output = render(new QuantizationRunOptions("Turbo", 8, "turbo"), false);
@@ -82,12 +87,15 @@ class QuantizationRunCapabilityTest {
         assertEquals(List.of(), QuantizationCliRenderer.renderKvCacheQuantizationInfo(Map.of()));
     }
 
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     private static CommandLine commandLine() {
         CommandLine commandLine = new CommandLine(new TestCommand());
         new QuantizationRunCapability().registerOptions(commandLine.getCommandSpec());
         return commandLine;
     }
 
+<<<<<<< HEAD
     private static String render(QuantizationRunOptions options, boolean suppressBannerDetails) {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         PrintStream originalOut = System.out;
@@ -100,6 +108,8 @@ class QuantizationRunCapabilityTest {
         return output.toString(StandardCharsets.UTF_8);
     }
 
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     @Command
     private static final class TestCommand {
     }

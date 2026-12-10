@@ -1,7 +1,10 @@
 package tech.kayys.aqli.cli.commands;
 
+<<<<<<< HEAD
 import java.nio.file.Files;
 import java.nio.file.Path;
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 import java.util.List;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
@@ -83,13 +86,21 @@ final class RunModelPreparationResolver {
                 ? options.ggufQuant()
                 : (options.ggufOutType() != null ? options.ggufOutType() : "Q4_K_M");
 
+<<<<<<< HEAD
+=======
+        ModelResolution resolution;
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         try {
             String requestedReference = options.requestedModelRef() != null
                     ? options.requestedModelRef()
                     : modelId;
             boolean forceHuggingFaceRefresh = options.forceRepositoryRefresh()
                     && ModelSourceResolver.huggingFaceRepositoryId(requestedReference) != null;
+<<<<<<< HEAD
             ModelResolution resolution = forceHuggingFaceRefresh
+=======
+            resolution = forceHuggingFaceRefresh
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
                     ? new ModelResolution(modelId, null, null)
                     : runtime.prepareModel(
                             modelId,
@@ -99,6 +110,7 @@ final class RunModelPreparationResolver {
                             quant,
                             options.fallbackModelIds(),
                             progressCallback);
+<<<<<<< HEAD
 
             modelId = resolution.getModelId();
             if (resolution.getLocalPath() != null) {
@@ -122,10 +134,38 @@ final class RunModelPreparationResolver {
                     if (format == null || format.isBlank()) {
                         format = formatInference.apply(downloaded);
                     }
+=======
+        } catch (Exception preparationFailure) {
+            return recoverFromPreparationFailure(
+                    options, repositoryFallback, modelId, format, providerId,
+                    providerInference, formatInference, notices, preparationFailure);
+        }
+
+        modelId = resolution.getModelId();
+        if (resolution.getLocalPath() != null) {
+            localPath = resolution.getLocalPath();
+            localModelResolved = true;
+            notices.add("Model ready at: " + displayPath(localPath));
+        }
+
+        if (!localModelResolved) {
+            try {
+                RunModelPreparationFallbackResolver.Result fallback =
+                        RunModelPreparationFallbackResolver.resolve(
+                                options, repositoryFallback, modelId, format, providerId,
+                                providerInference, formatInference);
+                if (fallback.resolved()) {
+                    modelId = fallback.modelId();
+                    localPath = fallback.localPath();
+                    localModelResolved = true;
+                    providerId = fallback.providerId();
+                    format = fallback.format();
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
                     notices.add("Model ready at: " + displayPath(localPath));
                 } else if (localRepositoryRequired.test(options.requestedModelRef(), providerId)) {
                     return result(modelId, localPath, false, providerId, format, true, null, notices);
                 }
+<<<<<<< HEAD
             }
 
             String notice = resolution.getNotice();
@@ -160,10 +200,13 @@ final class RunModelPreparationResolver {
                     }
                     notices.add("Model ready at: " + displayPath(localPath));
                 }
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             } catch (Exception fallbackFailure) {
                 return result(modelId, localPath, false, providerId, format, true,
                         "Failed to prepare model: " + fallbackFailure.getMessage(), notices);
             }
+<<<<<<< HEAD
             if (!localModelResolved) {
                 return result(modelId, localPath, false, providerId, format, true,
                         "Failed to prepare model: " + preparationFailure.getMessage(), notices);
@@ -173,10 +216,31 @@ final class RunModelPreparationResolver {
     }
 
     private static LocalModelIndex.Entry findRepositoryFallback(
+=======
+        }
+
+        String notice = resolution.getNotice();
+        if (notice != null && !notice.isBlank()) {
+            String compatibilityIssue = compatibilityIssueDetector.apply(localPath);
+            boolean staleGemma4Notice = notice.contains("Gemma4 multimodal text checkpoints")
+                    && compatibilityIssue == null;
+            if (!staleGemma4Notice) {
+                notices.add(notice);
+            }
+        }
+        if (providerId == null || providerId.isBlank()) {
+            providerId = resolution.getProviderId();
+        }
+        return result(modelId, localPath, localModelResolved, providerId, format, false, null, notices);
+    }
+
+    private static Result recoverFromPreparationFailure(
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             Options options,
             Function<ModelReference, LocalModelIndex.Entry> repositoryFallback,
             String modelId,
             String format,
+<<<<<<< HEAD
             String providerId) {
         String reference = options.requestedModelRef() != null ? options.requestedModelRef() : modelId;
         String preferredFormat = ModelFormatResolver.preferredLocalIndexFormat(
@@ -186,6 +250,30 @@ final class RunModelPreparationResolver {
 
     private static boolean isUsable(LocalModelIndex.Entry entry) {
         return entry != null && entry.path != null && !entry.path.isBlank() && Files.exists(Path.of(entry.path));
+=======
+            String providerId,
+            Function<LocalModelIndex.Entry, String> providerInference,
+            Function<LocalModelIndex.Entry, String> formatInference,
+            List<String> notices,
+            Exception preparationFailure) {
+        try {
+            RunModelPreparationFallbackResolver.Result fallback =
+                    RunModelPreparationFallbackResolver.resolve(
+                            options, repositoryFallback, modelId, format, providerId,
+                            providerInference, formatInference);
+            if (fallback.resolved()) {
+                notices.add("Model ready at: " + displayPath(fallback.localPath()));
+                return result(
+                        fallback.modelId(), fallback.localPath(), true,
+                        fallback.providerId(), fallback.format(), false, null, notices);
+            }
+        } catch (Exception fallbackFailure) {
+            return result(modelId, null, false, providerId, format, true,
+                    "Failed to prepare model: " + fallbackFailure.getMessage(), notices);
+        }
+        return result(modelId, null, false, providerId, format, true,
+                "Failed to prepare model: " + preparationFailure.getMessage(), notices);
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     private static String displayPath(String path) {

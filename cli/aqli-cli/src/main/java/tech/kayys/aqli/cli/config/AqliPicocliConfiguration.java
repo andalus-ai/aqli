@@ -35,7 +35,10 @@ public class AqliPicocliConfiguration {
                     "The AQLI Picocli command tree does not contain the required 'run' command");
         }
 
+<<<<<<< HEAD
         registry.registerSubcommands(runCommand);
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         registry.registerOptions(runCommand.getCommandSpec());
         return commandLine;
     }
