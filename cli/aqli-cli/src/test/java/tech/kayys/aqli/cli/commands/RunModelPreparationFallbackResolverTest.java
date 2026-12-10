@@ -35,15 +35,13 @@ class RunModelPreparationFallbackResolverTest {
                 },
                 "resolved-model",
                 null,
-                null,
-                ignored -> "safetensor",
-                ignored -> "safetensor");
+                null);
 
         assertTrue(result.resolved());
         assertEquals(model.toAbsolutePath().toString(), result.modelId());
         assertEquals(model.toAbsolutePath().toString(), result.localPath());
         assertEquals("safetensor", result.providerId());
-        assertEquals("safetensor", result.format());
+        assertEquals("safetensors", result.format());
         assertEquals("hf:org/model", requested.get().modelId());
         assertNull(requested.get().preferredFormat());
     }
@@ -60,9 +58,7 @@ class RunModelPreparationFallbackResolverTest {
                 ignored -> entry,
                 "requested-model",
                 "gguf",
-                "explicit-provider",
-                ignored -> "inferred-provider",
-                ignored -> "inferred-format");
+                "explicit-provider");
 
         assertTrue(result.resolved());
         assertEquals("explicit-provider", result.providerId());
@@ -79,9 +75,7 @@ class RunModelPreparationFallbackResolverTest {
                 ignored -> entry,
                 "requested-model",
                 null,
-                null,
-                ignored -> "gguf",
-                ignored -> "gguf");
+                null);
 
         assertFalse(result.resolved());
         assertEquals("requested-model", result.modelId());
