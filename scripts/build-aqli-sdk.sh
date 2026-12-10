@@ -61,7 +61,10 @@ native-image \
     -H:Path="${DIST_DIR}" \
     -H:Class=tech.kayys.aqli.sdk.local.nativeinterop.AqliNativeEntrypoints \
     --no-fallback \
+<<<<<<< HEAD
     --enable-preview \
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     --add-modules jdk.incubator.vector \
     --enable-native-access=ALL-UNNAMED \
     --initialize-at-build-time \

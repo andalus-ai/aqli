@@ -29,8 +29,13 @@ public final class LiteRTRuntimeDiagnostics {
                 nativeProviderAvailable,
                 LiteRTLmJvmBridge.enabled(),
                 LiteRTLmJvmBridge.available(),
+<<<<<<< HEAD
                 LiteRTLmPythonBridge.enabled(),
                 LiteRTLmPythonBridge.available(),
+=======
+                optionalBridgeState("tech.kayys.aqli.provider.litert.LiteRTLmPythonBridge", "enabled"),
+                optionalBridgeState("tech.kayys.aqli.provider.litert.LiteRTLmPythonBridge", "available"),
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
                 legacyInterpreterAvailable,
                 gpuDelegateAvailable,
                 nnapiAvailable,
@@ -92,6 +97,20 @@ public final class LiteRTRuntimeDiagnostics {
         return Optional.empty();
     }
 
+<<<<<<< HEAD
+=======
+    /** Optional bridge implementations must not become hard compile-time dependencies. */
+    private static boolean optionalBridgeState(String className, String methodName) {
+        try {
+            Class<?> bridge = Class.forName(className, false, LiteRTRuntimeDiagnostics.class.getClassLoader());
+            Object value = bridge.getMethod(methodName).invoke(null);
+            return Boolean.TRUE.equals(value);
+        } catch (ReflectiveOperationException | LinkageError e) {
+            return false;
+        }
+    }
+
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     private static boolean classAvailable(String className) {
         try {
             Class.forName(className);

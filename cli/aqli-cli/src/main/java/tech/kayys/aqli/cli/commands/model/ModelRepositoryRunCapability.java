@@ -20,6 +20,13 @@ public final class ModelRepositoryRunCapability
     @Override
     public void registerOptions(CommandSpec commandSpec) {
         Objects.requireNonNull(commandSpec, "commandSpec");
+<<<<<<< HEAD
+=======
+        commandSpec.addOption(OptionSpec.builder("-m", "--model")
+                .type(String.class)
+                .description("Model ID for repository resolution (e.g., Hugging Face model ID)")
+                .build());
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         commandSpec.addOption(OptionSpec.builder("--offline", "--local")
                 .type(boolean.class)
                 .description("Force using existing models without checking for updates/downloads")
@@ -51,6 +58,10 @@ public final class ModelRepositoryRunCapability
     public ModelRepositoryRunOptions snapshot(ParseResult parseResult) {
         Objects.requireNonNull(parseResult, "parseResult");
         return new ModelRepositoryRunOptions(
+<<<<<<< HEAD
+=======
+                parseResult.matchedOptionValue("--model", (String) null),
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
                 parseResult.hasMatchedOption("--offline") || parseResult.hasMatchedOption("--local"),
                 parseResult.matchedOptionValue("--branch", null),
                 parseResult.hasMatchedOption("--import"),

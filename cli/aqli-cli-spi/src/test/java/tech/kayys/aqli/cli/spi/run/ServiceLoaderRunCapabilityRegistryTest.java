@@ -9,8 +9,11 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+<<<<<<< HEAD
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.ParseResult;
 
@@ -76,8 +79,11 @@ class ServiceLoaderRunCapabilityRegistryTest {
 
         assertEquals(new TextOptions(128),
                 registry.snapshot("text", parseResult, TextOptions.class).orElseThrow());
+<<<<<<< HEAD
         assertEquals(new TextOptions(128),
                 registry.requiredSnapshot("text", parseResult, TextOptions.class));
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     @Test
@@ -88,11 +94,14 @@ class ServiceLoaderRunCapabilityRegistryTest {
 
         assertTrue(registry.snapshot("text", parseResult, TextOptions.class).isEmpty());
         assertTrue(registry.snapshot("unknown", parseResult, TextOptions.class).isEmpty());
+<<<<<<< HEAD
         IllegalStateException error = assertThrows(
                 IllegalStateException.class,
                 () -> registry.requiredSnapshot("unknown", parseResult, TextOptions.class));
         assertTrue(error.getMessage().contains("unknown"));
         assertTrue(error.getMessage().contains(TextOptions.class.getSimpleName()));
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     @Test
@@ -128,6 +137,7 @@ class ServiceLoaderRunCapabilityRegistryTest {
     }
 
     @Test
+<<<<<<< HEAD
     void registersCapabilitySubcommandsUsingThePicocliCommandFactory() {
         class TextCapability implements RunCapability {
             @Override
@@ -172,6 +182,8 @@ class ServiceLoaderRunCapabilityRegistryTest {
     }
 
     @Test
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     void rejectsNullOptionsSnapshot() {
         class TextCapability implements RunCapability, RunCapabilityOptions<TextOptions> {
             @Override
@@ -205,6 +217,7 @@ class ServiceLoaderRunCapabilityRegistryTest {
     private record TextOptions(int maxTokens) {
     }
 
+<<<<<<< HEAD
     private static RunCapability commandCapability(String id, String commandName) {
         return new RunCapability() {
             @Override
@@ -237,6 +250,8 @@ class ServiceLoaderRunCapabilityRegistryTest {
         }
     }
 
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     private static RunCapabilityProvider provider(String id, RunCapability capability) {
         return new RunCapabilityProvider() {
             @Override

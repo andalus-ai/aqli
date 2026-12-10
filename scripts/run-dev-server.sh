@@ -50,7 +50,10 @@ append_java_tool_option() {
 }
 
 append_java_tool_option "--enable-native-access=ALL-UNNAMED"
+<<<<<<< HEAD
 append_java_tool_option "--add-modules=jdk.incubator.vector"
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 export JAVA_TOOL_OPTIONS
 
 echo "${BOLD}${GREEN}:) Resolved backend targets:${RESET} ${BACKEND_TARGETS}"

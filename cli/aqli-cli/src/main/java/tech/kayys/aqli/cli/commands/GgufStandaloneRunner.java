@@ -1193,7 +1193,10 @@ public final class GgufStandaloneRunner {
             command.add("-Xmx" + CONFIG.string("aqli.gguf.fast_run.daemon_heap", "1g"));
             command.add("-XX:MaxDirectMemorySize="
                     + CONFIG.string("aqli.gguf.fast_run.daemon_direct_memory", "8g"));
+<<<<<<< HEAD
             command.add("--enable-preview");
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             command.add("--add-modules");
             command.add("jdk.incubator.vector");
             command.add("--enable-native-access=ALL-UNNAMED");

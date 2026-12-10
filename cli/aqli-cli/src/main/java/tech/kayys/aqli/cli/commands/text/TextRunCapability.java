@@ -3,9 +3,12 @@ package tech.kayys.aqli.cli.commands.text;
 import picocli.CommandLine.ParseResult;
 import tech.kayys.aqli.cli.spi.run.RunCapability;
 import tech.kayys.aqli.cli.spi.run.RunCapabilityOptions;
+<<<<<<< HEAD
 import tech.kayys.aqli.cli.spi.run.RunCapabilitySubcommand;
 
 import java.util.List;
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
 /** Text-generation CLI capability and typed options snapshot contributor. */
 public final class TextRunCapability implements RunCapability, RunCapabilityOptions<TextRunOptions> {
@@ -16,11 +19,14 @@ public final class TextRunCapability implements RunCapability, RunCapabilityOpti
     }
 
     @Override
+<<<<<<< HEAD
     public List<RunCapabilitySubcommand> subcommands() {
         return List.of(new RunCapabilitySubcommand("text", RunTextCommand.class));
     }
 
     @Override
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     public void registerOptions(picocli.CommandLine.Model.CommandSpec commandSpec) {
         java.util.Objects.requireNonNull(commandSpec, "commandSpec");
         commandSpec.addOption(picocli.CommandLine.Model.OptionSpec.builder("--temperature")

@@ -6,8 +6,11 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+<<<<<<< HEAD
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,6 +21,7 @@ class SafetensorCompatibilityPreflightValidatorTest {
     Path tempDir;
 
     @Test
+<<<<<<< HEAD
     void identifiesSafetensorCheckpointDirectory() throws Exception {
         Path checkpoint = checkpoint("{}", "model.safetensors");
 
@@ -64,6 +68,8 @@ class SafetensorCompatibilityPreflightValidatorTest {
     }
 
     @Test
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     void reportsGemma4UnifiedWrapperWithoutTextConfig() throws Exception {
         Path checkpoint = checkpoint(
                 "not-json: \"model_type\": \"gemma4_unified\", \"vision_config\": {}",

@@ -1,11 +1,16 @@
 package tech.kayys.aqli.cli.spi.run;
 
 import java.util.Collection;
+<<<<<<< HEAD
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
 import picocli.CommandLine;
+=======
+import java.util.Optional;
+
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.ParseResult;
 
@@ -45,6 +50,7 @@ public interface RunCapabilityRegistry {
     void registerOptions(CommandSpec commandSpec);
 
     /**
+<<<<<<< HEAD
      * Adds each capability's dedicated commands to the supplied {@code run} command.
      */
     default void registerSubcommands(CommandLine runCommand) {
@@ -78,6 +84,8 @@ public interface RunCapabilityRegistry {
     }
 
     /**
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
      * Validates every discovered capability against the parsed invocation.
      */
     void validate(ParseResult parseResult);
@@ -117,6 +125,7 @@ public interface RunCapabilityRegistry {
         }
         return Optional.of(optionsType.cast(value));
     }
+<<<<<<< HEAD
 
     /**
      * Captures a required capability option snapshot, failing explicitly if the capability
@@ -130,4 +139,6 @@ public interface RunCapabilityRegistry {
                         "Required options from run capability '" + capabilityId
                                 + "' are unavailable (expected " + optionsType.getSimpleName() + ")"));
     }
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 }

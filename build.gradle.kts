@@ -55,6 +55,11 @@ subprojects {
     val awaitilityVersion = "4.2.0"
 
     java {
+<<<<<<< HEAD
+=======
+        // Supported build/toolchain baseline: JDK 25. Raise only after the
+        // wrapper and all applied plugins officially support the new JDK.
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         toolchain {
             languageVersion.set(JavaLanguageVersion.of(25))
         }
@@ -173,8 +178,11 @@ subprojects {
                 .using(module("tech.kayys.aljabr:aljabr-spi-tokenizer:0.1.0-SNAPSHOT"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-model-flux"))
                 .using(module("tech.kayys.aljabr:aljabr-model-flux:0.1.0-SNAPSHOT"))
+<<<<<<< HEAD
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-safetensor-api"))
                 .using(module("tech.kayys.aljabr:aljabr-safetensor-api:0.1.0-SNAPSHOT"))
+=======
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-spi-plugin"))
                 .using(module("tech.kayys.aljabr:aljabr-spi-plugin:0.1.0-SNAPSHOT"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-gguf-llamacpp"))

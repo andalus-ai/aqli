@@ -6,6 +6,10 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
+<<<<<<< HEAD
+=======
+import tech.kayys.aqli.cli.commands.run.routing.RunModelPathPolicy;
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 import tech.kayys.aqli.model.repo.local.ManifestStore;
 import tech.kayys.aqli.sdk.runtime.AqliRuntime;
 
@@ -64,8 +68,13 @@ final class ExplicitModelInputResolver {
         String format = options.format();
 
         if (options.modelFile() != null && !options.modelFile().isBlank()) {
+<<<<<<< HEAD
             Path filePath = Paths.get(options.modelFile());
             if (!Files.exists(filePath)) {
+=======
+            Path filePath = RunModelPathPolicy.resolveExistingLocalPath(options.modelFile());
+            if (filePath == null) {
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
                 return failure(providerId, format, "Error: Model file not found: " + options.modelFile());
             }
 
@@ -101,8 +110,13 @@ final class ExplicitModelInputResolver {
         }
 
         if (options.modelDir() != null && !options.modelDir().isBlank()) {
+<<<<<<< HEAD
             Path dirPath = Paths.get(options.modelDir());
             if (!Files.isDirectory(dirPath)) {
+=======
+            Path dirPath = RunModelPathPolicy.resolveExistingLocalPath(options.modelDir());
+            if (dirPath == null || !Files.isDirectory(dirPath)) {
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
                 return failure(providerId, format, "Error: Model directory not found: " + options.modelDir());
             }
 
@@ -130,8 +144,13 @@ final class ExplicitModelInputResolver {
         }
 
         if (options.modelPath() != null && !options.modelPath().isEmpty()) {
+<<<<<<< HEAD
             Path customModelPath = Paths.get(options.modelPath());
             if (!Files.exists(customModelPath)) {
+=======
+            Path customModelPath = RunModelPathPolicy.resolveExistingLocalPath(options.modelPath());
+            if (customModelPath == null) {
+>>>>>>> ae628d9355b8447c94c932af169c356c727d6732
                 return failure(providerId, format, "Error: Model file not found: " + options.modelPath());
             }
             messages.add("Using model from: " + customModelPath.toAbsolutePath());
