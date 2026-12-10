@@ -24,28 +24,16 @@ final class RunModelPreparationFallbackResolver {
             Function<RunModelPreparationResolver.ModelReference, LocalModelIndex.Entry> repositoryFallback,
             String modelId,
             String format,
-            String providerId,
-            Function<LocalModelIndex.Entry, String> providerInference,
-            Function<LocalModelIndex.Entry, String> formatInference) {
+            String providerId) {
         LocalModelIndex.Entry entry = findRepositoryFallback(options, repositoryFallback, modelId, format, providerId);
         if (!isUsable(entry)) {
             return new Result(modelId, null, providerId, format, false);
         }
 
         String localPath = Path.of(entry.path).toAbsolutePath().toString();
-        String resolvedModelId = localPath;
-        String resolvedProviderId = providerId;
-        String resolvedFormat = format;
-        if (!options.providerExplicit()) {
-            String inferred = providerInference.apply(entry);
-            if (inferred != null && !inferred.isBlank()) {
-                resolvedProviderId = inferred;
-            }
-        }
-        if (resolvedFormat == null || resolvedFormat.isBlank()) {
-            resolvedFormat = formatInference.apply(entry);
-        }
-        return new Result(resolvedModelId, localPath, resolvedProviderId, resolvedFormat, true);
+        LocalModelIndexMetadataInference.Result metadata = LocalModelIndexMetadataInference.resolve(
+                entry, providerId, format, options.providerExplicit());
+        return new Result(localPath, localPath, metadata.providerId(), metadata.format(), true);
     }
 
     private static LocalModelIndex.Entry findRepositoryFallback(
