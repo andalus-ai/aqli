@@ -1,8 +1,3 @@
-<<<<<<< HEAD
-=======
-import io.quarkus.gradle.tasks.QuarkusDev
-
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 plugins {
     java
     id("io.quarkus")
@@ -137,12 +132,3 @@ tasks.test {
 tasks.withType<JavaExec>().configureEach {
     jvmArgs("--add-modules=jdk.incubator.vector")
 }
-<<<<<<< HEAD
-=======
-
-// Quarkus dev mode forks the application JVM; keep the Vector API requirement there,
-// rather than exporting it to the Gradle daemon and all of its child processes.
-tasks.withType<QuarkusDev>().configureEach {
-    jvmArguments.add("--add-modules=jdk.incubator.vector")
-}
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732

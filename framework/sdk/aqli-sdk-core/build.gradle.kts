@@ -11,10 +11,6 @@ dependencies {
     implementation(project(":spi:aqli-spi"))
     implementation(project(":spi:aqli-spi-inference"))
     implementation("tech.kayys.aljabr:aljabr-spi-model:0.1.0-SNAPSHOT")
-<<<<<<< HEAD
-=======
-    implementation("tech.kayys.aljabr:aljabr-spi-inference:0.1.0-SNAPSHOT")
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     implementation(project(":spi:aqli-spi-multimodal"))
     implementation(project(":spi:aqli-spi-plugin"))
 

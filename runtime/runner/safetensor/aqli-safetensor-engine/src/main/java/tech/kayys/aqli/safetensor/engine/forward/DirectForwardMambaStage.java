@@ -71,15 +71,10 @@ final class DirectForwardMambaStage {
         float[] aLogArr = weights.aLog;
         float[] dArr = weights.dWeight;
 
-<<<<<<< HEAD
         // HuggingFace FalconH1Config uses time_step_limit = (0.0, inf) for runtime clamping;
         // config.timeStepMin() / timeStepMax() are dt_bias initialization bounds, not runtime limits.
         float timeStepMin = 0.0f;
         float timeStepMax = Float.POSITIVE_INFINITY;
-=======
-        float timeStepMin = (float) (config.timeStepMin() != null ? config.timeStepMin() : 0.001);
-        float timeStepMax = (float) (config.timeStepMax() != null ? config.timeStepMax() : 0.1);
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
         double[] ssmMultipliers = config.resolvedSsmMultipliers();
         float ssmInMult = config.resolvedSsmInMultiplier();

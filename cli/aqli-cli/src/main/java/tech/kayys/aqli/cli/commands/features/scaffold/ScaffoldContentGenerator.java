@@ -440,7 +440,7 @@ private static String modelFamilyPluginJava(ScaffoldDefinition scaffold) {
                 tokenizerDescriptors);
     }
 
-private static String featureManifest(ScaffoldDefinition scaffold) {
+    private String featureManifest(ScaffoldDefinition scaffold) {
         Map<String, Object> manifest = new LinkedHashMap<>();
         manifest.put("schema_version", 1);
         manifest.put("id", scaffold.featureId());

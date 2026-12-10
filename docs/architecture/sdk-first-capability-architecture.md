@@ -240,7 +240,6 @@ creates one `RunCapability`, whose stable ID must match the provider's declared 
 The ServiceLoader registry validates IDs eagerly, rejects duplicates and mismatches,
 and exposes capabilities in deterministic ID order.
 
-<<<<<<< HEAD
 A CLI capability may contribute Picocli options, validate parsed input, and provide
 dedicated subcommands beneath `aqli run` through `RunCapabilitySubcommand`. The
 registry installs contributed commands using Picocli's active command factory; it
@@ -248,11 +247,6 @@ does not execute inference. Keep the existing flat `aqli run --...` invocation
 available during incremental migration. This Picocli dependency is confined to the
 CLI adapter extension boundary and must not leak into SDK capability modules or
 REST/gRPC contracts.
-=======
-A CLI capability may contribute Picocli options to the run command and validate the
-parsed invocation. This Picocli dependency is confined to the CLI adapter extension
-boundary. It must not leak into SDK capability modules or REST/gRPC contracts.
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
 Request mapping is intentionally not represented as a generic map or a second
 `RunRequest` envelope in this first increment. The next capability extraction must map
@@ -273,11 +267,7 @@ extension points. They must not be collapsed into one registry.
 | Boundary | Owns | Must not own |
 | --- | --- | --- |
 | SDK capability registry | Discovery and resolution of public SDK capability implementations | Picocli options, HTTP/protobuf DTOs, backend selection |
-<<<<<<< HEAD
 | CLI run capability registry | Picocli subcommand registration, option contributions, CLI validation, CLI-to-SDK request mapping | Canonical capability contracts, inference execution, backend selection |
-=======
-| CLI run capability registry | Picocli option contributions, CLI validation, CLI-to-SDK request mapping | Canonical capability contracts, inference execution, backend selection |
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 | Runtime engine catalog | Engine/backend discovery and selection for execution | Public capability semantics or transport parsing |
 | REST/gRPC adapters | Protocol-specific endpoint/service wiring and wire mapping | Independent validation, defaults, dispatch, or execution semantics |
 
@@ -318,12 +308,8 @@ complete SDK-first capability registry described above:
   execution contract during migration; map canonical SDK requests to it in one shared
   application boundary.
 - `:cli:aqli-cli-spi` provides `RunCapability`, `RunCapabilityProvider`, and
-<<<<<<< HEAD
   `RunCapabilityRegistry` for Picocli contributions, plus `RunCapabilitySubcommand`
   for independently instantiated nested commands. It is intentionally not an SDK
-=======
-  `RunCapabilityRegistry` for Picocli contributions. It is intentionally not an SDK
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
   capability registry and must remain independent of canonical SDK semantics.
 - The runtime engine catalog remains responsible for execution engine/backend selection.
 
@@ -517,12 +503,9 @@ first contributors already exist.
 - Built-in text and audio CLI contributions exist as
   `TextRunCapability` and `AudioRunCapability`, with ServiceLoader providers
   and typed option snapshots.
-<<<<<<< HEAD
 - `TextRunCapability` contributes `aqli run text`, which maps prompt and
   sampling options to `TextGenerationRequest` and calls the shared
   `AqliChatService`; the legacy flat `aqli run` path remains available.
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 - `RunCommand` injects `RunCapabilityRegistry`; the CLI configuration layer
   integrates registry-contributed options with Picocli.
 - The SDK API already contains a typed text capability:
@@ -537,7 +520,6 @@ first contributors already exist.
 
 ### Remaining boundary gaps
 
-<<<<<<< HEAD
 1. **CLI capability mapping is migrating incrementally.**
    The nested `aqli run text` adapter maps to the canonical typed SDK request,
    while other capabilities still need their own typed contracts and adapters.
@@ -551,22 +533,6 @@ first contributors already exist.
    typed SDK service path.
 
 3. **The legacy CLI assembler still returns `InferenceRequest`.**
-=======
-1. **CLI capability contribution stops before canonical request mapping.**
-   `RunCapability` currently registers options and validates parsed input.
-   `RunCapabilityOptions` supplies typed snapshots, but the SPI does not yet
-   define a capability-owned adapter that contributes a canonical SDK task
-   request. This is intentional until the SDK/application invocation boundary
-   is finalized; do not add a generic untyped parameter sink.
-
-2. **Text CLI mapping still targets the internal execution SPI.**
-   `TextRunRequestParameterMapper` applies `TextGenerationOptions` to an
-   `InferenceRequest.Builder` through SDK-core mapping helpers. The typed
-   `TextGenerationRequest` exists, but the `aqli run` assembly path has not
-   yet migrated to construct and execute that typed request end-to-end.
-
-3. **The CLI assembler still returns `InferenceRequest`.**
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
    `RunInferenceRequestAssembler.assemble` composes CLI-owned configuration
    into the internal SPI request. It remains a compatibility/execution bridge,
    not the final canonical SDK request assembly boundary.

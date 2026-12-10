@@ -2,11 +2,7 @@ package tech.kayys.aqli.runtime.tool;
 
 import tech.kayys.aljabr.core.tool.ToolCallParseResult;
 import tech.kayys.aljabr.core.tool.ToolCallParserRegistry;
-<<<<<<< HEAD
 import tech.kayys.aljabr.core.tool.ToolCallProtocolDescriptor;
-=======
-import tech.kayys.aljabr.spi.inference.ToolCallProtocolDescriptor;
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
 import java.util.Objects;
 
@@ -30,25 +26,6 @@ public final class ToolCallParsingService {
     }
 
     /**
-<<<<<<< HEAD
-=======
-     * Parses output using the protocol explicitly carried by an inference request.
-     *
-     * @throws IllegalStateException if the request has no configured tool-call protocol
-     */
-    public ToolCallParseResult parse(
-            tech.kayys.aqli.spi.inference.InferenceRequest request,
-            String modelOutput) {
-        Objects.requireNonNull(request, "request");
-        ToolCallProtocolDescriptor protocol = request.getToolCallProtocol();
-        if (protocol == null) {
-            throw new IllegalStateException("Inference request does not declare a tool-call protocol");
-        }
-        return parse(protocol, modelOutput);
-    }
-
-    /**
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
      * Parses output using the parser registered for the selected protocol.
      *
      * @param protocol protocol declared by the model/response configuration

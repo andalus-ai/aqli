@@ -49,30 +49,6 @@ class ExplicitModelInputResolverTest {
     }
 
     @Test
-<<<<<<< HEAD
-=======
-    void preservesExplicitInputPrecedenceFileThenDirectoryThenModelPath() throws Exception {
-        Path file = Files.createFile(temporaryDirectory.resolve("preferred.gguf"));
-        Path directory = Files.createDirectory(temporaryDirectory.resolve("secondary"));
-        Path fallback = Files.createFile(temporaryDirectory.resolve("fallback.onnx"));
-
-        ExplicitModelInputResolver.Result fileResult = ExplicitModelInputResolver.resolve(
-                new ExplicitModelInputResolver.Options(
-                        file.toString(), directory.toString(), fallback.toString(),
-                        false, false, false, null, null),
-                null);
-        assertEquals(file.toAbsolutePath().toString(), fileResult.modelId());
-
-        ExplicitModelInputResolver.Result directoryResult = ExplicitModelInputResolver.resolve(
-                new ExplicitModelInputResolver.Options(
-                        null, directory.toString(), fallback.toString(),
-                        false, false, false, null, null),
-                null);
-        assertEquals(directory.toAbsolutePath().toString(), directoryResult.modelId());
-    }
-
-    @Test
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     void reportsMissingExplicitModelPathWithoutResolving() {
         ExplicitModelInputResolver.Result result = ExplicitModelInputResolver.resolve(
                 new ExplicitModelInputResolver.Options(

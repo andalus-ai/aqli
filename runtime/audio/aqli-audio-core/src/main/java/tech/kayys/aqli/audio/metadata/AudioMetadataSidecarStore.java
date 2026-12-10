@@ -1,10 +1,6 @@
 package tech.kayys.aqli.audio.metadata;
 
 import tech.kayys.aqli.media.integrity.MediaFileIntegrity;
-<<<<<<< HEAD
-=======
-import tech.kayys.aqli.media.metadata.MediaMetadataSidecarFiles;
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
 
 import java.nio.file.Files;
@@ -20,15 +16,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 /**
  * Reads and writes audio metadata sidecars and validates their referenced output artifacts.
  * CLI option interpretation and presentation remain in the command layer.
-<<<<<<< HEAD
-=======
- *
- * <p>Operations replace complete sidecar documents. A refresh reads the existing document,
- * updates integrity fields, and then writes the replacement; concurrent refreshes or writes to
- * the same sidecar are not serialized and may overwrite one another. Callers that require
- * read-modify-write isolation must coordinate the complete store operation, not only the final
- * filesystem replacement.
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
  */
 public final class AudioMetadataSidecarStore {
 
@@ -43,18 +30,11 @@ public final class AudioMetadataSidecarStore {
         if (audioPath.equals(sidecarPath)) {
             return new WriteResult(sidecarPath, true);
         }
-<<<<<<< HEAD
 
         Path parent = sidecarPath.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
-=======
-        MediaMetadataSidecarFiles.createSidecarParentDirectories(sidecarPath);
-        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
-                () -> writeUnlocked(request));
-    }
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("type", "aqli_audio_metadata");
@@ -77,23 +57,11 @@ public final class AudioMetadataSidecarStore {
         payload.put("replay_command", request.replayCommand());
         payload.put("metadata", request.metadata() == null ? Map.of() : new LinkedHashMap<>(request.metadata()));
 
-<<<<<<< HEAD
         Files.writeString(sidecarPath, MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(payload));
-=======
-        MediaMetadataSidecarFiles.writeAtomically(
-                sidecarPath, MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(payload));
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         return new WriteResult(sidecarPath, false);
     }
 
     public static VerificationResult verify(Path sidecarPath, Path outputOverride) throws Exception {
-<<<<<<< HEAD
-=======
-        return verifyUnlocked(sidecarPath, outputOverride);
-    }
-
-    private static VerificationResult verifyUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         requireRegularFile(sidecarPath, "audio metadata file not found: ");
         JsonNode root = readObject(sidecarPath, "invalid audio metadata file: ");
 
@@ -123,15 +91,6 @@ public final class AudioMetadataSidecarStore {
 
     public static RefreshResult refresh(Path sidecarPath, Path outputOverride) throws Exception {
         requireRegularFile(sidecarPath, "audio metadata file not found: ");
-<<<<<<< HEAD
-=======
-        return MediaMetadataSidecarFiles.withSidecarLock(sidecarPath,
-                () -> refreshUnlocked(sidecarPath, outputOverride));
-    }
-
-    private static RefreshResult refreshUnlocked(Path sidecarPath, Path outputOverride) throws Exception {
-        requireRegularFile(sidecarPath, "audio metadata file not found: ");
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         JsonNode rootNode = readObject(sidecarPath, "invalid audio metadata file: ");
         ObjectNode root = (ObjectNode) rootNode;
 
@@ -146,12 +105,7 @@ public final class AudioMetadataSidecarStore {
         root.put("output_size_bytes", sizeBytes);
         root.put("output_sha256", sha256);
 
-<<<<<<< HEAD
         Files.writeString(sidecarPath, MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(root));
-=======
-        MediaMetadataSidecarFiles.writeAtomically(
-                sidecarPath, MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(root));
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         return new RefreshResult(sidecarPath.toAbsolutePath().normalize(),
                 audioPath.toAbsolutePath().normalize(), sizeBytes, sha256);
     }

@@ -28,13 +28,6 @@ final class ModelFormatResolver {
         };
     }
 
-<<<<<<< HEAD
-=======
-    static boolean isSafetensorsFormat(String value) {
-        return "safetensors".equals(canonicalFormat(value));
-    }
-
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     static String formatForPath(Path modelPath) {
         if (modelPath == null || modelPath.getFileName() == null) {
             return null;
@@ -77,10 +70,7 @@ final class ModelFormatResolver {
                 || normalized.contains("_onnx_");
     }
 
-<<<<<<< HEAD
 
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     static boolean shouldPreferOnnxResolution(String requestedModel, String requestedFormat, String requestedProvider) {
         if (isOnnxFormat(requestedFormat) || isOnnxProvider(requestedProvider)) {
             return true;
@@ -107,7 +97,6 @@ final class ModelFormatResolver {
         return "onnx".equals(canonicalFormat(requestedFormat));
     }
 
-<<<<<<< HEAD
     static String providerForFormat(String format) {
         if (format == null) {
             return null;
@@ -118,32 +107,11 @@ final class ModelFormatResolver {
             case "litert", "task", "tflite" -> "litert";
             case "onnx" -> "onnx";
             case "torchscript", "pytorch" -> "libtorch";
-=======
-    /**
-     * Returns the default provider for a recognized model format or format alias.
-     *
-     * <p>Canonicalization is intentionally shared with the rest of model-source
-     * resolution so aliases such as {@code litertlm} and {@code pt} cannot be
-     * accepted as formats but silently lose their default provider.</p>
-     */
-    static String providerForFormat(String format) {
-        String canonical = canonicalFormat(format);
-        if (canonical == null) {
-            return null;
-        }
-        return switch (canonical) {
-            case "gguf" -> "gguf";
-            case "safetensors" -> "safetensor";
-            case "litert" -> "litert";
-            case "onnx" -> "onnx";
-            case "torchscript" -> "libtorch";
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             default -> null;
         };
     }
 
     static String normalizeProvider(String rawProviderId) {
-<<<<<<< HEAD
         if (rawProviderId == null) {
             return null;
         }
@@ -155,20 +123,12 @@ final class ModelFormatResolver {
             case "torch", "torchscript", "pytorch" -> "libtorch";
             default -> trimmed.toLowerCase(Locale.ROOT);
         };
-=======
-        return ProviderIdentityPolicy.normalize(rawProviderId);
-    }
-
-    static boolean isSafetensorsFormat(String value) {
-        return "safetensors".equals(canonicalFormat(value));
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     static boolean isGgufFormat(String value) {
         return value != null && value.trim().equalsIgnoreCase("gguf");
     }
 
-<<<<<<< HEAD
     static boolean looksLikeGgufPath(String value) {
         return value != null && value.trim().toLowerCase(Locale.ROOT).endsWith(".gguf");
     }
@@ -179,9 +139,5 @@ final class ModelFormatResolver {
 
     static boolean isOnnxProvider(String value) {
         return value != null && "onnx".equalsIgnoreCase(value.trim());
-=======
-    static boolean isOnnxProvider(String value) {
-        return ProviderIdentityPolicy.is(value, "onnx");
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 }

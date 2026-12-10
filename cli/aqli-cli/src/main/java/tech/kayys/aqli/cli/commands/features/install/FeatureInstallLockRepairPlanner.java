@@ -273,10 +273,6 @@ public final class FeatureInstallLockRepairPlanner {
         }
     }
 
-    private static Map<String, Object> immutableEntry(Map<String, Object> entry) {
-        return java.util.Collections.unmodifiableMap(new LinkedHashMap<>(entry == null ? Map.of() : entry));
-    }
-
     public record Operation(Path path, String action, String status, String message) {
     }
 

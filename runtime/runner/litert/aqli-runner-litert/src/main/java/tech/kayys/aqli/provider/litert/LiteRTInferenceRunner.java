@@ -34,7 +34,6 @@ import tech.kayys.aqli.spi.inference.InferenceRequest;
 import tech.kayys.aqli.spi.inference.StreamingInferenceChunk;
 
 /**
-<<<<<<< HEAD
  * Specialized runner for LLM models (like Gemma) using LiteRT 2.0 CompiledModel
  * API.
  *
@@ -48,24 +47,12 @@ import tech.kayys.aqli.spi.inference.StreamingInferenceChunk;
  *
  * <p>
  * Note: LLM inference with KV-cache management requires the LiteRT-LM engine
-=======
- * Specialized runner for LLM models (like Gemma) using LiteRT 2.0 CompiledModel API.
- *
- * <p>In LiteRT 2.0, the legacy TfLite Interpreter/SignatureRunner API is replaced by:
- * <ul>
- *   <li>{@code LiteRtCompiledModel} for model compilation and inference</li>
- *   <li>{@code LiteRtTensorBuffer} for I/O data (with lock/unlock)</li>
- * </ul>
- *
- * <p>Note: LLM inference with KV-cache management requires the LiteRT-LM engine
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
  * for production use. This runner provides basic autoregressive generation
  * using the standard CompiledModel API.
  */
 public class LiteRTInferenceRunner implements AutoCloseable {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(LiteRTInferenceRunner.class);
-<<<<<<< HEAD
     private static final String ALLOW_NON_LITERT_FALLBACKS_PROPERTY = "aqli.litert.allow_nonlitert_fallbacks";
     private static final String PREFER_NATIVE_LITERTLM_PROPERTY = "aqli.litert.prefer_native_litertlm";
     static final String ENABLE_EXPERIMENTAL_GEMMA4_TASK_RUNNER_PROPERTY = "aqli.litert.enable_experimental_gemma4_task_runner";
@@ -78,23 +65,6 @@ public class LiteRTInferenceRunner implements AutoCloseable {
             Pattern.CASE_INSENSITIVE);
     private static final Pattern GEMMA4_PLAIN_ASSISTANT_LINE = Pattern.compile("^(?:model|assistant)\\r?\\n+",
             Pattern.CASE_INSENSITIVE);
-=======
-    private static final String ALLOW_NON_LITERT_FALLBACKS_PROPERTY =
-            "aqli.litert.allow_nonlitert_fallbacks";
-    private static final String PREFER_NATIVE_LITERTLM_PROPERTY =
-            "aqli.litert.prefer_native_litertlm";
-    static final String ENABLE_EXPERIMENTAL_GEMMA4_TASK_RUNNER_PROPERTY =
-            "aqli.litert.enable_experimental_gemma4_task_runner";
-    private static final Pattern GEMMA4_THOUGHT_CHANNEL =
-            Pattern.compile("^<\\|channel>thought\\n.*?<channel\\|>", Pattern.DOTALL);
-    private static final Pattern GEMMA4_GENERIC_CHANNEL_OPEN =
-            Pattern.compile("^<\\|channel>[^\\n]*\\n", Pattern.DOTALL);
-    private static final Pattern GEMMA4_ASSISTANT_TURN_OPEN =
-            Pattern.compile("^(?:<\\|turn>|<start_of_turn>)(?:model|assistant)\\s*\\r?\\n?",
-                    Pattern.CASE_INSENSITIVE);
-    private static final Pattern GEMMA4_PLAIN_ASSISTANT_LINE =
-            Pattern.compile("^(?:model|assistant)\\r?\\n+", Pattern.CASE_INSENSITIVE);
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
     private final LiteRTNativeBindings bindings;
     private final Path modelPath;
@@ -125,11 +95,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
     private int maxSeqLen = 2048;
 
     public LiteRTInferenceRunner(LiteRTNativeBindings bindings, Path modelPath,
-<<<<<<< HEAD
             LiteRTTokenizer tokenizer, boolean useGpu, int numThreads) {
-=======
-                                  LiteRTTokenizer tokenizer, boolean useGpu, int numThreads) {
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         this.bindings = bindings;
         this.modelPath = modelPath;
         this.tokenizer = tokenizer;
@@ -158,12 +124,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 if (shouldPreferCompanionSafetensorFallback(runtimeModelPath)) {
                     if (allowNonLiteRtFallbacks()) {
                         this.preferCompanionSafetensorFallback = true;
-<<<<<<< HEAD
                         log.warn(
                                 "Bypassing native LiteRT-LM path for {} on {} and preferring companion fallback because {}=true",
-=======
-                        log.warn("Bypassing native LiteRT-LM path for {} on {} and preferring companion fallback because {}=true",
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
                                 runtimeModelPath.getFileName(),
                                 System.getProperty("os.name", "unknown"),
                                 ALLOW_NON_LITERT_FALLBACKS_PROPERTY);
@@ -185,12 +147,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                         log.error(this.strictLiteRtFailureReason);
                         return;
                     }
-<<<<<<< HEAD
                     log.warn("Native LiteRT-LM runner init failed, falling back to Gemma Java runner: {}",
                             e.getMessage());
-=======
-                    log.warn("Native LiteRT-LM runner init failed, falling back to Gemma Java runner: {}", e.getMessage());
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
                     this.gemmaNativeRunner = null;
                 }
             }
@@ -216,10 +174,6 @@ public class LiteRTInferenceRunner implements AutoCloseable {
             // 2. Create Environment for standard TFLite models
             this.environment = bindings.createEnvironment(arena);
 
-<<<<<<< HEAD
-=======
-
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             // Load model from file (standard .tflite or .task)
             this.model = bindings.createModelFromFile(runtimeModelPath.toAbsolutePath().toString(), arena);
 
@@ -283,13 +237,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
         }
         if (!LiteRTLmJvmBridge.available()) {
             log.warn("Official LiteRT-LM JVM engine is not on the runtime classpath; "
-<<<<<<< HEAD
                     + "falling back to other LiteRT-LM paths. The installed Gradle build should include "
                     + "com.google.ai.edge.litertlm:litertlm-jvm:0.11.0 from Google Maven.");
-=======
-                            + "falling back to other LiteRT-LM paths. The installed Gradle build should include "
-                            + "com.google.ai.edge.litertlm:litertlm-jvm:0.11.0 from Google Maven.");
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             return false;
         }
         try {
@@ -344,12 +293,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                     && !Boolean.getBoolean(ENABLE_EXPERIMENTAL_GEMMA4_TASK_RUNNER_PROPERTY)) {
                 Path nativeGemmaPath = findNativeGemmaLitertlm(runtimeModelPath);
                 if (nativeGemmaPath != null && !nativeGemmaPath.equals(runtimeModelPath)) {
-<<<<<<< HEAD
                     log.warn(
                             "Using native LiteRT-LM sibling {} instead of experimental Gemma 4 task runner {} on macOS",
-=======
-                    log.warn("Using native LiteRT-LM sibling {} instead of experimental Gemma 4 task runner {} on macOS",
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
                             nativeGemmaPath.getFileName(),
                             runtimeModelPath.getFileName());
                     return nativeGemmaPath;
@@ -472,36 +417,24 @@ public class LiteRTInferenceRunner implements AutoCloseable {
         String base = "LiteRT cannot run " + fileName + " correctly on " + osName
                 + " in strict LiteRT mode. Non-LiteRT fallbacks are disabled, so aqli will not switch to safetensor or GGUF automatically.";
         if (cause == null || cause.getMessage() == null || cause.getMessage().isBlank()) {
-<<<<<<< HEAD
             return base + " Set -D" + ALLOW_NON_LITERT_FALLBACKS_PROPERTY
                     + "=true only if you explicitly want cross-runtime fallback.";
         }
         return base + " Native LiteRT-LM error: " + cause.getMessage()
                 + ". Set -D" + ALLOW_NON_LITERT_FALLBACKS_PROPERTY
                 + "=true only if you explicitly want cross-runtime fallback.";
-=======
-            return base + " Set -D" + ALLOW_NON_LITERT_FALLBACKS_PROPERTY + "=true only if you explicitly want cross-runtime fallback.";
-        }
-        return base + " Native LiteRT-LM error: " + cause.getMessage()
-                + ". Set -D" + ALLOW_NON_LITERT_FALLBACKS_PROPERTY + "=true only if you explicitly want cross-runtime fallback.";
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     /**
      * Generate text from a prompt using autoregressive decoding.
      *
-<<<<<<< HEAD
      * <p>
      * This is a simplified implementation using the CompiledModel API.
-=======
-     * <p>This is a simplified implementation using the CompiledModel API.
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
      * For production LLM inference with KV-cache, use the LiteRT-LM engine.
      */
     public void generate(String prompt, Consumer<String> tokenCallback) {
         failIfStrictLiteRtUnavailable();
         if (preferCompanionSafetensorFallback) {
-<<<<<<< HEAD
             InferenceRequest request = InferenceRequest.builder()
                     .requestId("litert-inline")
                     .model(modelPath.toString())
@@ -513,20 +446,6 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                     .repeatPenalty(1.1d)
                     .streaming(false)
                     .build();
-=======
-            InferenceRequest request =
-                    InferenceRequest.builder()
-                            .requestId("litert-inline")
-                            .model(modelPath.toString())
-                            .message(Message.user(prompt == null ? "" : prompt))
-                            .temperature(0.2d)
-                            .topK(40)
-                            .topP(0.9d)
-                            .maxTokens(512)
-                            .repeatPenalty(1.1d)
-                            .streaming(false)
-                            .build();
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             generate(request, tokenCallback);
             return;
         }
@@ -657,12 +576,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
 
             // Autoregressive loop
             for (int i = 0; i < maxNewTokens; i++) {
-<<<<<<< HEAD
                 if (tokenizer().isTerminalToken(nextToken))
                     break;
-=======
-                if (tokenizer().isTerminalToken(nextToken)) break;
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
                 String tokenStr = tokenizer().decodeToken(nextToken);
                 if (!tokenStr.isEmpty()) {
@@ -670,11 +585,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 }
 
                 // Feed single token for next step
-<<<<<<< HEAD
                 nextToken = runInferenceStep(new int[] { nextToken }, inferArena);
-=======
-                nextToken = runInferenceStep(new int[]{nextToken}, inferArena);
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             }
         } catch (Exception e) {
             log.error("Generation failed", e);
@@ -909,21 +820,13 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 "companion safetensor direct provider");
     }
 
-<<<<<<< HEAD
     private boolean tryGenerateWithCompanionGgufFallback(
-=======
-        private boolean tryGenerateWithCompanionGgufFallback(
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             InferenceRequest request,
             Consumer<String> tokenCallback) {
         return false;
     }
 
-<<<<<<< HEAD
     private boolean tryGenerateWithNamedSafetensorProviderFallback(
-=======
-        private boolean tryGenerateWithNamedSafetensorProviderFallback(
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             InferenceRequest request,
             Consumer<String> tokenCallback,
             String providerClassName,
@@ -939,13 +842,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
             String providerLabel) throws Exception {
         Method inferStreamMethod = provider.getClass().getMethod("inferStream", InferenceRequest.class);
         @SuppressWarnings("unchecked")
-<<<<<<< HEAD
         Multi<StreamingInferenceChunk> stream = (Multi<StreamingInferenceChunk>) inferStreamMethod.invoke(provider,
                 providerRequest);
-=======
-        Multi<StreamingInferenceChunk> stream =
-                (Multi<StreamingInferenceChunk>) inferStreamMethod.invoke(provider, providerRequest);
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
         Duration timeout = request.getTimeout().orElse(Duration.ofMinutes(5));
         AtomicBoolean leadingChannelsPending = new AtomicBoolean(true);
@@ -1076,11 +974,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 safetensorFallbackModelPath,
                 (float) request.getRepeatPenalty());
         String strategyName = resolveSafetensorSamplingStrategy(temperature, topK, topP);
-<<<<<<< HEAD
         @SuppressWarnings({ "unchecked", "rawtypes" })
-=======
-        @SuppressWarnings({"unchecked", "rawtypes"})
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         Object strategy = Enum.valueOf((Class<? extends Enum>) strategyClass.asSubclass(Enum.class), strategyName);
 
         builderClass.getMethod("maxNewTokens", int.class).invoke(builder, Math.max(1, request.getMaxTokens()));
@@ -1093,21 +987,12 @@ public class LiteRTInferenceRunner implements AutoCloseable {
         return builderClass.getMethod("build").invoke(builder);
     }
 
-<<<<<<< HEAD
     private InferenceRequest buildSafetensorInferenceRequest(
-=======
-        private InferenceRequest buildSafetensorInferenceRequest(
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             InferenceRequest request,
             boolean streaming) {
         return request;
     }
 
-<<<<<<< HEAD
-=======
-    
-
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     private InferenceRequest normalizeSafetensorFallbackRequest(InferenceRequest request) {
         if (request == null) {
             return InferenceRequest.builder()
@@ -1193,11 +1078,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
         Object builder = paramsClass.getMethod("builder").invoke(null);
         Class<?> builderClass = builder.getClass();
         Class<?> quantClass = Class.forName("tech.kayys.aqli.converter.model.QuantizationType");
-<<<<<<< HEAD
         @SuppressWarnings({ "unchecked", "rawtypes" })
-=======
-        @SuppressWarnings({"unchecked", "rawtypes"})
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         Object quant = Enum.valueOf((Class<? extends Enum>) quantClass.asSubclass(Enum.class), "Q4_K_M");
 
         builderClass.getMethod("inputPath", Path.class).invoke(builder, sourceDir);
@@ -1213,10 +1094,6 @@ public class LiteRTInferenceRunner implements AutoCloseable {
         return outputPath;
     }
 
-<<<<<<< HEAD
-=======
-
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     private String normalizeCompanionGgufName(Path sourceDir) {
         String raw = sourceDir.getFileName() != null ? sourceDir.getFileName().toString() : "model";
         return raw.replaceAll("[^A-Za-z0-9._-]", "_");
@@ -1319,13 +1196,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
             Path parentDir = Files.isDirectory(sourcePath) ? sourcePath : sourcePath.getParent();
             String dirHint = parentDir != null
                     ? parentDir.getFileName().toString().toLowerCase(Locale.ROOT)
-<<<<<<< HEAD
                             .replace("-litert-lm", "")
                             .replace("-litert", "")
-=======
-                        .replace("-litert-lm", "")
-                        .replace("-litert", "")
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
                     : fileHint;
             List<String> hints = new ArrayList<>();
             if (!fileHint.isBlank()) {
@@ -1413,7 +1285,6 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 gemmaNativeRunner.close();
                 gemmaNativeRunner = null;
             }
-<<<<<<< HEAD
             if (compiledModel != null) {
                 bindings.destroyCompiledModel(compiledModel);
                 compiledModel = null;
@@ -1430,12 +1301,6 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 bindings.destroyEnvironment(environment);
                 environment = null;
             }
-=======
-            if (compiledModel != null) { bindings.destroyCompiledModel(compiledModel); compiledModel = null; }
-            if (options != null) { bindings.destroyOptions(options); options = null; }
-            if (model != null) { bindings.destroyModel(model); model = null; }
-            if (environment != null) { bindings.destroyEnvironment(environment); environment = null; }
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
             if (ownsTokenizer && tokenizer != null) {
                 tokenizer.close();
                 tokenizer = null;

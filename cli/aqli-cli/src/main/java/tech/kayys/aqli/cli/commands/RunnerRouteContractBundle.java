@@ -11,11 +11,7 @@ import java.util.Map;
 /**
  * Command-package facade for runner-route contract bundles exposed by `aqli modules --json`.
  */
-<<<<<<< HEAD
 public final class RunnerRouteContractBundle {
-=======
-final class RunnerRouteContractBundle {
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     static final String CONTRACT_ID = RunnerRouteContractBundleReports.CONTRACT_ID;
     static final int SCHEMA_VERSION = RunnerRouteContractBundleReports.SCHEMA_VERSION;
 
@@ -37,7 +33,6 @@ final class RunnerRouteContractBundle {
     private RunnerRouteContractBundle() {
     }
 
-<<<<<<< HEAD
     public static Map<String, Object> report() {
         return RunnerRouteContractBundleReports.report();
     }
@@ -55,25 +50,6 @@ final class RunnerRouteContractBundle {
     }
 
     public static String schemaFingerprint() {
-=======
-    static Map<String, Object> report() {
-        return RunnerRouteContractBundleReports.report();
-    }
-
-    static Map<String, Object> validationReport(Map<?, ?> report) {
-        return RunnerRouteContractBundleReports.validationReport(report);
-    }
-
-    static PluginGates applyGate(PluginGates gates, Map<?, ?> report) {
-        return RunnerRouteContractBundleReports.applyGate(gates, report);
-    }
-
-    static List<String> validateReport(Map<?, ?> report) {
-        return RunnerRouteContractBundleReports.validateReport(report);
-    }
-
-    static String schemaFingerprint() {
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         return RunnerRouteContractBundleReports.schemaFingerprint();
     }
 }

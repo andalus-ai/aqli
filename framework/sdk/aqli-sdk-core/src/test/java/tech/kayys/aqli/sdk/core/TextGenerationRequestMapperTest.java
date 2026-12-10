@@ -12,10 +12,6 @@ import tech.kayys.aqli.sdk.capability.text.TextGenerationToolChoice;
 import tech.kayys.aqli.spi.Message;
 import tech.kayys.aqli.spi.inference.InferenceRequest;
 import tech.kayys.aqli.spi.tool.ToolDefinition;
-<<<<<<< HEAD
-=======
-import tech.kayys.aljabr.spi.inference.ToolCallProtocolDescriptor;
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
 import java.util.List;
 import java.util.Map;

@@ -2,7 +2,7 @@ package tech.kayys.aqli.cli.commands;
 
 import tech.kayys.aqli.sdk.route.RunnerRouteReport;
 import tech.kayys.aqli.safetensor.engine.route.DirectSafetensorRoutePolicy;
-import tech.kayys.aqli.cli.commands.route.SafetensorCompatibilityPreflightValidator;
+import tech.kayys.aqli.cli.commands.route.SafetensorArtifactPathPolicy;
 import tech.kayys.aqli.sdk.runtime.AqliRuntime;
 
 import java.util.ArrayList;
@@ -67,8 +67,8 @@ public final class RunExecutionRoutePreparationCoordinator {
                         providerId,
                         modelId,
                         localPath,
-                        SafetensorCompatibilityPreflightValidator::isSafetensorCheckpointDir,
-                        SafetensorCompatibilityPreflightValidator::isSafetensorWeightFile,
+                        SafetensorArtifactPathPolicy::isSafetensorCheckpointDir,
+                        SafetensorArtifactPathPolicy::isSafetensorWeightFile,
                         standardOutput::add,
                         standardError::add);
         if (!providerPath.ok()) {

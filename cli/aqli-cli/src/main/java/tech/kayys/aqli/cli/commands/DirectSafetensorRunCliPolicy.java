@@ -2,7 +2,8 @@ package tech.kayys.aqli.cli.commands;
 
 import java.nio.file.Path;
 
-import tech.kayys.aqli.cli.commands.route.SafetensorCompatibilityPreflightValidator;
+import tech.kayys.aqli.cli.commands.route.SafetensorArtifactPathPolicy;
+import tech.kayys.aqli.cli.commands.run.routing.RunModelPathPolicy;
 import tech.kayys.aqli.safetensor.engine.route.DirectSafetensorRoutePolicy;
 import tech.kayys.aqli.safetensor.engine.route.DirectSafetensorRunProfile;
 
@@ -21,12 +22,12 @@ final class DirectSafetensorRunCliPolicy {
             String grammar,
             String prompt,
             boolean directInferenceEngineAvailable) {
-        Path checkpointPath = SafetensorCompatibilityPreflightValidator.resolveCheckpointDirectory(localPath);
+        Path checkpointPath = RunModelPathPolicy.resolveSafetensorCheckpointPath(localPath);
         return DirectSafetensorRoutePolicy.shouldUseDirectRun(
                 providerId,
                 checkpointPath,
                 checkpointPath != null
-                        && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(
+                        && SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(
                                 checkpointPath.toString()),
                 sessionId,
                 grammar,
@@ -37,7 +38,7 @@ final class DirectSafetensorRunCliPolicy {
     static DirectSafetensorRunProfile profileForProvider(String providerId, String localPath) {
         return DirectSafetensorRoutePolicy.profileForProvider(
                 providerId,
-                SafetensorCompatibilityPreflightValidator.resolveCheckpointDirectory(localPath));
+                RunModelPathPolicy.resolveSafetensorCheckpointPath(localPath));
     }
 
     static String effectiveSystemPrompt(String systemPrompt, String providerId, String localPath) {
@@ -69,7 +70,7 @@ final class DirectSafetensorRunCliPolicy {
         if (grammar != null && !grammar.isBlank()) {
             return "--grammar is not supported by the direct engine";
         }
-        Path checkpoint = SafetensorCompatibilityPreflightValidator.resolveCheckpointDirectory(localPath);
+        Path checkpoint = RunModelPathPolicy.resolveSafetensorCheckpointPath(localPath);
         if (checkpoint != null) {
             DirectSafetensorRunProfile profile = DirectSafetensorRunProfile.load(checkpoint);
             if (profile.nativeBf16Matvec()) {

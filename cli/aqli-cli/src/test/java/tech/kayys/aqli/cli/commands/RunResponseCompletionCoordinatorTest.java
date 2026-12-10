@@ -9,7 +9,6 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-<<<<<<< HEAD
 import tech.kayys.aqli.spi.inference.InferenceResponse;
 
 class RunResponseCompletionCoordinatorTest {
@@ -32,11 +31,6 @@ class RunResponseCompletionCoordinatorTest {
     }
 
     @Test
-=======
-class RunResponseCompletionCoordinatorTest {
-
-    @Test
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     void audioStatsAreSuppressedForJsonSse() {
         assertAudioStatsSuppressed(true, false);
     }

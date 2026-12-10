@@ -10,20 +10,6 @@ public final class GgufCliEngineOptionResolver {
     private GgufCliEngineOptionResolver() {
     }
 
-<<<<<<< HEAD
-=======
-    public static boolean isExplicit(
-            boolean benchmark,
-            boolean javaNative,
-            boolean llamaCpp,
-            String engine) {
-        return benchmark
-                || javaNative
-                || llamaCpp
-                || (engine != null && !engine.isBlank());
-    }
-
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     public static String resolve(
             boolean benchmark,
             boolean javaNative,

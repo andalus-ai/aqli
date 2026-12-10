@@ -9,11 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tech.kayys.aljabr.gguf.runtime.GgufRuntimeProfile;
 import tech.kayys.aljabr.spi.model.ModelConfig;
-<<<<<<< HEAD
 import tech.kayys.aqli.cli.commands.engine.EngineSelectionRunOptions;
 import tech.kayys.aqli.cli.commands.route.RouteReportRunOptions;
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -836,24 +833,9 @@ class GgufStandaloneRunnerPromptTest {
 
     @Test
     void runCommandRoutesExplicitGgufProviderToStandaloneFastPath() {
-<<<<<<< HEAD
         assertTrue(StandaloneRunPolicy.shouldUseGgufStandalone(
                 false, "where is jakarta", "gguf", true, false, true, false, true,
                 false, false, false, false, false));
-=======
-        RunCommand command = new RunCommand();
-        command.modelId = "b71c9d";
-        command.prompt = "where is jakarta";
-        command.providerId = "gguf";
-        command.ggufEngine = "java";
-        command.ggufBackend = "cpu";
-        command.maxTokens = 10;
-        command.temperature = 0.0;
-        command.topK = 1;
-        command.topP = 1.0;
-
-        assertTrue(command.shouldUseStandaloneGgufRun());
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         assertArrayEquals(new String[] {
                 "run",
                 "--model", "b71c9d",
@@ -865,7 +847,6 @@ class GgufStandaloneRunnerPromptTest {
                 "--engine", "java",
                 "--backend", "cpu",
                 "--provider", "gguf"
-<<<<<<< HEAD
         }, GgufStandaloneRunArguments.build(argumentsRequest(
                 false,
                 null,
@@ -874,25 +855,10 @@ class GgufStandaloneRunnerPromptTest {
                 10,
                 new EngineSelectionRunOptions(null, "cpu", true, false, false, false, false, null),
                 "gguf")));
-=======
-        }, command.buildStandaloneGgufStandaloneRunnerArgs());
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     @Test
     void runCommandCanSuppressDelegatedGgufBannerAfterFullCliHeader() {
-<<<<<<< HEAD
-=======
-        RunCommand command = new RunCommand();
-        command.modelId = "b71c9d";
-        command.prompt = "where is jakarta";
-        command.providerId = "gguf";
-        command.maxTokens = 1;
-        command.temperature = 0.0;
-        command.topK = 1;
-        command.topP = 1.0;
-
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         assertArrayEquals(new String[] {
                 "run",
                 "--no-banner",
@@ -903,7 +869,6 @@ class GgufStandaloneRunnerPromptTest {
                 "--top-k", "1",
                 "--top-p", "1.0",
                 "--provider", "gguf"
-<<<<<<< HEAD
         }, GgufStandaloneRunArguments.build(argumentsRequest(
                 true,
                 null,
@@ -912,44 +877,20 @@ class GgufStandaloneRunnerPromptTest {
                 1,
                 new EngineSelectionRunOptions(null, null, false, false, false, false, false, null),
                 "gguf")));
-=======
-        }, command.buildStandaloneGgufStandaloneRunnerArgs(true));
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     @Test
     void runCommandDoesNotStealGgufFileFromExplicitNonGgufProvider() {
-<<<<<<< HEAD
         assertFalse(StandaloneRunPolicy.shouldUseGgufStandalone(
                 false, "where is jakarta", "litert", false, false, false, false, false,
                 false, false, true, false, false));
-=======
-        RunCommand command = new RunCommand();
-        command.modelFile = "/tmp/model.gguf";
-        command.prompt = "where is jakarta";
-        command.providerId = "litert";
-
-        assertFalse(command.shouldUseStandaloneGgufRun());
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     @Test
     void runCommandRoutesGgufFileWithoutProviderToStandaloneFastPath() {
-<<<<<<< HEAD
         assertTrue(StandaloneRunPolicy.shouldUseGgufStandalone(
                 false, "where is jakarta", null, false, false, false, false, false,
                 false, false, true, false, false));
-=======
-        RunCommand command = new RunCommand();
-        command.modelFile = "/tmp/model.gguf";
-        command.prompt = "where is jakarta";
-        command.maxTokens = 1;
-        command.temperature = 0.0;
-        command.topK = 1;
-        command.topP = 1.0;
-
-        assertTrue(command.shouldUseStandaloneGgufRun());
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         assertArrayEquals(new String[] {
                 "run",
                 "--modelFile", "/tmp/model.gguf",
@@ -959,7 +900,6 @@ class GgufStandaloneRunnerPromptTest {
                 "--top-k", "1",
                 "--top-p", "1.0",
                 "--provider", "gguf"
-<<<<<<< HEAD
         }, GgufStandaloneRunArguments.build(argumentsRequest(
                 false,
                 "/tmp/model.gguf",
@@ -968,43 +908,20 @@ class GgufStandaloneRunnerPromptTest {
                 1,
                 new EngineSelectionRunOptions(null, null, false, false, false, false, false, null),
                 null)));
-=======
-        }, command.buildStandaloneGgufStandaloneRunnerArgs());
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     @Test
     void runCommandRouteReportModeDoesNotEnterStandaloneGgufFastPath() {
-<<<<<<< HEAD
         assertFalse(StandaloneRunPolicy.shouldUseGgufStandalone(
                 true, "where is jakarta", null, false, false, false, false, false,
                 false, false, true, false, false));
-=======
-        RunCommand command = new RunCommand();
-        command.modelFile = "/tmp/model.gguf";
-        command.prompt = "where is jakarta";
-        command.routeReportJson = true;
-
-        assertFalse(command.shouldUseStandaloneGgufRun());
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     @Test
     void routeReportModeUsesLocalOnlyRepositoryResolutionByDefault() {
-<<<<<<< HEAD
         assertFalse(new RouteReportRunOptions(true, false, false).allowsRepositoryResolution());
         assertTrue(new RouteReportRunOptions(true, true, false).allowsRepositoryResolution());
         assertTrue(new RouteReportRunOptions(false, false, false).allowsRepositoryResolution());
-=======
-        RunCommand command = new RunCommand();
-        command.routeReportJson = true;
-
-        assertFalse(command.shouldAllowRepositoryResolutionDuringRouteReport());
-
-        command.routeReportAllowPull = true;
-
-        assertTrue(command.shouldAllowRepositoryResolutionDuringRouteReport());
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         assertEquals(0, RoutePreflightReport.exitCode("/tmp/model.gguf", "gguf", "gguf", true));
         assertEquals(2, RoutePreflightReport.exitCode("/tmp/model.gguf", null, "gguf", true));
         assertEquals(2, RoutePreflightReport.exitCode(null, "gguf", "gguf", true));
@@ -1013,22 +930,9 @@ class GgufStandaloneRunnerPromptTest {
 
     @Test
     void runCommandJavaNativeFlagSelectsJavaGgufEngine() {
-<<<<<<< HEAD
         assertTrue(StandaloneRunPolicy.shouldUseGgufStandalone(
                 false, "where is jakarta", null, false, false, true, false, true,
                 false, false, false, false, false));
-=======
-        RunCommand command = new RunCommand();
-        command.modelId = "b71c9d";
-        command.prompt = "where is jakarta";
-        command.javaNativeGguf = true;
-        command.maxTokens = 1;
-        command.temperature = 0.0;
-        command.topK = 1;
-        command.topP = 1.0;
-
-        assertTrue(command.shouldUseStandaloneGgufRun());
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         assertArrayEquals(new String[] {
                 "run",
                 "--model", "b71c9d",
@@ -1039,7 +943,6 @@ class GgufStandaloneRunnerPromptTest {
                 "--top-p", "1.0",
                 "--engine", "java",
                 "--provider", "gguf"
-<<<<<<< HEAD
         }, GgufStandaloneRunArguments.build(argumentsRequest(
                 false,
                 null,
@@ -1062,9 +965,6 @@ class GgufStandaloneRunnerPromptTest {
                 suppressBanner, false, false, false, false,
                 modelFile, null, modelId, prompt, maxTokens, 0.0, 1, 1.0,
                 engineOptions, false, null, providerId);
-=======
-        }, command.buildStandaloneGgufStandaloneRunnerArgs());
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     private static void restoreProperty(String name, String value) {
