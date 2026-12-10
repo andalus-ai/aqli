@@ -1,10 +1,7 @@
 package tech.kayys.aqli.cli.spi.run;
 
-<<<<<<< HEAD
 import java.util.List;
 
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.ParseResult;
 
@@ -33,7 +30,6 @@ public interface RunCapability {
     void registerOptions(CommandSpec commandSpec);
 
     /**
-<<<<<<< HEAD
      * Contributes independently executable commands beneath {@code aqli run}.
      *
      * <p>Each command owns its Picocli options and adapter behavior. The registry
@@ -44,8 +40,6 @@ public interface RunCapability {
     }
 
     /**
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
      * Validates this capability's parsed options before request mapping.
      */
     default void validate(ParseResult parseResult) {

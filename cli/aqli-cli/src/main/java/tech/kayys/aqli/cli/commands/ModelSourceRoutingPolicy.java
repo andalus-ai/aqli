@@ -1,10 +1,7 @@
 package tech.kayys.aqli.cli.commands;
 
-<<<<<<< HEAD
 import java.util.Locale;
 
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 /**
  * Applies CLI routing policy for model sources and remote execution providers.
  *
@@ -17,7 +14,6 @@ final class ModelSourceRoutingPolicy {
     }
 
     static boolean isRemoteProvider(String provider) {
-<<<<<<< HEAD
         if (provider == null || provider.isBlank()) {
             return false;
         }
@@ -35,9 +31,6 @@ final class ModelSourceRoutingPolicy {
             case "safetensor", "gguf", "native", "litert", "onnx", "libtorch" -> true;
             default -> false;
         };
-=======
-        return ProviderIdentityPolicy.isRemote(provider);
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     static boolean requiresLocalHfRepositoryResolution(

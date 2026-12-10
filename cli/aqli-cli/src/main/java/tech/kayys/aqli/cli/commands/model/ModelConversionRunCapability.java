@@ -20,14 +20,6 @@ public final class ModelConversionRunCapability
     @Override
     public void registerOptions(CommandSpec commandSpec) {
         Objects.requireNonNull(commandSpec, "commandSpec");
-<<<<<<< HEAD
-=======
-        commandSpec.addOption(OptionSpec.builder("--gguf")
-                .type(boolean.class)
-                .defaultValue("false")
-                .description("Force GGUF conversion and usage")
-                .build());
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         commandSpec.addOption(OptionSpec.builder("--convert-mode")
                 .type(String.class)
                 .defaultValue("auto")
@@ -54,11 +46,6 @@ public final class ModelConversionRunCapability
         return new ModelConversionRunOptions(
                 parseResult.matchedOptionValue("--convert-mode", "auto"),
                 parseResult.matchedOptionValue("--gguf-outtype", null),
-<<<<<<< HEAD
                 parseResult.matchedOptionValue("--gguf-quant", null));
-=======
-                parseResult.matchedOptionValue("--gguf-quant", null),
-                parseResult.matchedOptionValue("--gguf", false));
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 }

@@ -71,20 +71,8 @@ class LiteRtLmStandaloneRunnerDaemonTest {
     @Test
     void runCommandRoutesResolvedLiteRtLmArtifactToStandaloneFastPath(@TempDir Path tempDir) throws Exception {
         Path litert = Files.writeString(tempDir.resolve("gemma-4-E2B-it.litertlm"), "");
-<<<<<<< HEAD
         assertTrue(StandaloneRunPolicy.shouldUseLiteRtStandalone(
                 false, true, "what is jakarta", "litert", true, true));
-=======
-        RunCommand command = new RunCommand();
-        command.prompt = "what is jakarta";
-        command.providerId = "litert";
-        command.maxTokens = 16;
-        command.temperature = 0.0;
-        command.topK = 1;
-        command.topP = 1.0;
-
-        assertTrue(command.shouldUseStandaloneLiteRtRun(litert.toString()));
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         assertArrayEquals(new String[] {
                 "run",
                 "--modelFile", litert.toString(),
@@ -94,64 +82,31 @@ class LiteRtLmStandaloneRunnerDaemonTest {
                 "--top-k", "1",
                 "--top-p", "1.0",
                 "--provider", "litert"
-<<<<<<< HEAD
         }, LiteRtStandaloneRunArguments.toArgs(litert.toString(), "what is jakarta", 16, 0.0, 1, 1.0));
-=======
-        }, command.buildStandaloneLiteRtRunArgs(litert.toString()));
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     @Test
     void runCommandDoesNotStealLiteRtLmArtifactWhenRequestNeedsFullProvider(@TempDir Path tempDir) throws Exception {
-<<<<<<< HEAD
         Files.writeString(tempDir.resolve("gemma-4-E2B-it.litertlm"), "");
 
         assertFalse(StandaloneRunPolicy.shouldUseLiteRtStandalone(
                 false, true, "what is jakarta", "litert", true, false));
-=======
-        Path litert = Files.writeString(tempDir.resolve("gemma-4-E2B-it.litertlm"), "");
-        RunCommand command = new RunCommand();
-        command.prompt = "what is jakarta";
-        command.providerId = "litert";
-        command.ragContexts = java.util.List.of("context");
-
-        assertFalse(command.shouldUseStandaloneLiteRtRun(litert.toString()));
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     @Test
     void runCommandAllowsCachedGemma4LiteRtFastPathForSimpleTextRun() {
-<<<<<<< HEAD
         assertTrue(StandaloneRunPolicy.shouldUseCachedGemma4LiteRtStandalone(
                 true, "0576e9", null, null, null, null, false, true));
         assertTrue(StandaloneRunPolicy.shouldUseCachedGemma4LiteRtStandalone(
                 true, "0576e9", null, null, null, "litert", true, true));
         assertFalse(StandaloneRunPolicy.shouldUseCachedGemma4LiteRtStandalone(
                 true, "0576e9", null, null, null, "safetensor", true, true));
-=======
-        RunCommand command = new RunCommand();
-        command.modelId = "0576e9";
-        command.prompt = "what is jakarta";
-
-        assertTrue(command.shouldUseCachedGemma4MobileQatLiteRtRun(false, null));
-        assertTrue(command.shouldUseCachedGemma4MobileQatLiteRtRun(true, "litert"));
-        assertFalse(command.shouldUseCachedGemma4MobileQatLiteRtRun(true, "safetensor"));
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     @Test
     void runCommandDoesNotUseCachedGemma4LiteRtFastPathWhenRequestNeedsFullProvider() {
-<<<<<<< HEAD
         assertFalse(StandaloneRunPolicy.shouldUseCachedGemma4LiteRtStandalone(
                 true, "0576e9", null, null, null, null, false, false));
-=======
-        RunCommand command = new RunCommand();
-        command.modelId = "0576e9";
-        command.prompt = "what is jakarta";
-        command.ragContexts = java.util.List.of("context");
-
-        assertFalse(command.shouldUseCachedGemma4MobileQatLiteRtRun(false));
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     @Test

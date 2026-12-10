@@ -21,15 +21,8 @@ This is a consolidation, not a blanket dependency inversion that moves all funct
 | Tokenizer and model-level generation primitives | Aljabr | Reusable by research, development, and runtime consumers |
 | Shared inference request, response, message, tool-definition, and stream-chunk data contracts | Aljabr | One canonical type per concept |
 | Framework-level inference execution abstraction | Aljabr | Direct inference use without requiring AQLI deployment services |
-<<<<<<< HEAD
 | Model registry/resolution and runtime lifecycle | AQLI | Operational ownership and policy |
 | Request routing, scheduling, batching, admission control | AQLI | Runtime orchestration |
-=======
-| Cross-provider application model catalog, aliases and model selection | Andalus | Federated catalog and application-level routing across providers/runtimes |
-| AQLI-local model inventory/resolution and runtime lifecycle | AQLI | Runtime-local availability, loading, lifecycle and exact-model resolution |
-| Cross-provider application request routing and model selection | Andalus | Capability, policy, budget and preference-based selection |
-| AQLI-local request admission, scheduling, batching and dispatch | AQLI | Runtime orchestration after an execution target is resolved |
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 | Generation sessions, runtime streaming orchestration | AQLI | Uses the canonical Aljabr chunk contract |
 | Serving APIs, deployment, observability, operational health | AQLI | Runtime/application layer |
 | Training/fine-tuning workflows | Tafkir where applicable; Aljabr primitives | Tafkir remains optional, not a required dependency for inference |
@@ -90,17 +83,3 @@ No duplicate public type is removed solely because an equivalent Aljabr type exi
 - Forcing Tafkir as a required dependency.
 - Combining GGUF and Safetensors into one format-specific backend.
 - Removing llama.cpp or LibTorch compatibility paths before the Java-native implementations meet correctness and performance gates.
-<<<<<<< HEAD
-=======
-
-
-## Cross-project boundary: Andalus model orchestration
-
-Andalus owns application-level model orchestration across providers and execution runtimes. It selects a provider/model based on task requirements, verified capabilities, application policy, budgets, privacy, latency, and availability. It also supports explicit provider/model pinning and preferred-model routing. A pinned target is validated and must not be silently substituted; fallback requires explicit permission.
-
-AQLI remains an independently usable inference/serving runtime. Its registry is the runtime-local inventory and lifecycle authority for models hosted by AQLI; its scheduler admits and schedules work within that runtime. These responsibilities do not make AQLI the cross-provider application model router. AQLI reports model/runtime capabilities, availability, technical constraints, usage and structured errors to the Andalus adapter. When given an exact resolved AQLI model identity, it executes that identity or rejects the request explicitly.
-
-Aljabr continues to own reusable framework-level inference and compute contracts. It does not own Andalus application policies, budgets, cross-provider routing, or AQLI serving lifecycle.
-
-See the AQLI integration boundary document at [ANDALUS_MODEL_ORCHESTRATION_INTEGRATION.md](ANDALUS_MODEL_ORCHESTRATION_INTEGRATION.md) and the Andalus target architecture at https://github.com/andalus-ai/andalus/blob/main/docs/architecture/MODEL_ORCHESTRATION.md.
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732

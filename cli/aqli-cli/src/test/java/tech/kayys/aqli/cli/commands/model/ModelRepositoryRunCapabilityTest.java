@@ -15,19 +15,11 @@ class ModelRepositoryRunCapabilityTest {
     @Test
     void snapshotsRepositoryOptionsAndAliases() {
         CommandLine commandLine = commandLine();
-<<<<<<< HEAD
         commandLine.parseArgs("--local", "--branch", "release", "--import", "--copy", "--force");
-=======
-        commandLine.parseArgs("--model", "org/example-model", "--local", "--branch", "release", "--import", "--copy", "--force");
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
         ModelRepositoryRunOptions options =
                 new ModelRepositoryRunCapability().snapshot(commandLine.getParseResult());
 
-<<<<<<< HEAD
-=======
-        assertEquals("org/example-model", options.modelId());
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         assertTrue(options.offline());
         assertEquals("release", options.branch());
         assertTrue(options.importModel());
@@ -43,10 +35,6 @@ class ModelRepositoryRunCapabilityTest {
         ModelRepositoryRunOptions options =
                 new ModelRepositoryRunCapability().snapshot(commandLine.getParseResult());
 
-<<<<<<< HEAD
-=======
-        assertEquals(null, options.modelId());
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         assertFalse(options.offline());
         assertEquals(null, options.branch());
         assertFalse(options.importModel());

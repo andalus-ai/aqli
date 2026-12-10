@@ -187,19 +187,6 @@ Apply SOLID as practical design guidance, not as a requirement to create an inte
 - Avoid god classes, god packages, generic dumping grounds, and deeply nested implementation types that make ownership hard to discover.
 - Organize packages primarily around capability and domain responsibility. Use subpackages for meaningful internal boundaries; do not create a new package or Gradle module for every class.
 
-<<<<<<< HEAD
-=======
-### God-class and god-file prevention
-
-- Do not add new responsibilities to an existing class or file that already coordinates unrelated workflows. If a change touches a known oversized or mixed-responsibility area identified in `docs/architecture/CODEBASE_QUALITY_AUDIT.md`, prefer extracting the specific cohesive behavior behind an owner-defined boundary rather than extending the hotspot.
-- A class or source file must have a discoverable, cohesive purpose. Do not use one class/file as a container for unrelated commands, capability implementations, transport mappings, persistence, provider selection, execution, reporting, and lifecycle management.
-- Keep top-level types in appropriately named files. Use nested types only when they are implementation details tightly coupled to their enclosing type; do not hide independently reusable domain concepts inside a large command or service.
-- Decompose by responsibility and ownership, not by arbitrary line ranges. A useful extraction has a clear owner, meaningful callers, explicit dependencies, and focused tests; mechanical splitting into many tiny classes is not an improvement.
-- Before adding substantial behavior to a class, identify its existing reasons to change and the new reason being introduced. If those responsibilities vary independently, extract or delegate the new behavior instead of making the class a broader coordinator.
-- Treat an unresolved god class/file as an architectural risk, not permission to create another one nearby. New work must not increase its responsibility count or deepen its coupling; unrelated refactoring of the hotspot should remain a separate, reviewable change.
-- In code review, request a decomposition plan when a change materially expands a class/file that already has multiple independent responsibilities. The plan must identify the target owner, dependency direction, compatibility path, and focused tests; do not require a broad rewrite as a prerequisite for an unrelated fix.
-
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 ### SOLID, abstraction, and dependency direction
 
 - **SRP:** separate policies and lifecycle responsibilities that change for different reasons.
@@ -259,22 +246,3 @@ Before completing a structural refactor, verify:
 
 Before cross-cutting cleanup, consult [the codebase quality audit](docs/architecture/CODEBASE_QUALITY_AUDIT.md) and the existing ownership/migration plans in `docs/architecture/`. Extend the owning plan instead of creating competing inventories or parallel migration roadmaps.
 
-<<<<<<< HEAD
-=======
-
-
-## Andalus model-orchestration boundary
-
-The approved cross-project boundary is documented in `docs/architecture/ANDALUS_MODEL_ORCHESTRATION_INTEGRATION.md`.
-
-- Andalus owns cross-provider application-level provider/model selection, capability matching, routing modes, global/application budgets, policy evaluation, and multi-model workflow planning. AQLI is an execution runtime, not the cross-provider application router.
-- AQLI remains independently usable through its SDK, CLI, REST/gRPC and embedded/runtime APIs. Never add an AQLI dependency on Andalus.
-- AQLI owns its runtime-local model inventory, repository/download/cache, artifact verification, load/unload/warmup lifecycle, exact-model runtime resolution, inference execution, streaming/cancellation, admission, scheduling, batching, hardware/device selection, and operational telemetry.
-- Distinguish AQLI's local model registry/scheduler from Andalus's federated provider/model catalog and cross-provider router. Similar names do not imply shared ownership.
-- Report verified model and runtime capabilities, modality constraints, context/output limits, resource requirements, readiness, availability, and normalized usage to the integration adapter. Capability declarations must be evidence-based and versioned.
-- When Andalus supplies a resolved AQLI model identity, execute that identity or return a structured error. Never silently substitute another model. Local safety/admission controls may reject work and must explain the rejection.
-- Do not add application-wide budgets, cross-provider candidate ranking, cross-application workflow DAGs, or product-specific agent workflows to AQLI.
-- Reuse Aljabr's canonical engine-neutral inference and compute contracts. AQLI owns serving lifecycle/policy; Aljabr owns reusable tensor, numerical, model and compute primitives. Do not duplicate Aljabr contracts.
-- Keep the Andalus-facing adapter thin and outside AQLI implementation internals. Preserve authenticated tenant/security context; never trust caller-provided tenant identity.
-- Add contract tests for exact-model execution, capability mismatch, unavailable/unloaded models, admission rejection, cancellation, streaming, usage reporting, and no-silent-substitution behavior.
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732

@@ -557,10 +557,7 @@ INSTALL_SCRIPT="$SCRIPTS_DIR/install-local-macos.sh"
   echo '  esac'
   echo '}'
   echo 'append_java_tool_option "--enable-native-access=ALL-UNNAMED"'
-<<<<<<< HEAD
   echo 'append_java_tool_option "--add-modules=jdk.incubator.vector"'
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
   echo 'export JAVA_TOOL_OPTIONS'
   echo 'is_legacy_gradle_module() {'
   echo '  case "$1" in'
@@ -647,10 +644,7 @@ INSTALL_SCRIPT="$SCRIPTS_DIR/install-local-macos.sh"
   echo '  esac'
   echo '}'
   echo 'append_java_tool_option "--enable-native-access=ALL-UNNAMED"'
-<<<<<<< HEAD
   echo 'append_java_tool_option "--add-modules=jdk.incubator.vector"'
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
   echo 'export JAVA_TOOL_OPTIONS'
   echo 'is_legacy_gradle_module() {'
   echo '  case "$1" in'
