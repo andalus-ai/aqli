@@ -11,7 +11,7 @@ import java.util.Map;
 /**
  * Command-package facade for runner-route contract bundles exposed by `aqli modules --json`.
  */
-final class RunnerRouteContractBundle {
+public final class RunnerRouteContractBundle {
     static final String CONTRACT_ID = RunnerRouteContractBundleReports.CONTRACT_ID;
     static final int SCHEMA_VERSION = RunnerRouteContractBundleReports.SCHEMA_VERSION;
 
@@ -33,23 +33,23 @@ final class RunnerRouteContractBundle {
     private RunnerRouteContractBundle() {
     }
 
-    static Map<String, Object> report() {
+    public static Map<String, Object> report() {
         return RunnerRouteContractBundleReports.report();
     }
 
-    static Map<String, Object> validationReport(Map<?, ?> report) {
+    public static Map<String, Object> validationReport(Map<?, ?> report) {
         return RunnerRouteContractBundleReports.validationReport(report);
     }
 
-    static PluginGates applyGate(PluginGates gates, Map<?, ?> report) {
+    public static PluginGates applyGate(PluginGates gates, Map<?, ?> report) {
         return RunnerRouteContractBundleReports.applyGate(gates, report);
     }
 
-    static List<String> validateReport(Map<?, ?> report) {
+    public static List<String> validateReport(Map<?, ?> report) {
         return RunnerRouteContractBundleReports.validateReport(report);
     }
 
-    static String schemaFingerprint() {
+    public static String schemaFingerprint() {
         return RunnerRouteContractBundleReports.schemaFingerprint();
     }
 }

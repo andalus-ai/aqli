@@ -29,9 +29,9 @@ import tech.kayys.aqli.sdk.util.AqliHome;
 import tech.kayys.aqli.cli.util.CLIUtils;
 import tech.kayys.aqli.cli.util.QuantSuggestionDetector;
 
-final class LocalModelIndex {
+public final class LocalModelIndex {
 
-    static final class Entry {
+    public static final class Entry {
         public String id;
         public String shortId;
         public String name;
@@ -71,14 +71,14 @@ final class LocalModelIndex {
     private LocalModelIndex() {
     }
 
-    static synchronized List<Entry> refreshFromDisk() {
+    public static synchronized List<Entry> refreshFromDisk() {
         List<Entry> entries = scanDiskEntries();
         normalizeShortIds(entries);
         write(entries);
         return entries;
     }
 
-    static synchronized Optional<Entry> find(String ref) {
+    public static synchronized Optional<Entry> find(String ref) {
         if (ref == null || ref.isBlank()) {
             return Optional.empty();
         }
@@ -92,7 +92,7 @@ final class LocalModelIndex {
         return LocalModelIndexReferenceMatcher.findBestMatch(refreshed, needle);
     }
 
-    static synchronized Optional<Entry> find(String ref, String preferredFormat) {
+    public static synchronized Optional<Entry> find(String ref, String preferredFormat) {
         if (preferredFormat == null || preferredFormat.isBlank()) {
             return find(ref);
         }
@@ -113,7 +113,7 @@ final class LocalModelIndex {
                 .toList(), needle);
     }
 
-    static synchronized List<Entry> entries() {
+    public static synchronized List<Entry> entries() {
         return new ArrayList<>(readOrRefresh());
     }
 

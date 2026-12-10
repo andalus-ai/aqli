@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -40,6 +41,26 @@ class SafetensorCompatibilityPreflightValidatorTest {
         assertFalse(SafetensorCompatibilityPreflightValidator.isSafetensorWeightFile(directory.toString()));
         assertFalse(SafetensorCompatibilityPreflightValidator.isSafetensorWeightFile(null));
         assertFalse(SafetensorCompatibilityPreflightValidator.isSafetensorWeightFile(" "));
+    }
+
+    @Test
+    void resolvesCheckpointDirectoriesFromDirectoriesAndSingularOrPluralWeightFiles() throws Exception {
+        Path checkpoint = checkpoint("{}", "model.safetensors");
+        Path singularWeights = Files.createFile(tempDir.resolve("single.safetensor"));
+        Path unrelated = Files.createFile(tempDir.resolve("model.bin"));
+
+        assertEquals(
+                checkpoint.toAbsolutePath().normalize(),
+                SafetensorCompatibilityPreflightValidator.resolveCheckpointDirectory(checkpoint.toString()));
+        assertEquals(
+                checkpoint.toAbsolutePath().normalize(),
+                SafetensorCompatibilityPreflightValidator.resolveCheckpointDirectory(
+                        checkpoint.resolve("model.safetensors").toString()));
+        assertEquals(
+                tempDir.toAbsolutePath().normalize(),
+                SafetensorCompatibilityPreflightValidator.resolveCheckpointDirectory(singularWeights.toString()));
+        assertNull(SafetensorCompatibilityPreflightValidator.resolveCheckpointDirectory(unrelated.toString()));
+        assertNull(SafetensorCompatibilityPreflightValidator.resolveCheckpointDirectory(" "));
     }
 
     @Test

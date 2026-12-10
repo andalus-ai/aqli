@@ -5,4 +5,8 @@ public record RouteReportRunOptions(
         boolean enabled,
         boolean allowPull,
         boolean requireLocal) {
+
+    public boolean allowsRepositoryResolution() {
+        return !enabled || allowPull;
+    }
 }

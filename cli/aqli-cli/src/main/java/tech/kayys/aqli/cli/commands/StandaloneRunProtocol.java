@@ -9,14 +9,14 @@ package tech.kayys.aqli.cli.commands;
  * non-zero statuses represent an execution failure and must not silently
  * trigger a second inference attempt.</p>
  */
-final class StandaloneRunProtocol {
+public final class StandaloneRunProtocol {
 
-    static final int FALLBACK_TO_FULL_CLI = 42;
+    public static final int FALLBACK_TO_FULL_CLI = 42;
 
     private StandaloneRunProtocol() {
     }
 
-    static boolean isFallbackToFullCliStatus(int status) {
+    public static boolean isFallbackToFullCliStatus(int status) {
         return status == FALLBACK_TO_FULL_CLI;
     }
 }

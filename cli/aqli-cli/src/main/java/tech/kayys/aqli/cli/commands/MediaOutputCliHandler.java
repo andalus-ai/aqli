@@ -40,6 +40,22 @@ final class MediaOutputCliHandler {
         this.imageSidecarWriter = imageSidecarWriter;
     }
 
+    static String audioDefaultExtension(Map<String, Object> metadata) {
+        if (metadata != null) {
+            Object format = metadata.get("audio_format");
+            if (format == null) {
+                format = metadata.get("format");
+            }
+            if (format != null) {
+                String extension = CliPathUtils.normalizeExtension(format.toString());
+                if (CliPathUtils.isKnownAudioExtension(extension)) {
+                    return extension;
+                }
+            }
+        }
+        return "wav";
+    }
+
     void saveResponseMedia(Map<String, Object> metadata) {
         if (metadata == null || metadata.isEmpty()) {
             return;

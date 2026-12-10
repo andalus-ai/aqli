@@ -23,6 +23,9 @@ class RunCapabilityCommandLineTest {
     void registersServiceLoadedCapabilityOptionsBeforeArgumentParsing() {
         CommandLine runCommand = commandLine.getSubcommands().get("run");
         assertNotNull(runCommand, "run command must remain part of the Quarkus command tree");
+        assertNotNull(
+                runCommand.getSubcommands().get("registry-probe"),
+                "ServiceLoader capability subcommand must be present in the command model");
 
         OptionSpec option = runCommand.getCommandSpec().findOption("--registry-probe");
         assertNotNull(option, "ServiceLoader capability option must be present in the command model");
@@ -30,6 +33,9 @@ class RunCapabilityCommandLineTest {
         CommandLine.ParseResult parsed = commandLine.parseArgs("run", "--registry-probe");
         assertNotNull(parsed.subcommand());
         assertTrue(parsed.subcommand().hasMatchedOption("--registry-probe"));
+        CommandLine.ParseResult nestedParsed = commandLine.parseArgs("run", "registry-probe");
+        assertEquals("registry-probe",
+                nestedParsed.subcommand().subcommand().commandSpec().name());
 
         RegistryProbeRunCapabilityProvider.VALIDATION_COUNT.set(0);
         observer.validateRunCapabilities(parsed);

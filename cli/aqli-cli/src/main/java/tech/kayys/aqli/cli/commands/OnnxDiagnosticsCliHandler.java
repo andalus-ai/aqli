@@ -9,7 +9,12 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.OptionalInt;
+import java.util.function.IntSupplier;
+import java.util.function.ToIntFunction;
 
+import tech.kayys.aqli.cli.commands.diagnostics.OnnxDiagnosticsRunOptions;
 /**
  * Handles ONNX and PaddleOCR-VL model diagnostics, preflight, and pipeline probing.
  */
@@ -29,6 +34,38 @@ final class OnnxDiagnosticsCliHandler {
         this.onnxVariant = onnxVariant;
         this.onnxProbeImageTokens = onnxProbeImageTokens;
         this.onnxProbeDecodeTokens = onnxProbeDecodeTokens;
+    }
+
+    OptionalInt runRequestedOperations(
+            OnnxDiagnosticsRunOptions options,
+            String modelId,
+            String finalLocalPath,
+            List<String> normalizedImages) {
+        return runRequestedOperations(
+                options,
+                () -> printOnnxDiagnostics(modelId, finalLocalPath),
+                includePipelineGraphs -> printOnnxVisionProbe(
+                        modelId, finalLocalPath, normalizedImages, includePipelineGraphs));
+    }
+
+    static OptionalInt runRequestedOperations(
+            OnnxDiagnosticsRunOptions options,
+            IntSupplier diagnostics,
+            ToIntFunction<Boolean> visionProbe) {
+        Objects.requireNonNull(options, "options");
+        Objects.requireNonNull(diagnostics, "diagnostics");
+        Objects.requireNonNull(visionProbe, "visionProbe");
+        if (options.diagnostics()) {
+            int exitCode = diagnostics.getAsInt();
+            if (options.visionProbe() || options.pipelineProbe()) {
+                exitCode = Math.max(exitCode, visionProbe.applyAsInt(options.pipelineProbe()));
+            }
+            return OptionalInt.of(exitCode);
+        }
+        if (options.visionProbe() || options.pipelineProbe()) {
+            return OptionalInt.of(visionProbe.applyAsInt(options.pipelineProbe()));
+        }
+        return OptionalInt.empty();
     }
 
     int printOnnxDiagnostics(String modelId, String finalLocalPath) {

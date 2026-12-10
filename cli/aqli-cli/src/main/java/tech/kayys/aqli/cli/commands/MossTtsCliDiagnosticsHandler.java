@@ -3,10 +3,13 @@ package tech.kayys.aqli.cli.commands;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import tech.kayys.aqli.audio.output.LivePcmAudioPlayer;
+import tech.kayys.aqli.cli.commands.audio.AudioRunOptions;
 import tech.kayys.aqli.cli.commands.audio.AudioDetailsFormatter;
-import tech.kayys.aqli.cli.commands.audio.TtsCliOptionsValidator.AudioQualityPreset;
+import tech.kayys.aqli.cli.commands.audio.TtsCliOptionsValidator;
+import tech.kayys.aqli.cli.commands.tts.TtsOperationsRunOptions;
 import tech.kayys.aqli.sdk.util.AqliHome;
 import tech.kayys.aqli.sdk.model.HuggingFacePullRequest;
+import tech.kayys.aqli.sdk.runtime.AqliRuntime;
 import tech.kayys.aqli.onnx.runner.tts.moss.MossTtsOnnxRunner;
 import tech.kayys.aqli.onnx.runner.tts.moss.cache.MossTtsCacheSettings;
 import tech.kayys.aqli.onnx.runner.tts.moss.cache.MossTtsOnnxCacheDiagnostics;
@@ -17,10 +20,10 @@ import tech.kayys.aqli.onnx.runner.tts.moss.codec.MossAudioTokenizerModelLayout;
 import tech.kayys.aqli.onnx.runner.tts.moss.codec.MossAudioTokenizerModelLocator;
 import tech.kayys.aqli.onnx.runner.tts.moss.diagnostics.MossTtsModelDiagnostics;
 import tech.kayys.aqli.onnx.runner.tts.moss.model.MossTtsModelLayout;
-import tech.kayys.aqli.onnx.runner.tts.moss.voice.MossTtsVoiceCatalog;
 import tech.kayys.suling.FlacLibraryCheck;
 import tech.kayys.suling.audio.FfmpegAudioEncoder;
 import tech.kayys.suling.audio.Suling;
+import jakarta.enterprise.inject.Instance;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,191 +35,59 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
+import java.util.OptionalInt;
 
 /**
- * Handles CLI operations for MOSS TTS, including voice listing, preflight diagnostics,
- * graph cache inspection and pruning, warmup, and companion audio codec resolution.
+ * Handles MOSS TTS diagnostics, graph-cache maintenance, warmup, and audio-codec resolution.
  */
 final class MossTtsCliDiagnosticsHandler {
 
-    private final RunCommand command;
-
-    MossTtsCliDiagnosticsHandler(RunCommand command) {
-        this.command = command;
+    record Options(
+            boolean jsonMode,
+            String prompt,
+            AudioRunOptions audioOptions,
+            TtsOperationsRunOptions operationsOptions,
+            boolean offline,
+            String providerId,
+            String extension,
+            String outputPath,
+            String voiceSelector) {
     }
 
-    record TtsVoiceListFilter(String language, String gender, List<String> terms) {
-        boolean hasFilters() {
-            return (language != null && !language.isBlank())
-                    || (gender != null && !gender.isBlank())
-                    || (terms != null && !terms.isEmpty());
-        }
+    private final Options options;
+    private final AqliRuntime sdk;
+    private final Instance<MossTtsOnnxRunner> warmupRunner;
 
-        String describe() {
-            List<String> parts = new ArrayList<>();
-            if (language != null && !language.isBlank()) {
-                parts.add("lang=" + language);
-            }
-            if (gender != null && !gender.isBlank()) {
-                parts.add("gender=" + gender);
-            }
-            if (terms != null && !terms.isEmpty()) {
-                parts.add("terms=" + String.join(",", terms));
-            }
-            return parts.isEmpty() ? "(all voices)" : String.join(", ", parts);
-        }
+    MossTtsCliDiagnosticsHandler(
+            Options options,
+            AqliRuntime sdk,
+            Instance<MossTtsOnnxRunner> warmupRunner) {
+        this.options = java.util.Objects.requireNonNull(options, "options");
+        this.sdk = java.util.Objects.requireNonNull(sdk, "sdk");
+        this.warmupRunner = warmupRunner;
     }
 
-    int printTtsVoices(String modelId, String finalLocalPath) {
-        Optional<Path> ttsDir = MossTtsModelLayout.resolveDirectory(finalLocalPath, modelId);
-        if (ttsDir.isEmpty()) {
-            System.err.println("Error: --list-voices is only available for local MOSS TTS ONNX model directories.");
-            System.err.println("Resolved model path: " + (finalLocalPath == null || finalLocalPath.isBlank()
-                    ? "(none)"
-                    : finalLocalPath));
-            return 1;
+    OptionalInt runRequestedOperations(String modelId, String finalLocalPath) {
+        if (options.operationsOptions().diagnostics()) {
+            return OptionalInt.of(printTtsDiagnostics(modelId, finalLocalPath));
         }
-
-        Path manifestPath = ttsDir.get().resolve(MossTtsModelLayout.MANIFEST_FILE_NAME);
-        try {
-            JsonNode manifest = new ObjectMapper().readTree(manifestPath.toFile());
-            JsonNode voices = manifest.path("builtin_voices");
-            if (!voices.isArray() || voices.isEmpty()) {
-                System.err.println("Error: MOSS TTS manifest does not include builtin voices: " + manifestPath);
-                return 1;
+        if (options.operationsOptions().warmup()) {
+            if (!ensureMossTtsCodecAvailableIfNeeded(modelId, finalLocalPath)) {
+                return OptionalInt.of(1);
             }
-
-            TtsVoiceListFilter filter = ttsVoiceListFilter();
-            List<JsonNode> matchedVoices = new ArrayList<>();
-            for (JsonNode voice : voices) {
-                if (MossTtsVoiceCatalog.matches(voice, filter.language(), filter.gender(), filter.terms())) {
-                    matchedVoices.add(voice);
-                }
-            }
-
-            if (ttsVoicesJsonOutput()) {
-                printTtsVoicesJson(ttsDir.get(), filter, voices, matchedVoices);
-                return 0;
-            }
-
-            System.out.println("TTS voices for: " + ttsDir.get().toAbsolutePath());
-            if (filter.hasFilters()) {
-                System.out.println("Filter: " + filter.describe());
-                System.out.println("Matched: " + matchedVoices.size() + "/" + voices.size());
-            }
-            System.out.println();
-            if (matchedVoices.isEmpty()) {
-                System.out.println("No voices matched this filter.");
-            } else {
-                System.out.printf("%-7s %-12s %-8s %-11s %-18s %s%n",
-                        "DEFAULT", "VOICE", "LANG", "GENDER", "GROUP", "DISPLAY NAME");
-                System.out.println("------------------------------------------------------------------------------------------");
-                for (JsonNode voice : matchedVoices) {
-                    System.out.printf("%-7s %-12s %-8s %-11s %-18s %s%n",
-                            voice == voices.get(0) ? "*" : "",
-                            MossTtsVoiceCatalog.voiceId(voice),
-                            MossTtsVoiceCatalog.languageLabel(voice),
-                            MossTtsVoiceCatalog.genderLabel(voice),
-                            truncateDisplay(MossTtsVoiceCatalog.group(voice), 18),
-                            MossTtsVoiceCatalog.displayName(voice));
-                }
-            }
-            System.out.println();
-            System.out.println("Use one of the VOICE values with --voice, for example: --voice Junhao");
-            System.out.println("Omit --voice, or use --voice auto, to pick a voice from the prompt language.");
-            System.out.println("Language aliases are supported too: --voice en, --voice jp, --voice zh.");
-            System.out.println("You can combine language and gender, for example: --voice en-female or --voice jp female.");
-            System.out.println("Use --voice default for the first preset, or a unique display-name part such as --voice bitter.");
-            System.out.println("Filter this table with --voice-search, --voice-lang, --voice-gender, or --voice.");
-            return 0;
-        } catch (Exception e) {
-            System.err.println("Error: Failed to read MOSS TTS voices: " + e.getMessage());
-            return 1;
+            return OptionalInt.of(warmupMossTts(modelId, finalLocalPath));
         }
-    }
-
-    boolean ttsVoicesJsonOutput() {
-        return command.jsonMode || command.ttsVoiceDiscoveryOptions().listVoicesJson();
-    }
-
-    private void printTtsVoicesJson(
-            Path ttsDir,
-            TtsVoiceListFilter filter,
-            JsonNode voices,
-            List<JsonNode> matchedVoices) throws Exception {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("type", "moss_tts_voices");
-        payload.put("model_path", ttsDir.toAbsolutePath().normalize().toString());
-        payload.put("total", voices.size());
-        payload.put("matched", matchedVoices.size());
-        payload.put("default_voice", voices.isEmpty() ? null : MossTtsVoiceCatalog.voiceId(voices.get(0)));
-        payload.put("filter", ttsVoiceFilterJson(filter));
-
-        List<Map<String, Object>> voiceItems = new ArrayList<>();
-        for (JsonNode voice : matchedVoices) {
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("default", voice.equals(voices.get(0)));
-            item.put("voice", MossTtsVoiceCatalog.voiceId(voice));
-            item.put("language", MossTtsVoiceCatalog.languageLabel(voice));
-            item.put("gender", MossTtsVoiceCatalog.genderLabel(voice));
-            item.put("group", MossTtsVoiceCatalog.group(voice));
-            item.put("display_name", MossTtsVoiceCatalog.displayName(voice));
-            item.put("selector", MossTtsVoiceCatalog.selectorExample(voice));
-            voiceItems.add(item);
-        }
-        payload.put("voices", voiceItems);
-        payload.put("examples", List.of(
-                "--voice " + (voices.isEmpty() ? "Junhao" : MossTtsVoiceCatalog.voiceId(voices.get(0))),
-                "--voice en",
-                "--voice jp female",
-                "--voice-search bitter"));
-        System.out.println(new ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(payload));
-    }
-
-    private Map<String, Object> ttsVoiceFilterJson(TtsVoiceListFilter filter) {
-        Map<String, Object> value = new LinkedHashMap<>();
-        value.put("active", filter != null && filter.hasFilters());
-        value.put("language", filter == null ? null : filter.language());
-        value.put("gender", filter == null ? null : filter.gender());
-        value.put("terms", filter == null ? List.of() : filter.terms());
-        value.put("description", filter == null ? "(none)" : filter.describe());
-        return value;
-    }
-
-    private TtsVoiceListFilter ttsVoiceListFilter() {
-        String language = MossTtsVoiceCatalog.normalizeLanguageFilter(command.audioRunOptions().voiceLanguage());
-        String gender = MossTtsVoiceCatalog.normalizeGenderFilter(command.audioRunOptions().voiceGender());
-        List<String> terms = new ArrayList<>();
-
-        if (command.audioRunOptions().voiceGender() != null && !command.audioRunOptions().voiceGender().isBlank() && gender == null) {
-            terms.addAll(MossTtsVoiceCatalog.filterTerms(command.audioRunOptions().voiceGender()));
-        }
-
-        String selectorText = command.ttsVoiceDiscoveryOptions().voiceSearch() != null && !command.ttsVoiceDiscoveryOptions().voiceSearch().isBlank()
-                ? command.ttsVoiceDiscoveryOptions().voiceSearch()
-                : command.audioRunOptions().voice();
-        for (String term : MossTtsVoiceCatalog.filterTerms(selectorText)) {
-            String termLanguage = MossTtsVoiceCatalog.normalizeLanguageFilter(term);
-            if (termLanguage != null) {
-                language = termLanguage;
-                continue;
+        if (options.operationsOptions().cachePrune() || options.operationsOptions().cachePruneApply()) {
+            if (!ensureMossTtsCodecAvailableIfNeeded(modelId, finalLocalPath)) {
+                return OptionalInt.of(1);
             }
-            String termGender = MossTtsVoiceCatalog.normalizeGenderFilter(term);
-            if (termGender != null) {
-                gender = termGender;
-                continue;
-            }
-            if (!Set.of("auto", "any", "all").contains(term)) {
-                terms.add(term);
-            }
+            return OptionalInt.of(pruneMossTtsOptimizedCache(modelId, finalLocalPath));
         }
-
-        return new TtsVoiceListFilter(language, gender, List.copyOf(terms));
+        return OptionalInt.empty();
     }
 
     int printTtsDiagnostics(String modelId, String finalLocalPath) {
-        if (command.jsonMode) {
+        if (options.jsonMode()) {
             return printTtsDiagnosticsJson(modelId, finalLocalPath);
         }
         int exitCode = 0;
@@ -258,8 +129,8 @@ final class MossTtsCliDiagnosticsHandler {
         if (selector != null && !selector.isBlank()) {
             System.out.println("Requested voice selector: " + selector);
         }
-        if (command.prompt != null && !command.prompt.isBlank()) {
-            System.out.println("Prompt preview: " + truncateDisplay(command.prompt.replaceAll("\\s+", " "), 80));
+        if (options.prompt() != null && !options.prompt().isBlank()) {
+            System.out.println("Prompt preview: " + truncateDisplay(options.prompt().replaceAll("\\s+", " "), 80));
         }
 
         System.out.println();
@@ -273,11 +144,11 @@ final class MossTtsCliDiagnosticsHandler {
         } else {
             exitCode = 1;
             System.out.println("Codec directory: missing");
-            if (command.audioRunOptions().codec() != null && !command.audioRunOptions().codec().isBlank()) {
-                System.out.println("Explicit codec ref: " + command.audioRunOptions().codec());
-            } else if (command.isOffline()) {
+            if (options.audioOptions().codec() != null && !options.audioOptions().codec().isBlank()) {
+                System.out.println("Explicit codec ref: " + options.audioOptions().codec());
+            } else if (options.offline()) {
                 System.out.println("Auto pull: disabled by --offline/--local");
-            } else if (command.audioRunOptions().disableAutoCodec()) {
+            } else if (options.audioOptions().disableAutoCodec()) {
                 System.out.println("Auto pull: disabled by --no-tts-auto-codec");
             } else {
                 System.out.println("Auto pull: enabled for generation");
@@ -293,15 +164,19 @@ final class MossTtsCliDiagnosticsHandler {
         System.out.println();
         System.out.println("Audio output");
         System.out.println("------------");
-        AudioQualityPreset preset = command.audioQualityPreset();
-        String effectiveFormat = command.effectiveAudioFormat(preset);
+        AudioRunOptions audioOptions = options.audioOptions();
+        TtsCliOptionsValidator.AudioQualityPreset preset =
+                TtsCliOptionsValidator.audioQualityPreset(audioOptions.quality());
+        String effectiveFormat = TtsCliOptionsValidator.effectiveAudioFormat(audioOptions.format(), preset);
         String diagnosticFormat = diagnosticAudioFormat(effectiveFormat);
-        Integer bitrate = command.effectiveAudioBitrateKbps(preset, diagnosticFormat);
-        Integer compression = command.effectiveFlacCompression(preset, diagnosticFormat);
+        Integer bitrate = TtsCliOptionsValidator.effectiveAudioBitrateKbps(
+                audioOptions.bitrateKbps(), preset, diagnosticFormat);
+        Integer compression = TtsCliOptionsValidator.effectiveFlacCompression(
+                audioOptions.flacCompression(), preset, diagnosticFormat);
         System.out.println("Format: " + diagnosticFormat);
-        System.out.println("Quality preset: " + (command.audioRunOptions().quality() == null || command.audioRunOptions().quality().isBlank()
+        System.out.println("Quality preset: " + (audioOptions.quality() == null || audioOptions.quality().isBlank()
                 ? "auto/default"
-                : command.audioRunOptions().quality().trim().toLowerCase(Locale.ROOT)));
+                : audioOptions.quality().trim().toLowerCase(Locale.ROOT)));
         String encoderStatus = diagnosticAudioEncoderStatus(diagnosticFormat);
         System.out.println("Encoder: " + encoderStatus);
         if (encoderStatus.startsWith("missing")) {
@@ -313,20 +188,20 @@ final class MossTtsCliDiagnosticsHandler {
         if (compression != null) {
             System.out.println("FLAC compression: " + compression);
         }
-        System.out.println("Channels: " + (command.audioRunOptions().channels() == null || command.audioRunOptions().channels().isBlank()
+        System.out.println("Channels: " + (audioOptions.channels() == null || audioOptions.channels().isBlank()
                 ? "auto"
-                : command.audioRunOptions().channels().trim().toLowerCase(Locale.ROOT)));
-        System.out.println("Polish: " + (command.audioRunOptions().disablePolish() ? "disabled" : "enabled")
-                + (command.audioRunOptions().disableNormalize() ? " (peak normalization disabled)" : ""));
-        System.out.println("Trim silence: " + (command.audioRunOptions().trimSilence() ? "enabled" : "disabled")
-                + (command.audioRunOptions().trimSilence()
-                        ? " (threshold " + (command.audioRunOptions().trimDbfs() == null ? "-48" : formatRangeNumber(command.audioRunOptions().trimDbfs()))
+                : audioOptions.channels().trim().toLowerCase(Locale.ROOT)));
+        System.out.println("Polish: " + (audioOptions.disablePolish() ? "disabled" : "enabled")
+                + (audioOptions.disableNormalize() ? " (peak normalization disabled)" : ""));
+        System.out.println("Trim silence: " + (audioOptions.trimSilence() ? "enabled" : "disabled")
+                + (audioOptions.trimSilence()
+                        ? " (threshold " + (audioOptions.trimDbfs() == null ? "-48" : formatRangeNumber(audioOptions.trimDbfs()))
                                 + " dBFS, padding "
-                                + (command.audioRunOptions().trimPaddingMs() == null ? "25" : formatRangeNumber(command.audioRunOptions().trimPaddingMs()))
+                                + (audioOptions.trimPaddingMs() == null ? "25" : formatRangeNumber(audioOptions.trimPaddingMs()))
                                 + " ms)"
                         : ""));
-        System.out.println("Low-latency PCM: " + (command.audioRunOptions().disableLowLatency() ? "disabled" : "enabled when streaming PCM/live audio"));
-        System.out.println("Live audio: " + (command.audioRunOptions().liveAudio() ? "requested" : "off"));
+        System.out.println("Low-latency PCM: " + (audioOptions.disableLowLatency() ? "disabled" : "enabled when streaming PCM/live audio"));
+        System.out.println("Live audio: " + (audioOptions.liveAudio() ? "requested" : "off"));
 
         System.out.println();
         System.out.println("Suling audio backends");
@@ -345,9 +220,9 @@ final class MossTtsCliDiagnosticsHandler {
     }
 
     Optional<Path> diagnosticCodecDirectory() {
-        if (command.audioRunOptions().codec() != null && !command.audioRunOptions().codec().isBlank()) {
+        if (options.audioOptions().codec() != null && !options.audioOptions().codec().isBlank()) {
             try {
-                return MossAudioTokenizerModelLayout.directoryFrom(Path.of(resolveTtsCodecReference(command.audioRunOptions().codec())));
+                return MossAudioTokenizerModelLayout.directoryFrom(Path.of(resolveTtsCodecReference(options.audioOptions().codec())));
             } catch (Exception ignored) {
                 return Optional.empty();
             }
@@ -419,21 +294,24 @@ final class MossTtsCliDiagnosticsHandler {
         payload.put("codec", codec);
         payload.put("onnx_caches", ttsOnnxCacheDiagnosticsJson(modelDir, codecDir));
 
-        AudioQualityPreset preset = command.audioQualityPreset();
-        String diagnosticFormat = diagnosticAudioFormat(command.effectiveAudioFormat(preset));
+        AudioRunOptions audioOptions = options.audioOptions();
+        TtsCliOptionsValidator.AudioQualityPreset preset =
+                TtsCliOptionsValidator.audioQualityPreset(audioOptions.quality());
+        String diagnosticFormat = diagnosticAudioFormat(
+                TtsCliOptionsValidator.effectiveAudioFormat(audioOptions.format(), preset));
         String encoderStatus = diagnosticAudioEncoderStatus(diagnosticFormat);
         Map<String, Object> audio = new LinkedHashMap<>();
         audio.put("format", diagnosticFormat);
-        audio.put("quality_preset", command.audioRunOptions().quality() == null || command.audioRunOptions().quality().isBlank()
+        audio.put("quality_preset", audioOptions.quality() == null || audioOptions.quality().isBlank()
                 ? "auto/default"
-                : command.audioRunOptions().quality().trim().toLowerCase(Locale.ROOT));
+                : audioOptions.quality().trim().toLowerCase(Locale.ROOT));
         audio.put("encoder", encoderStatus);
-        audio.put("channels", command.audioRunOptions().channels() == null || command.audioRunOptions().channels().isBlank()
+        audio.put("channels", audioOptions.channels() == null || audioOptions.channels().isBlank()
                 ? "auto"
-                : command.audioRunOptions().channels().trim().toLowerCase(Locale.ROOT));
-        audio.put("polish", !command.audioRunOptions().disablePolish());
-        audio.put("trim_silence", command.audioRunOptions().trimSilence());
-        audio.put("live_audio", command.audioRunOptions().liveAudio());
+                : audioOptions.channels().trim().toLowerCase(Locale.ROOT));
+        audio.put("polish", !audioOptions.disablePolish());
+        audio.put("trim_silence", audioOptions.trimSilence());
+        audio.put("live_audio", audioOptions.liveAudio());
         if (encoderStatus.startsWith("missing")) {
             exitCode = 1;
         }
@@ -455,13 +333,13 @@ final class MossTtsCliDiagnosticsHandler {
     }
 
     int warmupMossTts(String modelId, String finalLocalPath) {
-        if (!command.jsonMode) {
+        if (!options.jsonMode()) {
             System.out.println("MOSS TTS warmup");
             System.out.println("==============");
         }
         Optional<Path> ttsDir = MossTtsModelLayout.resolveDirectory(finalLocalPath, modelId);
         if (ttsDir.isEmpty()) {
-            if (command.jsonMode) {
+            if (options.jsonMode()) {
                 printTtsJsonError("moss_tts_warmup", "resolved model is not a local MOSS TTS ONNX directory");
                 return 1;
             }
@@ -470,7 +348,7 @@ final class MossTtsCliDiagnosticsHandler {
         }
         Optional<Path> codecDir = diagnosticCodecDirectory();
         if (codecDir.isEmpty()) {
-            if (command.jsonMode) {
+            if (options.jsonMode()) {
                 printTtsJsonError("moss_tts_warmup", "MOSS TTS companion codec is not installed");
                 return 1;
             }
@@ -482,19 +360,19 @@ final class MossTtsCliDiagnosticsHandler {
         Path modelDir = ttsDir.get().toAbsolutePath().normalize();
         Path codecPath = codecDir.get().toAbsolutePath().normalize();
         int threads = onnxProviderThreads();
-        if (!command.jsonMode) {
+        if (!options.jsonMode()) {
             System.out.println("TTS directory: " + CliPathUtils.displayPath(modelDir));
             System.out.println("Codec directory: " + CliPathUtils.displayPath(codecPath));
             System.out.println("Threads: " + threads);
         }
         try {
-            if (command.mossTtsWarmupRunner == null || command.mossTtsWarmupRunner.isUnsatisfied()) {
+            if (warmupRunner == null || warmupRunner.isUnsatisfied()) {
                 throw new IllegalStateException("MOSS TTS ONNX runner is not available in this runtime");
             }
             MossTtsOnnxRunner.MossTtsWarmup warmup =
-                    command.mossTtsWarmupRunner.get().warmup(modelDir, codecPath, threads);
+                    warmupRunner.get().warmup(modelDir, codecPath, threads);
             Map<String, Object> metadata = warmup.metadata();
-            if (command.jsonMode) {
+            if (options.jsonMode()) {
                 printMossTtsWarmupJson(modelId, modelDir, codecPath, threads, warmup, metadata);
                 return 0;
             }
@@ -517,7 +395,7 @@ final class MossTtsCliDiagnosticsHandler {
             System.out.println("Status: warmed");
             return 0;
         } catch (Exception e) {
-            if (command.jsonMode) {
+            if (options.jsonMode()) {
                 printTtsJsonError("moss_tts_warmup", "MOSS TTS warmup failed: " + e.getMessage());
                 return 1;
             }
@@ -541,10 +419,10 @@ final class MossTtsCliDiagnosticsHandler {
     }
 
     int pruneMossTtsOptimizedCache(String modelId, String finalLocalPath) {
-        boolean dryRun = !command.ttsOperationsOptions().cachePruneApply();
+        boolean dryRun = !options.operationsOptions().cachePruneApply();
         Optional<Path> ttsDir = MossTtsModelLayout.resolveDirectory(finalLocalPath, modelId);
         if (ttsDir.isEmpty()) {
-            if (command.jsonMode) {
+            if (options.jsonMode()) {
                 printTtsJsonError("moss_tts_cache_prune", "resolved model is not a local MOSS TTS ONNX directory");
                 return 1;
             }
@@ -553,7 +431,7 @@ final class MossTtsCliDiagnosticsHandler {
         }
         Optional<Path> codecDir = diagnosticCodecDirectory();
         if (codecDir.isEmpty()) {
-            if (command.jsonMode) {
+            if (options.jsonMode()) {
                 printTtsJsonError("moss_tts_cache_prune", "MOSS TTS companion codec is not installed");
                 return 1;
             }
@@ -568,7 +446,7 @@ final class MossTtsCliDiagnosticsHandler {
         try {
             MossTtsOptimizedCacheMaintenance.Result result =
                     new MossTtsOptimizedCacheMaintenance().prune(modelDir, codecPath, cacheRoot, dryRun);
-            if (command.jsonMode) {
+            if (options.jsonMode()) {
                 printMossTtsCachePruneJson(
                         modelId,
                         modelDir,
@@ -594,7 +472,7 @@ final class MossTtsCliDiagnosticsHandler {
             }
             return result.errors() == 0 ? 0 : 1;
         } catch (Exception e) {
-            if (command.jsonMode) {
+            if (options.jsonMode()) {
                 printTtsJsonError("moss_tts_cache_prune", "MOSS TTS cache prune failed: " + e.getMessage());
                 return 1;
             }
@@ -919,13 +797,14 @@ final class MossTtsCliDiagnosticsHandler {
         if (effectiveFormat != null && !effectiveFormat.isBlank()) {
             return effectiveFormat;
         }
-        String explicitExt = command.normalizeExtension(command.extension);
-        if (command.isKnownAudioExtension(explicitExt)) {
+        String explicitExt = CliPathUtils.normalizeExtension(options.extension());
+        if (CliPathUtils.isKnownAudioExtension(explicitExt)) {
             return explicitExt;
         }
         try {
-            String outputExt = command.pathExtension(command.outputPath == null || command.outputPath.isBlank() ? null : Path.of(command.outputPath));
-            if (command.isKnownAudioExtension(outputExt)) {
+            String outputExt = CliPathUtils.pathExtension(
+                    options.outputPath() == null || options.outputPath().isBlank() ? null : Path.of(options.outputPath()));
+            if (CliPathUtils.isKnownAudioExtension(outputExt)) {
                 return outputExt;
             }
         } catch (Exception ignored) {
@@ -981,10 +860,10 @@ final class MossTtsCliDiagnosticsHandler {
     }
 
     boolean ensureMossTtsCodecAvailableIfNeeded(String modelId, String finalLocalPath) {
-        if (command.providerId != null && !command.providerId.isBlank() && !"onnx".equalsIgnoreCase(command.providerId)) {
+        if (options.providerId() != null && !options.providerId().isBlank() && !"onnx".equalsIgnoreCase(options.providerId())) {
             return true;
         }
-        if (command.audioRunOptions().codec() != null && !command.audioRunOptions().codec().isBlank()) {
+        if (options.audioOptions().codec() != null && !options.audioOptions().codec().isBlank()) {
             return true;
         }
         if (MossTtsModelLayout.resolveDirectory(finalLocalPath, modelId).isEmpty()) {
@@ -994,12 +873,12 @@ final class MossTtsCliDiagnosticsHandler {
         if (installedCodec.isPresent()) {
             return true;
         }
-        if (command.isOffline()) {
+        if (options.offline()) {
             System.err.println("Error: MOSS TTS companion codec is not installed, and --offline/--local disables automatic downloads.");
             System.err.println("Run once online: aqli pull " + MossAudioTokenizerModelLayout.REPOSITORY_ID);
             return false;
         }
-        if (command.audioRunOptions().disableAutoCodec()) {
+        if (options.audioOptions().disableAutoCodec()) {
             System.err.println("Error: MOSS TTS companion codec is not installed, and automatic codec pull is disabled.");
             System.err.println("Pull it with: aqli pull " + MossAudioTokenizerModelLayout.REPOSITORY_ID);
             return false;
@@ -1046,7 +925,7 @@ final class MossTtsCliDiagnosticsHandler {
 
     private void pullMossAudioCodecRepository() throws Exception {
         String repositoryId = MossAudioTokenizerModelLayout.REPOSITORY_ID;
-        command.sdk.pullHuggingFaceModel(
+        sdk.pullHuggingFaceModel(
                 HuggingFacePullRequest.builder()
                         .modelSpec("hf:" + repositoryId)
                         .revision("main")
@@ -1069,7 +948,7 @@ final class MossTtsCliDiagnosticsHandler {
     }
 
     private String effectiveTtsVoiceSelector() {
-        return command.effectiveTtsVoiceSelector();
+        return options.voiceSelector();
     }
 
     private static String indentBlock(String text, String indent) {

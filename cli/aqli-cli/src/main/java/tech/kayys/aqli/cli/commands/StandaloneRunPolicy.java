@@ -1,6 +1,16 @@
 package tech.kayys.aqli.cli.commands;
 
+import java.util.Collection;
 import java.util.Locale;
+import java.util.Objects;
+
+import tech.kayys.aqli.cli.commands.conversation.SystemPromptRunOptions;
+import tech.kayys.aqli.cli.commands.image.VisionInputRunOptions;
+import tech.kayys.aqli.cli.commands.ocr.OcrOutputRunOptions;
+import tech.kayys.aqli.cli.commands.retrieval.RetrievalContextRunOptions;
+import tech.kayys.aqli.cli.commands.session.ConversationSessionRunOptions;
+import tech.kayys.aqli.cli.commands.text.TextRunOptions;
+import tech.kayys.aqli.cli.commands.tools.ToolInvocationRunOptions;
 
 /**
  * Pure eligibility rules for the optional standalone inference routes.
@@ -11,6 +21,49 @@ import java.util.Locale;
  */
 final class StandaloneRunPolicy {
     private StandaloneRunPolicy() {
+    }
+
+    record SimpleTextRunOptions(
+            SystemPromptRunOptions systemPrompt,
+            TextRunOptions text,
+            ConversationSessionRunOptions conversation,
+            ToolInvocationRunOptions tools,
+            RetrievalContextRunOptions retrieval,
+            VisionInputRunOptions vision,
+            OcrOutputRunOptions ocr,
+            boolean jsonMode,
+            boolean jsonSse) {
+
+        SimpleTextRunOptions {
+            Objects.requireNonNull(systemPrompt, "systemPrompt");
+            Objects.requireNonNull(text, "text");
+            Objects.requireNonNull(conversation, "conversation");
+            Objects.requireNonNull(tools, "tools");
+            Objects.requireNonNull(retrieval, "retrieval");
+            Objects.requireNonNull(vision, "vision");
+            Objects.requireNonNull(ocr, "ocr");
+        }
+    }
+
+    static boolean isSimpleTextRun(SimpleTextRunOptions options) {
+        Objects.requireNonNull(options, "options");
+        return isBlank(options.systemPrompt().systemPrompt())
+                && isBlank(options.text().grammar())
+                && isBlank(options.conversation().sessionId())
+                && isBlank(options.tools().toolChoice())
+                && isBlank(options.retrieval().embeddingModel())
+                && isBlank(options.vision().inputImagePath())
+                && isEmpty(options.tools().toolFiles())
+                && isEmpty(options.tools().mcpTools())
+                && isEmpty(options.retrieval().contexts())
+                && isEmpty(options.retrieval().files())
+                && isEmpty(options.vision().inputImagePaths())
+                && !options.jsonMode()
+                && !options.jsonSse()
+                && !options.vision().ocrMode()
+                && !options.ocr().structuredJson()
+                && isBlank(options.ocr().jsonOutputPath())
+                && isBlank(options.ocr().overlayOutputPath());
     }
 
     static boolean shouldUseLiteRtStandalone(
@@ -83,6 +136,10 @@ final class StandaloneRunPolicy {
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    private static boolean isEmpty(Collection<?> values) {
+        return values == null || values.isEmpty();
     }
 
     private static boolean isUnspecifiedOrLiteRtProvider(String value) {

@@ -45,6 +45,17 @@ class ModelSourceRoutingPolicyTest {
         assertFalse(ModelSourceRoutingPolicy.requiresLocalHfRepositoryResolution(
                 "custom:model", "onnx", false));
     }
+
+    @Test
+    void selectsLocalModelPathsOnlyForLocalExecutionProviders() {
+        assertTrue(ModelSourceRoutingPolicy.shouldUseLocalModelPath(" ONNX ", "/models/checkpoint"));
+        assertTrue(ModelSourceRoutingPolicy.shouldUseLocalModelPath("safetensor", "/models/checkpoint"));
+        assertTrue(ModelSourceRoutingPolicy.shouldUseLocalModelPath("libtorch", "/models/checkpoint"));
+        assertFalse(ModelSourceRoutingPolicy.shouldUseLocalModelPath("openai", "/models/checkpoint"));
+        assertFalse(ModelSourceRoutingPolicy.shouldUseLocalModelPath("onnx", null));
+        assertFalse(ModelSourceRoutingPolicy.shouldUseLocalModelPath(null, "/models/checkpoint"));
+    }
+
     @Test
     void existingLocalPathsTakePrecedenceOverRepositorySyntax() throws Exception {
         Path localDirectory = Files.createDirectory(tempDir.resolve("org-model"));

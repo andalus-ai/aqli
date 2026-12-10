@@ -23,7 +23,6 @@ class AudioRunCapabilityTest {
                 "--tts-voice", "en_female_1",
                 "--voice-language", "en",
                 "--voice-gender", "female",
-                "--tts-voice-search", "english female",
                 "--codec", "models/codec",
                 "--no-tts-auto-pull-codec",
                 "--tts-max-frames", "512",
@@ -55,7 +54,7 @@ class AudioRunCapabilityTest {
         assertEquals("en_female_1", options.voice());
         assertEquals("en", options.voiceLanguage());
         assertEquals("female", options.voiceGender());
-        assertEquals("english female", options.voiceSearch());
+        assertEquals("en_female_1", options.effectiveVoiceSelector());
         assertEquals("models/codec", options.codec());
         assertTrue(options.disableAutoCodec());
         assertEquals(512, options.maxFrames());
@@ -93,7 +92,7 @@ class AudioRunCapabilityTest {
 
         assertNull(options.voice());
         assertNull(options.codec());
-        assertNull(options.voiceSearch());
+        assertNull(options.effectiveVoiceSelector());
         assertFalse(options.disableAutoCodec());
         assertNull(options.maxFrames());
         assertNull(options.maxSeconds());
@@ -102,6 +101,56 @@ class AudioRunCapabilityTest {
         assertFalse(options.disablePolish());
         assertFalse(options.liveAudio());
         assertNull(options.flacCompression());
+    }
+
+    @Test
+    void mapsQualityPresetDefaultsAndExplicitAudioOverridesForInference() {
+        CommandLine commandLine = new CommandLine(new TestCommand());
+        new AudioRunCapability().registerOptions(commandLine.getCommandSpec());
+        commandLine.parseArgs(
+                "--audio-quality", "high",
+                "--tts-audio-format", "flac",
+                "--audio-bitrate-kbps", "160");
+
+        AudioRunOptions options = new AudioRunCapability().snapshot(commandLine.getParseResult());
+        AudioRunRequestParameterMapper.Options mapped =
+                AudioRunRequestParameterMapper.fromRunOptions(options, "voice-a", "codec-a");
+
+        assertEquals("voice-a", mapped.voice());
+        assertEquals("codec-a", mapped.codec());
+        assertEquals("flac", mapped.format());
+        assertEquals(160, mapped.bitrateKbps());
+        assertNull(mapped.flacCompression());
+    }
+
+    @Test
+    void mapsLosslessPresetDefaultsWhenFormatIsNotExplicit() {
+        CommandLine commandLine = new CommandLine(new TestCommand());
+        new AudioRunCapability().registerOptions(commandLine.getCommandSpec());
+        commandLine.parseArgs("--audio-quality", "lossless");
+
+        AudioRunOptions options = new AudioRunCapability().snapshot(commandLine.getParseResult());
+        AudioRunRequestParameterMapper.Options mapped =
+                AudioRunRequestParameterMapper.fromRunOptions(options, null, null);
+
+        assertEquals("flac", mapped.format());
+        assertEquals(8, mapped.flacCompression());
+        assertNull(mapped.bitrateKbps());
+    }
+
+    @Test
+    void validatesAudioGenerationOptionsFromCapabilitySnapshot() {
+        CommandLine validCommandLine = new CommandLine(new TestCommand());
+        new AudioRunCapability().registerOptions(validCommandLine.getCommandSpec());
+        validCommandLine.parseArgs();
+        AudioRunOptions validOptions = new AudioRunCapability().snapshot(validCommandLine.getParseResult());
+        assertTrue(TtsCliOptionsValidator.validateAudioOptions(validOptions));
+
+        CommandLine invalidCommandLine = new CommandLine(new TestCommand());
+        new AudioRunCapability().registerOptions(invalidCommandLine.getCommandSpec());
+        invalidCommandLine.parseArgs("--audio-format", "ogg", "--tts-max-frames", "0");
+        AudioRunOptions invalidOptions = new AudioRunCapability().snapshot(invalidCommandLine.getParseResult());
+        assertFalse(TtsCliOptionsValidator.validateAudioOptions(invalidOptions));
     }
 
 

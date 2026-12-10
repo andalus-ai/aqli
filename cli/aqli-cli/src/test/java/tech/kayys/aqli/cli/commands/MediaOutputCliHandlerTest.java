@@ -21,6 +21,17 @@ class MediaOutputCliHandlerTest {
     Path temporaryDirectory;
 
     @Test
+    void derivesAudioExtensionFromProviderMetadataAndFallsBackToWav() {
+        assertEquals(
+                "flac",
+                MediaOutputCliHandler.audioDefaultExtension(Map.of(
+                        "audio_format", ".FLAC",
+                        "format", "mp3")));
+        assertEquals("wav", MediaOutputCliHandler.audioDefaultExtension(Map.of("audio_format", "unknown")));
+        assertEquals("wav", MediaOutputCliHandler.audioDefaultExtension(null));
+    }
+
+    @Test
     void savesImageAndInvokesOnlyImageSidecarWriter() throws Exception {
         Path output = temporaryDirectory.resolve("generated.png");
         AtomicInteger imageWrites = new AtomicInteger();

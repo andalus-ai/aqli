@@ -2,10 +2,44 @@ package tech.kayys.aqli.cli.commands;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import tech.kayys.aqli.cli.commands.conversation.SystemPromptRunOptions;
+import tech.kayys.aqli.cli.commands.image.VisionInputRunOptions;
+import tech.kayys.aqli.cli.commands.ocr.OcrOutputRunOptions;
+import tech.kayys.aqli.cli.commands.retrieval.RetrievalContextRunOptions;
+import tech.kayys.aqli.cli.commands.session.ConversationSessionRunOptions;
+import tech.kayys.aqli.cli.commands.text.TextRunOptions;
+import tech.kayys.aqli.cli.commands.tools.ToolInvocationRunOptions;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StandaloneRunPolicyTest {
+
+    @Test
+    void simpleTextEligibilityRejectsOptionsUnsupportedByStandaloneRunners() {
+        assertTrue(StandaloneRunPolicy.isSimpleTextRun(simpleTextOptions(
+                new SystemPromptRunOptions(null),
+                new TextRunOptions(0.2, 0.9, 40, 1.1, false, 128, 0, null),
+                new ConversationSessionRunOptions(null),
+                new ToolInvocationRunOptions(List.of(), null, List.of()),
+                new RetrievalContextRunOptions(List.of(), List.of(), 100, null),
+                new VisionInputRunOptions(null, List.of(), false, null, false),
+                new OcrOutputRunOptions(false, null, null),
+                false,
+                false)));
+
+        assertFalse(StandaloneRunPolicy.isSimpleTextRun(simpleTextOptions(
+                new SystemPromptRunOptions(null),
+                new TextRunOptions(0.2, 0.9, 40, 1.1, false, 128, 0, "root ::= \"text\""),
+                new ConversationSessionRunOptions(null),
+                new ToolInvocationRunOptions(List.of(), null, List.of()),
+                new RetrievalContextRunOptions(List.of(), List.of(), 100, null),
+                new VisionInputRunOptions(null, List.of(), false, null, false),
+                new OcrOutputRunOptions(false, null, null),
+                false,
+                false)));
+    }
 
     @Test
     void litertRequiresSimplePromptRunAndCompatibleProvider() {
@@ -60,5 +94,19 @@ class StandaloneRunPolicyTest {
         assertFalse(StandaloneRunPolicy.shouldUseGgufStandalone(
                 false, "hello", null, false, false, true, true, false,
                 false, false, false, false, false));
+    }
+
+    private static StandaloneRunPolicy.SimpleTextRunOptions simpleTextOptions(
+            SystemPromptRunOptions systemPrompt,
+            TextRunOptions text,
+            ConversationSessionRunOptions conversation,
+            ToolInvocationRunOptions tools,
+            RetrievalContextRunOptions retrieval,
+            VisionInputRunOptions vision,
+            OcrOutputRunOptions ocr,
+            boolean jsonMode,
+            boolean jsonSse) {
+        return new StandaloneRunPolicy.SimpleTextRunOptions(
+                systemPrompt, text, conversation, tools, retrieval, vision, ocr, jsonMode, jsonSse);
     }
 }

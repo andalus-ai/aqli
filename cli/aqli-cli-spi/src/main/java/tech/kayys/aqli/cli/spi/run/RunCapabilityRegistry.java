@@ -1,8 +1,11 @@
 package tech.kayys.aqli.cli.spi.run;
 
 import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
+import picocli.CommandLine;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.ParseResult;
 
@@ -40,6 +43,39 @@ public interface RunCapabilityRegistry {
      * Invokes each capability's option contribution in deterministic order.
      */
     void registerOptions(CommandSpec commandSpec);
+
+    /**
+     * Adds each capability's dedicated commands to the supplied {@code run} command.
+     */
+    default void registerSubcommands(CommandLine runCommand) {
+        Objects.requireNonNull(runCommand, "runCommand");
+        for (RunCapability capability : capabilities()) {
+            List<RunCapabilitySubcommand> subcommands = Objects.requireNonNull(
+                    capability.subcommands(),
+                    "Run capability '" + capability.id() + "' returned null subcommands");
+            for (RunCapabilitySubcommand subcommand : subcommands) {
+                Objects.requireNonNull(
+                        subcommand,
+                        "Run capability '" + capability.id() + "' returned a null subcommand");
+                if (runCommand.getSubcommands().containsKey(subcommand.name())) {
+                    throw new IllegalStateException("Duplicate run subcommand name '" + subcommand.name()
+                            + "' contributed by capability '" + capability.id() + "'");
+                }
+                Object command;
+                try {
+                    command = runCommand.getFactory().create(subcommand.commandType());
+                } catch (Exception error) {
+                    throw new IllegalStateException("Unable to create run subcommand '" + subcommand.name()
+                            + "' for capability '" + capability.id() + "'", error);
+                }
+                if (command == null) {
+                    throw new IllegalStateException("Command factory returned null for run subcommand '"
+                            + subcommand.name() + "' contributed by capability '" + capability.id() + "'");
+                }
+                runCommand.addSubcommand(subcommand.name(), command);
+            }
+        }
+    }
 
     /**
      * Validates every discovered capability against the parsed invocation.
@@ -80,5 +116,18 @@ public interface RunCapabilityRegistry {
                     + declaredType.getName());
         }
         return Optional.of(optionsType.cast(value));
+    }
+
+    /**
+     * Captures a required capability option snapshot, failing explicitly if the capability
+     * is not registered or does not contribute the requested options.
+     */
+    default <T> T requiredSnapshot(String capabilityId, ParseResult parseResult, Class<T> optionsType) {
+        Objects.requireNonNull(capabilityId, "capabilityId");
+        Objects.requireNonNull(optionsType, "optionsType");
+        return snapshot(capabilityId, parseResult, optionsType)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Required options from run capability '" + capabilityId
+                                + "' are unavailable (expected " + optionsType.getSimpleName() + ")"));
     }
 }

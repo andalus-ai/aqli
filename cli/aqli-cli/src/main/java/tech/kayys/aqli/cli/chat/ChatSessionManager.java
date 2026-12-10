@@ -13,6 +13,7 @@ import tech.kayys.aqli.spi.Message;
 import tech.kayys.aqli.sdk.session.ChatSession;
 import tech.kayys.aqli.sdk.session.ChatSessionImpl;
 import tech.kayys.aqli.sdk.session.ChatSessionFactory;
+import tech.kayys.aqli.cli.commands.runtime.QuantizationCliRenderer;
 
 import java.io.PrintWriter;
 import java.time.Duration;
@@ -251,7 +252,8 @@ public class ChatSessionManager {
                                 metadataRef.set(Map.copyOf(chunk.metadata()));
                             }
                             if (!quantCachePrinted[0] && chunk.metadata() != null && !chunk.metadata().isEmpty()) {
-                                printQuantCacheInfo(chunk.metadata(), enableJsonSse || jsonMode);
+                                QuantizationCliRenderer.renderQuantCacheInfo(
+                                        chunk.metadata(), enableJsonSse || jsonMode).forEach(System.out::println);
                                 quantCachePrinted[0] = true;
                             }
                             String delta = chunk.getDelta();
@@ -329,7 +331,8 @@ public class ChatSessionManager {
             if (jsonMode) {
                 printJsonModeResponse(request, response.getContent(), response.getTokensUsed(), duration / 1000.0, tps);
             } else {
-                printQuantCacheInfo(response.getMetadata(), false);
+                QuantizationCliRenderer.renderQuantCacheInfo(
+                        response.getMetadata(), false).forEach(System.out::println);
                 uiRenderer.printAssistantPrefix(quiet, false);
                 System.out.println(response.getContent());
                 uiRenderer.printStats(response.getTokensUsed(), duration / 1000.0, tps,
@@ -368,38 +371,12 @@ public class ChatSessionManager {
         return value instanceof Number number ? number.doubleValue() : null;
     }
 
-    private void printQuantCacheInfo(Map<String, Object> metadata, boolean suppressForStructuredOutput) {
-        if (suppressForStructuredOutput || metadata == null || metadata.isEmpty()) {
-            return;
-        }
-        Object state = metadata.get("quant_cache_state");
-        if (state == null) {
-            return;
-        }
-        StringBuilder line = new StringBuilder("Quant cache: ").append(state);
-        Object path = metadata.get("quant_cache_path");
-        if (path != null) {
-            line.append(" (").append(path).append(")");
-        }
-        System.out.println(line);
-        System.out.println("--------------------------------------------------");
-    }
-
     private void printOpenAiSseDelta(String requestId, String model, String delta) {
-        long created = System.currentTimeMillis() / 1000L;
-        String payload = String.format(
-                "{\"id\":\"chatcmpl-%s\",\"object\":\"chat.completion.chunk\",\"created\":%d,\"model\":\"%s\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"%s\"},\"finish_reason\":null}]}",
-                requestId, created, model != null ? model : "", escapeJson(delta));
-        System.out.println("data: " + payload);
+        OpenAiSseRenderer.printDelta("chatcmpl-" + requestId, model, delta, System.out);
     }
 
     private void printOpenAiSseFinal(String requestId, String model) {
-        long created = System.currentTimeMillis() / 1000L;
-        String payload = String.format(
-                "{\"id\":\"chatcmpl-%s\",\"object\":\"chat.completion.chunk\",\"created\":%d,\"model\":\"%s\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}",
-                requestId, created, model != null ? model : "");
-        System.out.println("data: " + payload);
-        System.out.println("data: [DONE]");
+        OpenAiSseRenderer.printFinal("chatcmpl-" + requestId, model, System.out);
     }
 
     private void printJsonModeResponse(InferenceRequest request, String content, int tokens, double duration, double tps) {

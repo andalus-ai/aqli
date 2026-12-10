@@ -109,6 +109,28 @@ public final class SafetensorCompatibilityPreflightValidator {
     }
 
     /**
+     * Resolves a local checkpoint directory from either a directory or an individual weight file.
+     */
+    public static Path resolveCheckpointDirectory(String localPath) {
+        if (localPath == null || localPath.isBlank()) {
+            return null;
+        }
+        try {
+            Path path = Path.of(localPath).toAbsolutePath().normalize();
+            if (Files.isDirectory(path)) {
+                return path;
+            }
+            if (!isSafetensorWeightFile(path.toString())) {
+                return null;
+            }
+            Path parent = path.getParent();
+            return parent != null && Files.isDirectory(parent) ? parent : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /**
      * Identifies an individual Safetensors weight file.
      */
     public static boolean isSafetensorWeightFile(String localPath) {

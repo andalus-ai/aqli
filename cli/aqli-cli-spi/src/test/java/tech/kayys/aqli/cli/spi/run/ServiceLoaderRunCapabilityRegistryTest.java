@@ -9,6 +9,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.ParseResult;
 
@@ -74,6 +76,8 @@ class ServiceLoaderRunCapabilityRegistryTest {
 
         assertEquals(new TextOptions(128),
                 registry.snapshot("text", parseResult, TextOptions.class).orElseThrow());
+        assertEquals(new TextOptions(128),
+                registry.requiredSnapshot("text", parseResult, TextOptions.class));
     }
 
     @Test
@@ -84,6 +88,11 @@ class ServiceLoaderRunCapabilityRegistryTest {
 
         assertTrue(registry.snapshot("text", parseResult, TextOptions.class).isEmpty());
         assertTrue(registry.snapshot("unknown", parseResult, TextOptions.class).isEmpty());
+        IllegalStateException error = assertThrows(
+                IllegalStateException.class,
+                () -> registry.requiredSnapshot("unknown", parseResult, TextOptions.class));
+        assertTrue(error.getMessage().contains("unknown"));
+        assertTrue(error.getMessage().contains(TextOptions.class.getSimpleName()));
     }
 
     @Test
@@ -119,6 +128,50 @@ class ServiceLoaderRunCapabilityRegistryTest {
     }
 
     @Test
+    void registersCapabilitySubcommandsUsingThePicocliCommandFactory() {
+        class TextCapability implements RunCapability {
+            @Override
+            public String id() {
+                return "text";
+            }
+
+            @Override
+            public void registerOptions(CommandSpec commandSpec) {
+            }
+
+            @Override
+            public List<RunCapabilitySubcommand> subcommands() {
+                return List.of(new RunCapabilitySubcommand("generate", GenerateCommand.class));
+            }
+        }
+
+        RunCapabilityRegistry registry = ServiceLoaderRunCapabilityRegistry.fromProviders(
+                List.of(provider("text", new TextCapability())));
+        CommandLine runCommand = new CommandLine(new TestCommand());
+
+        registry.registerSubcommands(runCommand);
+
+        assertTrue(runCommand.getSubcommands().containsKey("generate"));
+        assertEquals(GenerateCommand.class, runCommand.getSubcommands().get("generate").getCommand().getClass());
+        assertEquals("generate", runCommand.parseArgs("generate").subcommand().commandSpec().name());
+    }
+
+    @Test
+    void rejectsDuplicateCapabilitySubcommandNames() {
+        RunCapability first = commandCapability("audio", "generate");
+        RunCapability second = commandCapability("image", "generate");
+        RunCapabilityRegistry registry = ServiceLoaderRunCapabilityRegistry.fromProviders(List.of(
+                provider("audio", first),
+                provider("image", second)));
+
+        IllegalStateException error = assertThrows(
+                IllegalStateException.class,
+                () -> registry.registerSubcommands(new CommandLine(new TestCommand())));
+
+        assertTrue(error.getMessage().contains("Duplicate run subcommand name 'generate'"));
+    }
+
+    @Test
     void rejectsNullOptionsSnapshot() {
         class TextCapability implements RunCapability, RunCapabilityOptions<TextOptions> {
             @Override
@@ -150,6 +203,38 @@ class ServiceLoaderRunCapabilityRegistryTest {
     }
 
     private record TextOptions(int maxTokens) {
+    }
+
+    private static RunCapability commandCapability(String id, String commandName) {
+        return new RunCapability() {
+            @Override
+            public String id() {
+                return id;
+            }
+
+            @Override
+            public void registerOptions(CommandSpec commandSpec) {
+            }
+
+            @Override
+            public List<RunCapabilitySubcommand> subcommands() {
+                return List.of(new RunCapabilitySubcommand(commandName, GenerateCommand.class));
+            }
+        };
+    }
+
+    @Command(name = "generate")
+    public static final class GenerateCommand implements Runnable {
+        @Override
+        public void run() {
+        }
+    }
+
+    @Command(name = "run")
+    public static final class TestCommand implements Runnable {
+        @Override
+        public void run() {
+        }
     }
 
     private static RunCapabilityProvider provider(String id, RunCapability capability) {

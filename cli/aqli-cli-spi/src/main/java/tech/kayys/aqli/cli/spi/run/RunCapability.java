@@ -1,5 +1,7 @@
 package tech.kayys.aqli.cli.spi.run;
 
+import java.util.List;
+
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.ParseResult;
 
@@ -26,6 +28,16 @@ public interface RunCapability {
      * <p>Option names should be namespaced where appropriate to avoid collisions.</p>
      */
     void registerOptions(CommandSpec commandSpec);
+
+    /**
+     * Contributes independently executable commands beneath {@code aqli run}.
+     *
+     * <p>Each command owns its Picocli options and adapter behavior. The registry
+     * only adds the commands to the Picocli tree; it does not execute them.</p>
+     */
+    default List<RunCapabilitySubcommand> subcommands() {
+        return List.of();
+    }
 
     /**
      * Validates this capability's parsed options before request mapping.
