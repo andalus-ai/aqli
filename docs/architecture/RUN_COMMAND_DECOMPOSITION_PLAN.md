@@ -28,6 +28,35 @@ The following existing work is considered part of the target architecture and mu
 - `MossTtsOptimizedCacheMaintenance` and `MossTtsOnnxCacheDiagnostics` — runner-owned MOSS/ONNX cache maintenance and snapshots.
 - `ModelSourceResolver` and `ModelSourceRoutingPolicy` — CLI-specific source classification and CLI routing policy.
 - `TerminalDownloadProgressRenderer`, replay builders/parsers, and shell-command formatter — CLI presentation/replay boundaries.
+- `RunStreamMetrics` — stream timing, token-rate, and route-metadata aggregation.
+- `RunResponseCompletionCoordinator` — derives non-streaming response metrics and coordinates terminal completion reporting, route benchmark recording, and telemetry; `RunCommand` retains response content and media presentation.
+- `PromptlessExtensionModelPolicy` — WebWorld promptless-run eligibility.
+- `StandaloneRunPolicy` — eligibility rules for simple-text LiteRT/GGUF fast paths, evaluated from typed CLI option snapshots.
+- `GgufStandaloneRunArguments` — standalone GGUF argument construction, preserving CLI option precedence.
+- `HuggingFaceRunModelFallback` — CLI-side local-index lookup, SDK pull invocation, progress output, and post-pull index refresh.
+- `RunRouteValidationCoordinator` — effective execution-route metadata, selected-route preflight checks, and structured route-report preparation; rendering and exit handling remain in the CLI command.
+- `RunExecutionRoutePreparationCoordinator` — resolves provider-compatible local artifacts, applies ordered alternate-runtime selections, and validates the resulting route; route policies remain authoritative, while the command renders returned messages and continues.
+- `AudioMetadataReplayCliHandler` — replay sidecar loading and applying replay values as CLI defaults; audio option registration, parsing, and terminal notices remain at their existing boundaries.
+- `AudioRunRequestParameterMapper` — maps the immutable audio CLI option snapshot, including quality-preset resolution, into the audio section of the shared inference request; MOSS-specific codec reference resolution remains in the CLI.
+- `QuantizationCliRenderer` — shared rendering of quantization settings and quant-cache metadata for Run and Chat CLI output.
+- `ImageInputCliHandler` — normalizes, deduplicates, and validates image paths from the immutable vision-input option snapshot; terminal error emission remains in `RunCommand`.
+- `MediaOutputCliHandler` — owns CLI media publication, audio extension inference, and stream-output cleanup; `RunCommand` now delegates directly instead of retaining pass-through wrappers.
+- `MossTtsCliDiagnosticsHandler` — consumes an immutable TTS/CLI option snapshot and explicit SDK/runner dependencies; owns diagnostics/warmup/cache-prune operation dispatch and codec readiness while `RunCommand` retains process-exit handling.
+- `SafetensorRunModelSourceResolver` — owns CLI indexed-source lookup, conversion-source discovery, and Safetensors intent classification; shared checkpoint-path normalization and validation are owned by `SafetensorCompatibilityPreflightValidator`.
+- `DirectSafetensorRunCliPolicy` — adapts the run command's provider/path/options to the existing runtime direct-route policy and owns CLI-specific refusal explanations; the runtime policy remains the source of execution eligibility.
+- `RunStreamCliHandler` — owns stream-specific CLI buffer setup, chunk sink wiring, completion metrics/reporting, fallback presentation, and resource cleanup; `RunCommand` supplies request state and command-owned rendering callbacks.
+- `LlamaCppFallbackCliHandler` — owns non-streaming llama.cpp fallback request mapping and CLI attempt/reporting; streaming fallback continues through `RunStreamExecutionCoordinator`.
+- `LlamaCppSafetensorConversionCliHandler` — owns CLI configuration/progress/error adaptation for converting a local Safetensors checkpoint before explicit llama.cpp execution; `RunCommand` applies the resulting GGUF path to its request state.
+- `OnnxDiagnosticsCliHandler` — owns ONNX diagnostics/probe dispatch and reporting; `RunCommand` retains process-exit handling.
+- `OpenAiSseRenderer` — owns OpenAI-compatible SSE chunk/final-event serialization shared by `run` and interactive chat; each adapter retains request ID policy and stream lifecycle.
+- `RunProviderHintCliHandler` — owns `aqli run` compatibility/quota hint selection and terminal rendering; the command supplies provider/model/error context.
+- `RunPositionalArgumentPolicy` — owns legacy positional `--output` repair and unexpected positional-argument validation; `RunCommand` applies the typed repaired state.
+- `RunMediaSidecarCliHandler` — owns standalone audio/image metadata sidecar verify and refresh operation dispatch; `RunCommand` retains replay and inference state.
+- `RunPlatformPreflightCliHandler` — owns `aqli run` Metal initialization, verbose platform reporting, native-runtime status, and CPU-fallback refusal policy.
+- `RunEarlyFastPathCliHandler` — owns cached Gemma/LiteRT and local Safetensors→llama.cpp pre-resolution fast paths; `RunCommand` applies returned state and exit callbacks.
+- `RunLateStandaloneCliHandler` — owns late LiteRT/GGUF standalone invocation and status/fallback translation; eligibility and arguments remain with existing standalone policy/argument owners.
+- `OpenAiSseRenderer.completionId` — owns completion-ID fallback generation shared by `run` and chat adapters.
+- `RunModelSourceResolutionCoordinator` — owns the precedence of explicit local inputs, indexed models, and repository preparation; it reuses the existing resolvers and returns CLI messages/state for `RunCommand` to render and continue routing.
 
 Do not reintroduce these responsibilities into a new facade or duplicate their calculations.
 
@@ -94,6 +123,7 @@ Do not reintroduce these responsibilities into a new facade or duplicate their c
 ### Stage 4 — Inference request composition
 
 - Isolate mapping from CLI options to `InferenceRequest` parameters, messages, metadata, tools, RAG, audio/TTS, and multimodal settings.
+- Route CLI inference request construction through one assembler; remove abandoned duplicate request-builder paths after behavior is covered by assembler tests.
 - Keep Picocli option defaults and CLI-only flags at the boundary.
 - Reuse canonical SPI request types; do not create duplicate DTOs or make framework contracts depend on Picocli.
 - Test option combinations and metadata precedence.
@@ -114,7 +144,8 @@ Do not reintroduce these responsibilities into a new facade or duplicate their c
 
 - Keep MOSS model/codec resolution, ONNX graph/cache operations, warmup, and runner diagnostics with their respective runner/model capabilities.
 - Reuse the existing runner cache snapshot and optimized-cache maintenance APIs.
-- Extract only CLI-specific diagnostic orchestration/rendering from `RunCommand`; avoid moving terminal/JSON presentation into runner modules.
+- Keep ONNX diagnostics/probe selection and reporting in `OnnxDiagnosticsCliHandler`; `RunCommand` only forwards the immutable option snapshot and handles the returned process exit code. Avoid moving terminal/JSON presentation into runner modules.
+- Keep MOSS voice-catalog filtering and terminal/JSON rendering in a CLI handler that accepts immutable audio and voice-discovery option snapshots, not the entire `RunCommand`.
 - Move MOSS codec repository acquisition only after confirming whether the repository operation is generic or MOSS-specific and whether another consumer exists.
 - Keep TTS request/voice semantics provider-neutral; do not create an ONNX-only generic TTS layer.
 
@@ -122,8 +153,10 @@ Do not reintroduce these responsibilities into a new facade or duplicate their c
 
 ### Stage 7 — Response reporting, metrics, and final cleanup
 
+- Keep non-streaming metric derivation and completion side effects in `RunResponseCompletionCoordinator`; keep response content/media presentation in the command's CLI rendering path.
 - Separate pure metric extraction/aggregation and reusable recording from CLI output.
-- Keep response text, JSON, SSE, color, terminal statistics, and auto-open policy in CLI.
+- Keep response text, JSON, SSE, color, terminal statistics, and auto-open policy in CLI. Reuse the shared `OpenAiSseRenderer` for equivalent SSE serialization across `run` and interactive chat.
+- Share quantization normalization and presentation across CLI commands through the quantization option owner.
 - Consolidate duplicate metadata parsing/formatting only where a shared owner is justified.
 - Remove obsolete imports, state, helpers, and dependencies after all callers have migrated.
 - Revisit command size and method cohesion; do not optimize for a target line count.

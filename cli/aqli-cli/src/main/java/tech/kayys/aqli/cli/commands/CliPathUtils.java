@@ -6,12 +6,12 @@ import java.nio.file.Path;
 /**
  * Common path expansion and display utilities for CLI commands.
  */
-final class CliPathUtils {
+public final class CliPathUtils {
 
     private CliPathUtils() {
     }
 
-    static Path expandCliPath(String value) {
+    public static Path expandCliPath(String value) {
         if (value == null || value.isBlank()) {
             return Path.of("");
         }

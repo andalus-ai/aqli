@@ -9,7 +9,26 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import tech.kayys.aqli.spi.inference.InferenceResponse;
+
 class RunResponseCompletionCoordinatorTest {
+
+    @Test
+    void derivesCompletionMetricsAndFallsBackToTotalTokensWhenOutputCountIsUnavailable() {
+        InferenceResponse response = InferenceResponse.builder()
+                .tokensUsed(6)
+                .durationMs(2_000)
+                .build();
+
+        RunResponseCompletionCoordinator.Metrics metrics = RunResponseCompletionCoordinator.metricsFor(
+                response, Map.of("bench.ttft_ms", 125.0));
+
+        assertEquals(6, metrics.tokensUsed());
+        assertEquals(6, metrics.outputTokens());
+        assertEquals(2_000, metrics.durationMs());
+        assertEquals(3.0, metrics.tokensPerSecond());
+        assertEquals(125.0, metrics.ttftMillis());
+    }
 
     @Test
     void audioStatsAreSuppressedForJsonSse() {

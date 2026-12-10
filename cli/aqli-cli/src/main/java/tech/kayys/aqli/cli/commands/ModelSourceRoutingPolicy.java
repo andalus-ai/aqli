@@ -23,6 +23,16 @@ final class ModelSourceRoutingPolicy {
         };
     }
 
+    static boolean shouldUseLocalModelPath(String provider, String localPath) {
+        if (localPath == null || localPath.isBlank() || provider == null || provider.isBlank()) {
+            return false;
+        }
+        return switch (provider.trim().toLowerCase(Locale.ROOT)) {
+            case "safetensor", "gguf", "native", "litert", "onnx", "libtorch" -> true;
+            default -> false;
+        };
+    }
+
     static boolean requiresLocalHfRepositoryResolution(
             String requestedModel,
             String requestedProvider,

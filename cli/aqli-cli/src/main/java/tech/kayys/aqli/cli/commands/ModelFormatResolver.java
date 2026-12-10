@@ -129,6 +129,14 @@ final class ModelFormatResolver {
         return value != null && value.trim().equalsIgnoreCase("gguf");
     }
 
+    static boolean looksLikeGgufPath(String value) {
+        return value != null && value.trim().toLowerCase(Locale.ROOT).endsWith(".gguf");
+    }
+
+    static boolean looksLikeLiteRtLmPath(String value) {
+        return value != null && value.trim().toLowerCase(Locale.ROOT).endsWith(".litertlm");
+    }
+
     static boolean isOnnxProvider(String value) {
         return value != null && "onnx".equalsIgnoreCase(value.trim());
     }

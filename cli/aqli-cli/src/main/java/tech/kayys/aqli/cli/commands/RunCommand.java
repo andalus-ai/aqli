@@ -1,8 +1,5 @@
 package tech.kayys.aqli.cli.commands;
-import tech.kayys.aqli.cli.commands.audio.AudioRunStatsRenderer;
-import tech.kayys.aqli.cli.commands.audio.AudioMetadataReplayCommandBuilder;
 import tech.kayys.aqli.cli.commands.audio.TtsCliOptionsValidator;
-import tech.kayys.aqli.cli.commands.route.LiteRtRoutePreflightValidator;
 import tech.kayys.aqli.cli.commands.route.RouteReportRunOptions;
 import tech.kayys.aqli.cli.commands.pipeline.FeaturePipelineRunOptions;
 import tech.kayys.aqli.cli.commands.route.RunnerSelectionRunOptions;
@@ -12,12 +9,9 @@ import tech.kayys.aqli.cli.commands.route.GgufRouteAliasPolicy;
 import tech.kayys.aqli.cli.commands.route.SafetensorEngineHintPolicy;
 import tech.kayys.aqli.cli.commands.route.GgufCliEngineOptionResolver;
 import tech.kayys.aqli.cli.commands.route.GgufCliBackendOptionResolver;
-import tech.kayys.aqli.cli.commands.audio.TtsCliOptionsValidator.AudioQualityPreset;
 import tech.kayys.aqli.sdk.route.*;
 import tech.kayys.aqli.safetensor.engine.route.*;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.arc.Arc;
 import io.quarkus.runtime.Quarkus;
 import io.quarkus.arc.Unremovable;
@@ -44,22 +38,13 @@ import tech.kayys.aqli.onnx.runner.PaddleOcrVlOnnxProbe;
 import tech.kayys.aqli.sdk.runtime.AqliRuntime;
 import tech.kayys.aljabr.spi.model.ModelLoader;
 import tech.kayys.aqli.sdk.model.ModelResolution;
-import tech.kayys.aqli.sdk.model.HuggingFacePullRequest;
-import tech.kayys.aqli.sdk.model.PullProgress;
 import tech.kayys.aqli.sdk.exception.SdkException;
 import tech.kayys.aqli.safetensor.engine.generation.DirectInferenceEngine;
 import tech.kayys.aqli.spi.inference.InferenceRequest;
 import tech.kayys.aqli.spi.inference.InferenceResponse;
-import tech.kayys.aqli.spi.inference.StreamingInferenceChunk;
 import tech.kayys.aqli.cli.commands.request.RunRequestBaseAssembler;
 import tech.kayys.aqli.cli.commands.request.RunInferenceRequestAssembler;
 import tech.kayys.aqli.cli.commands.request.RuntimeRoutingRunRequestConfiguration;
-import tech.kayys.aqli.cli.commands.request.ModelSourceRunRequestParameterMapper;
-import tech.kayys.aqli.cli.commands.runtime.RuntimeExecutionRunRequestParameterMapper;
-import tech.kayys.aqli.cli.commands.request.RuntimeQuantizationRequestConfiguration;
-import tech.kayys.aqli.cli.commands.request.RuntimeProfilingRequestConfiguration;
-import tech.kayys.aqli.cli.commands.request.RuntimeResponseCacheRequestConfiguration;
-import tech.kayys.aqli.cli.commands.request.RuntimeOutputFormatRequestConfiguration;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -71,44 +56,37 @@ import java.awt.image.BufferedImage;
 import javax.imageio.ImageIO;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Consumer;
-import java.util.UUID;
 import java.util.stream.Stream;
 import tech.kayys.aqli.cli.chat.ChatUIRenderer;
-import tech.kayys.aqli.audio.output.LivePcmAudioPlayer;
-import tech.kayys.aqli.audio.output.StreamingAudioOutputSession;
+import tech.kayys.aqli.cli.chat.OpenAiSseRenderer;
 import tech.kayys.aqli.onnx.runner.tts.moss.cache.MossTtsCacheSettings;
 import tech.kayys.aqli.onnx.runner.tts.moss.MossTtsOnnxGraphResolver;
 import tech.kayys.aqli.onnx.runner.tts.moss.cache.MossTtsOnnxCacheDiagnostics;
 import tech.kayys.aqli.onnx.runner.tts.moss.cache.OptimizedCacheDirectoryScanner;
 import tech.kayys.aqli.onnx.runner.tts.moss.cache.OptimizedCachePruner;
 import tech.kayys.aqli.onnx.runner.tts.moss.cache.MossTtsOptimizedCacheMaintenance;
-import tech.kayys.aqli.cli.commands.audio.AudioMetadataReplayParser;
+import tech.kayys.aqli.cli.commands.audio.AudioMetadataReplayCliHandler;
 import tech.kayys.aqli.cli.commands.audio.AudioRunRequestParameterMapper;
 import tech.kayys.aqli.cli.commands.audio.AudioRunOptions;
 import tech.kayys.aqli.cli.commands.generation.GenerationSeedRunOptions;
 import tech.kayys.aqli.cli.commands.audio.AudioReplayRunOptions;
 import tech.kayys.aqli.cli.commands.image.ImageRunRequestParameterMapper;
-import tech.kayys.aqli.cli.commands.text.TextRunRequestParameterMapper;
-import tech.kayys.aqli.cli.commands.audio.AudioReplayOutputPathResolver;
 import tech.kayys.aqli.cli.commands.image.ImageGenerationRunOptions;
 import tech.kayys.aqli.cli.commands.image.ImageMetadataRunOptions;
-import tech.kayys.aqli.cli.commands.image.ImageGenerationRunRequestParameterMapper;
+import tech.kayys.aqli.cli.commands.image.ImageInputCliHandler;
 import tech.kayys.aqli.cli.commands.image.VisionInputRunOptions;
 import tech.kayys.aqli.cli.commands.ocr.OcrOutputRunOptions;
 import tech.kayys.aqli.cli.commands.tts.TtsOperationsRunOptions;
 import tech.kayys.aqli.cli.commands.tts.TtsVoiceDiscoveryRunOptions;
 import tech.kayys.aqli.cli.commands.plugin.ExternalPluginLoadingRunOptions;
+import tech.kayys.aqli.cli.commands.plugin.PromptlessExtensionModelPolicy;
 import tech.kayys.aqli.cli.commands.retrieval.RetrievalContextRunOptions;
 import tech.kayys.aqli.cli.commands.tools.ToolInvocationRunOptions;
 import tech.kayys.aqli.cli.commands.session.ConversationSessionRunOptions;
@@ -118,6 +96,7 @@ import tech.kayys.aqli.cli.commands.model.ModelRepositoryRunOptions;
 import tech.kayys.aqli.cli.commands.model.ModelSourceRunOptions;
 import tech.kayys.aqli.cli.commands.model.ModelConversionRunOptions;
 import tech.kayys.aqli.cli.commands.model.ModelRoutingRunOptions;
+import tech.kayys.aqli.cli.commands.runtime.QuantizationCliRenderer;
 import tech.kayys.aqli.cli.commands.runtime.QuantizationRunOptions;
 import tech.kayys.aqli.cli.commands.runtime.RuntimeProfileRunOptions;
 import tech.kayys.aqli.cli.commands.media.MediaMetadataRunOptions;
@@ -126,8 +105,7 @@ import tech.kayys.aqli.cli.commands.presentation.RunPresentationRunOptions;
 import tech.kayys.aqli.cli.commands.diagnostics.OnnxDiagnosticsRunOptions;
 import tech.kayys.aqli.cli.commands.onnx.OnnxModelVariantRunOptions;
 import tech.kayys.aqli.cli.commands.replay.ReplayShellCommandFormatter;
-import tech.kayys.aqli.cli.commands.stream.RunStreamExecutionCoordinator;
-import tech.kayys.aqli.cli.runtime.CliMetalRuntime;
+import tech.kayys.aqli.cli.runtime.RunPlatformPreflightCliHandler;
 import tech.kayys.aqli.cli.commands.rag.RagRunRequestConfiguration;
 import tech.kayys.aqli.cli.commands.tools.ToolRunRequestConfiguration;
 import tech.kayys.aqli.cli.util.ExternalModelFamilyPluginScope;
@@ -263,138 +241,67 @@ public class RunCommand implements Runnable {
 
     @Override
     public void run() {
-        runtimeProfileOptions = runCapabilityRegistry.snapshot(
-                "runtime-profile",
-                commandSpec.commandLine().getParseResult(),
-                RuntimeProfileRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The runtime-profile run capability is not registered or does not provide RuntimeProfileRunOptions"));
+        picocli.CommandLine.ParseResult parseResult = commandSpec.commandLine().getParseResult();
+        runtimeProfileOptions = runCapabilityRegistry.requiredSnapshot(
+                "runtime-profile", parseResult, RuntimeProfileRunOptions.class);
         runtimeProfile = runtimeProfileOptions.enabled();
 
-        quantizationOptions = runCapabilityRegistry.snapshot(
-                "quantization",
-                commandSpec.commandLine().getParseResult(),
-                QuantizationRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The quantization run capability is not registered or does not provide QuantizationRunOptions"));
+        quantizationOptions = runCapabilityRegistry.requiredSnapshot(
+                "quantization", parseResult, QuantizationRunOptions.class);
         quantizeStrategy = quantizationOptions.strategy();
         quantizeBits = quantizationOptions.bits();
         quantizeKv = quantizationOptions.kvCacheMode();
 
-        textRunOptions = runCapabilityRegistry.snapshot(
-                "text",
-                commandSpec.commandLine().getParseResult(),
-                tech.kayys.aqli.cli.commands.text.TextRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'text' run capability is not registered or does not provide TextRunOptions"));
+        textRunOptions = runCapabilityRegistry.requiredSnapshot(
+                "text", parseResult, tech.kayys.aqli.cli.commands.text.TextRunOptions.class);
 
-        featurePipelineOptions = runCapabilityRegistry.snapshot(
-                "feature-pipeline",
-                commandSpec.commandLine().getParseResult(),
-                FeaturePipelineRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'feature-pipeline' run capability is not registered or does not provide FeaturePipelineRunOptions"));
+        featurePipelineOptions = runCapabilityRegistry.requiredSnapshot(
+                "feature-pipeline", parseResult, FeaturePipelineRunOptions.class);
 
-        generationSeedOptions = runCapabilityRegistry.snapshot(
-                "generation-seed",
-                commandSpec.commandLine().getParseResult(),
-                GenerationSeedRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'generation-seed' run capability is not registered or does not provide GenerationSeedRunOptions"));
+        generationSeedOptions = runCapabilityRegistry.requiredSnapshot(
+                "generation-seed", parseResult, GenerationSeedRunOptions.class);
 
-        responseCacheOptions = runCapabilityRegistry.snapshot(
-                "response-cache",
-                commandSpec.commandLine().getParseResult(),
-                tech.kayys.aqli.cli.commands.request.ResponseCacheRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'response-cache' run capability is not registered or does not provide ResponseCacheRunOptions"));
+        responseCacheOptions = runCapabilityRegistry.requiredSnapshot(
+                "response-cache", parseResult,
+                tech.kayys.aqli.cli.commands.request.ResponseCacheRunOptions.class);
 
-        audioRunOptions = runCapabilityRegistry.snapshot(
-                "audio",
-                commandSpec.commandLine().getParseResult(),
-                AudioRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'audio' run capability is not registered or does not provide AudioRunOptions"));
+        audioRunOptions = runCapabilityRegistry.requiredSnapshot("audio", parseResult, AudioRunOptions.class);
 
-        audioReplayOptions = runCapabilityRegistry.snapshot(
-                "audio-replay",
-                commandSpec.commandLine().getParseResult(),
-                AudioReplayRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'audio-replay' run capability is not registered or does not provide AudioReplayRunOptions"));
+        audioReplayOptions = runCapabilityRegistry.requiredSnapshot(
+                "audio-replay", parseResult, AudioReplayRunOptions.class);
 
-        imageGenerationOptions = runCapabilityRegistry.snapshot(
-                "image-generation",
-                commandSpec.commandLine().getParseResult(),
-                ImageGenerationRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'image-generation' run capability is not registered or does not provide ImageGenerationRunOptions"));
+        imageGenerationOptions = runCapabilityRegistry.requiredSnapshot(
+                "image-generation", parseResult, ImageGenerationRunOptions.class);
 
-        visionInputOptions = runCapabilityRegistry.snapshot(
-                "vision-input",
-                commandSpec.commandLine().getParseResult(),
-                VisionInputRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'vision-input' run capability is not registered or does not provide VisionInputRunOptions"));
+        visionInputOptions = runCapabilityRegistry.requiredSnapshot(
+                "vision-input", parseResult, VisionInputRunOptions.class);
 
-        ocrOutputOptions = runCapabilityRegistry.snapshot(
-                "ocr-output",
-                commandSpec.commandLine().getParseResult(),
-                OcrOutputRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'ocr-output' run capability is not registered or does not provide OcrOutputRunOptions"));
+        ocrOutputOptions = runCapabilityRegistry.requiredSnapshot(
+                "ocr-output", parseResult, OcrOutputRunOptions.class);
 
-        ttsOperationsOptions = runCapabilityRegistry.snapshot(
-                "tts-operations",
-                commandSpec.commandLine().getParseResult(),
-                TtsOperationsRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'tts-operations' run capability is not registered or does not provide TtsOperationsRunOptions"));
+        ttsOperationsOptions = runCapabilityRegistry.requiredSnapshot(
+                "tts-operations", parseResult, TtsOperationsRunOptions.class);
 
-        ttsVoiceDiscoveryOptions = runCapabilityRegistry.snapshot(
-                "tts-voice-discovery",
-                commandSpec.commandLine().getParseResult(),
-                TtsVoiceDiscoveryRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'tts-voice-discovery' run capability is not registered or does not provide TtsVoiceDiscoveryRunOptions"));
+        ttsVoiceDiscoveryOptions = runCapabilityRegistry.requiredSnapshot(
+                "tts-voice-discovery", parseResult, TtsVoiceDiscoveryRunOptions.class);
 
-        externalPluginLoadingOptions = runCapabilityRegistry.snapshot(
-                "external-plugin-loading",
-                commandSpec.commandLine().getParseResult(),
-                ExternalPluginLoadingRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'external-plugin-loading' run capability is not registered or does not provide ExternalPluginLoadingRunOptions"));
+        externalPluginLoadingOptions = runCapabilityRegistry.requiredSnapshot(
+                "external-plugin-loading", parseResult, ExternalPluginLoadingRunOptions.class);
 
-        retrievalContextOptions = runCapabilityRegistry.snapshot(
-                "retrieval-context",
-                commandSpec.commandLine().getParseResult(),
-                RetrievalContextRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'retrieval-context' run capability is not registered or does not provide RetrievalContextRunOptions"));
+        retrievalContextOptions = runCapabilityRegistry.requiredSnapshot(
+                "retrieval-context", parseResult, RetrievalContextRunOptions.class);
 
-        fallbackModelOptions = runCapabilityRegistry.snapshot(
-                "model-fallback",
-                commandSpec.commandLine().getParseResult(),
-                FallbackModelRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The model-fallback run capability is not registered or does not provide FallbackModelRunOptions"));
+        fallbackModelOptions = runCapabilityRegistry.requiredSnapshot(
+                "model-fallback", parseResult, FallbackModelRunOptions.class);
 
-        modelSourceOptions = runCapabilityRegistry.snapshot(
-                "model-source",
-                commandSpec.commandLine().getParseResult(),
-                ModelSourceRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'model-source' run capability is not registered or does not provide ModelSourceRunOptions"));
+        modelSourceOptions = runCapabilityRegistry.requiredSnapshot(
+                "model-source", parseResult, ModelSourceRunOptions.class);
         modelFile = modelSourceOptions.modelFile();
         modelDir = modelSourceOptions.modelDirectory();
         modelPath = modelSourceOptions.modelPath();
 
-        modelRepositoryOptions = runCapabilityRegistry.snapshot(
-                "model-repository",
-                commandSpec.commandLine().getParseResult(),
-                ModelRepositoryRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'model-repository' run capability is not registered or does not provide ModelRepositoryRunOptions"));
+        modelRepositoryOptions = runCapabilityRegistry.requiredSnapshot(
+                "model-repository", parseResult, ModelRepositoryRunOptions.class);
 
         if (modelRepositoryOptions.force() && modelRepositoryOptions.offline()) {
             throw new picocli.CommandLine.ParameterException(
@@ -402,114 +309,59 @@ public class RunCommand implements Runnable {
                     "--force cannot be combined with --offline/--local");
         }
 
-        modelRoutingOptions = runCapabilityRegistry.snapshot(
-                "model-routing",
-                commandSpec.commandLine().getParseResult(),
-                ModelRoutingRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'model-routing' run capability is not registered or does not provide ModelRoutingRunOptions"));
+        modelRoutingOptions = runCapabilityRegistry.requiredSnapshot(
+                "model-routing", parseResult, ModelRoutingRunOptions.class);
         providerId = modelRoutingOptions.providerId();
         format = modelRoutingOptions.format();
 
-        modelConversionOptions = runCapabilityRegistry.snapshot(
-                "model-conversion",
-                commandSpec.commandLine().getParseResult(),
-                ModelConversionRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'model-conversion' run capability is not registered or does not provide ModelConversionRunOptions"));
+        modelConversionOptions = runCapabilityRegistry.requiredSnapshot(
+                "model-conversion", parseResult, ModelConversionRunOptions.class);
         convertMode = modelConversionOptions.convertMode();
         ggufOutType = modelConversionOptions.ggufOutType();
         ggufQuant = modelConversionOptions.ggufQuant();
 
-        systemPromptOptions = runCapabilityRegistry.snapshot(
-                "system-prompt",
-                commandSpec.commandLine().getParseResult(),
-                SystemPromptRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'system-prompt' run capability is not registered or does not provide SystemPromptRunOptions"));
+        systemPromptOptions = runCapabilityRegistry.requiredSnapshot(
+                "system-prompt", parseResult, SystemPromptRunOptions.class);
 
-        conversationSessionOptions = runCapabilityRegistry.snapshot(
-                "conversation-session",
-                commandSpec.commandLine().getParseResult(),
-                ConversationSessionRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'conversation-session' run capability is not registered or does not provide ConversationSessionRunOptions"));
+        conversationSessionOptions = runCapabilityRegistry.requiredSnapshot(
+                "conversation-session", parseResult, ConversationSessionRunOptions.class);
 
-        toolInvocationOptions = runCapabilityRegistry.snapshot(
-                "tool-invocation",
-                commandSpec.commandLine().getParseResult(),
-                ToolInvocationRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'tool-invocation' run capability is not registered or does not provide ToolInvocationRunOptions"));
+        toolInvocationOptions = runCapabilityRegistry.requiredSnapshot(
+                "tool-invocation", parseResult, ToolInvocationRunOptions.class);
 
-        onnxModelVariantOptions = runCapabilityRegistry.snapshot(
-                "onnx-model-variant",
-                commandSpec.commandLine().getParseResult(),
-                OnnxModelVariantRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'onnx-model-variant' run capability is not registered or does not provide OnnxModelVariantRunOptions"));
+        onnxModelVariantOptions = runCapabilityRegistry.requiredSnapshot(
+                "onnx-model-variant", parseResult, OnnxModelVariantRunOptions.class);
 
-        onnxDiagnosticsOptions = runCapabilityRegistry.snapshot(
-                "onnx-diagnostics",
-                commandSpec.commandLine().getParseResult(),
-                OnnxDiagnosticsRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'onnx-diagnostics' run capability is not registered or does not provide OnnxDiagnosticsRunOptions"));
+        onnxDiagnosticsOptions = runCapabilityRegistry.requiredSnapshot(
+                "onnx-diagnostics", parseResult, OnnxDiagnosticsRunOptions.class);
 
-        mediaMetadataOptions = runCapabilityRegistry.snapshot(
-                "media-metadata",
-                commandSpec.commandLine().getParseResult(),
-                MediaMetadataRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'media-metadata' run capability is not registered or does not provide MediaMetadataRunOptions"));
+        mediaMetadataOptions = runCapabilityRegistry.requiredSnapshot(
+                "media-metadata", parseResult, MediaMetadataRunOptions.class);
 
-        imageMetadataOptions = runCapabilityRegistry.snapshot(
-                "image-metadata",
-                commandSpec.commandLine().getParseResult(),
-                ImageMetadataRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'image-metadata' run capability is not registered or does not provide ImageMetadataRunOptions"));
+        imageMetadataOptions = runCapabilityRegistry.requiredSnapshot(
+                "image-metadata", parseResult, ImageMetadataRunOptions.class);
 
-        mediaOutputOptions = runCapabilityRegistry.snapshot(
-                "media-output",
-                commandSpec.commandLine().getParseResult(),
-                MediaOutputRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'media-output' run capability is not registered or does not provide MediaOutputRunOptions"));
+        mediaOutputOptions = runCapabilityRegistry.requiredSnapshot(
+                "media-output", parseResult, MediaOutputRunOptions.class);
         outputPath = mediaOutputOptions.outputPath();
         extension = mediaOutputOptions.extension();
 
-        routeReportOptions = runCapabilityRegistry.snapshot(
-                "route-report",
-                commandSpec.commandLine().getParseResult(),
-                RouteReportRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'route-report' run capability is not registered or does not provide RouteReportRunOptions"));
+        routeReportOptions = runCapabilityRegistry.requiredSnapshot(
+                "route-report", parseResult, RouteReportRunOptions.class);
 
-        runnerSelectionOptions = runCapabilityRegistry.snapshot(
-                "runner-selection",
-                commandSpec.commandLine().getParseResult(),
-                RunnerSelectionRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'runner-selection' run capability is not registered or does not provide RunnerSelectionRunOptions"));
+        runnerSelectionOptions = runCapabilityRegistry.requiredSnapshot(
+                "runner-selection", parseResult, RunnerSelectionRunOptions.class);
         runner = runnerSelectionOptions.runner();
 
-        engineSelectionOptions = runCapabilityRegistry.snapshot(
-                "engine-selection",
-                commandSpec.commandLine().getParseResult(),
-                tech.kayys.aqli.cli.commands.engine.EngineSelectionRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'engine-selection' run capability is not registered or does not provide EngineSelectionRunOptions"));
+        engineSelectionOptions = runCapabilityRegistry.requiredSnapshot(
+                "engine-selection", parseResult,
+                tech.kayys.aqli.cli.commands.engine.EngineSelectionRunOptions.class);
         preferAlternateRuntime = engineSelectionOptions.preferAlternateRuntime();
         direct = engineSelectionOptions.directSafetensor();
         pluginId = engineSelectionOptions.pluginId();
 
-        presentationOptions = runCapabilityRegistry.snapshot(
-                "run-presentation",
-                commandSpec.commandLine().getParseResult(),
-                RunPresentationRunOptions.class)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The 'run-presentation' run capability is not registered or does not provide RunPresentationRunOptions"));
+        presentationOptions = runCapabilityRegistry.requiredSnapshot(
+                "run-presentation", parseResult, RunPresentationRunOptions.class);
 
         
         try (ExternalModelFamilyPluginScope ignored =
@@ -526,32 +378,23 @@ public class RunCommand implements Runnable {
                 requestProcessExit(1);
                 return;
             }
-            if (mediaMetadataOptions.audioRefreshPath() != null && !mediaMetadataOptions.audioRefreshPath().isBlank()) {
-                requestProcessExit(refreshAudioMetadataSidecar() ? 0 : 1);
-                return;
-            }
-            if (mediaMetadataOptions.audioVerifyPath() != null && !mediaMetadataOptions.audioVerifyPath().isBlank()) {
-                requestProcessExit(verifyAudioMetadataSidecar() ? 0 : 1);
-                return;
-            }
-            if (imageMetadataOptions.imageRefreshPath() != null && !imageMetadataOptions.imageRefreshPath().isBlank()) {
-                requestProcessExit(refreshImageMetadataSidecar() ? 0 : 1);
-                return;
-            }
-            if (imageMetadataOptions.imageVerifyPath() != null && !imageMetadataOptions.imageVerifyPath().isBlank()) {
-                requestProcessExit(verifyImageMetadataSidecar() ? 0 : 1);
+            var sidecarOperationExitCode =
+                    RunMediaSidecarCliHandler.runRequestedOperation(
+                            mediaMetadataOptions, imageMetadataOptions, outputPath);
+            if (sidecarOperationExitCode.isPresent()) {
+                requestProcessExit(sidecarOperationExitCode.getAsInt());
                 return;
             }
             if (!loadAudioMetadataReplayIfRequested()) {
                 requestProcessExit(1);
                 return;
             }
-            if (!validateTtsAudioCliOptions()) {
+            if (!TtsCliOptionsValidator.validateAudioOptions(audioRunOptions)) {
                 requestProcessExit(1);
                 return;
             }
 
-            providerId = normalizeRequestedProvider(providerId);
+            providerId = ModelFormatResolver.normalizeProvider(providerId);
             boolean providerExplicit = providerId != null && !providerId.isBlank();
             boolean requestedProviderExplicit = providerExplicit;
             String requestedProviderId = providerId;
@@ -589,16 +432,60 @@ public class RunCommand implements Runnable {
                 }
             }
 
-            if (!routeReportOptions.enabled() && tryCachedGemma4MobileQatLiteRtRun(requestedProviderExplicit, requestedProviderId)) {
+            RunEarlyFastPathCliHandler.CachedLiteRtResult cachedLiteRt =
+                    RunEarlyFastPathCliHandler.tryCachedGemma4LiteRt(
+                            new RunEarlyFastPathCliHandler.CachedLiteRtRequest(
+                                    routeReportOptions.enabled(),
+                                    requestedProviderExplicit,
+                                    requestedProviderId,
+                                    modelId,
+                                    modelFile,
+                                    modelDir,
+                                    modelPath,
+                                    preferAlternateRuntime,
+                                    standaloneTextRunOptions(),
+                                    prompt,
+                                    textRunOptions.maxTokens(),
+                                    textRunOptions.temperature(),
+                                    textRunOptions.topK(),
+                                    textRunOptions.topP()),
+                            this::requestProcessExit,
+                            System::exit);
+            if (cachedLiteRt.handled()) {
+                providerId = cachedLiteRt.providerId();
                 return;
             }
 
-            if (!routeReportOptions.enabled() && explicitLlamaCppEngine() && !prepareLlamaCppFromLocalSafetensor()) {
-                requestProcessExit(1);
-                return;
+            if (!routeReportOptions.enabled() && explicitLlamaCppEngine()) {
+                RunEarlyFastPathCliHandler.SafetensorConversionResult conversion =
+                        RunEarlyFastPathCliHandler.prepareLlamaCppSafetensor(
+                                new RunEarlyFastPathCliHandler.SafetensorConversionRequest(
+                                        modelDir,
+                                        modelFile,
+                                        modelPath,
+                                        modelId,
+                                        ggufQuant,
+                                        ggufOutType,
+                                        quietRouteResolutionOutput()));
+                if (!conversion.successful()) {
+                    requestProcessExit(1);
+                    return;
+                }
+                modelFile = conversion.modelFile();
+                modelId = conversion.modelId();
+                modelDir = conversion.modelDir();
+                modelPath = conversion.modelPath();
+                if (conversion.format() != null) {
+                    format = conversion.format();
+                }
             }
 
-            if (!routeReportOptions.enabled() && tryStandaloneGgufRun()) {
+            if (!routeReportOptions.enabled()
+                    && RunLateStandaloneCliHandler.tryGguf(
+                            shouldUseStandaloneGgufRun(),
+                            buildStandaloneGgufStandaloneRunnerArgs(false),
+                            this::requestProcessExit,
+                            System::exit)) {
                 return;
             }
 
@@ -617,41 +504,17 @@ public class RunCommand implements Runnable {
                 System.err.println("CRITICAL: Platform detection failed: " + t.getMessage());
                 return;
             }
-            if (!routeReportOptions.enabled() && CliMetalRuntime.isMetal(detectedPlatform)) {
-                ensureMetalRuntimeInitialized();
-            }
-
-            if (!routeReportOptions.enabled() && parentCommand != null && parentCommand.verbose) {
-                System.out.println(ChatUIRenderer.CYAN + "Platform: " + detectedPlatform.getDisplayName() + ChatUIRenderer.RESET);
-                if (detectedPlatform.isCpu()) {
-                    System.out.println(ChatUIRenderer.YELLOW + "⚠️  Running on CPU (GPU acceleration not available)" + ChatUIRenderer.RESET);
-                } else {
-                    boolean isMetalPlatform = CliMetalRuntime.isMetal(detectedPlatform);
-                    if (isMetalPlatform && !isMetalNativeRuntimeActive()) {
-                        System.out.println(ChatUIRenderer.YELLOW
-                                + "⚠️  Metal selected but native runtime is not active (CPU fallback likely)"
-                                + ChatUIRenderer.RESET);
-                    } else {
-                        System.out.println(ChatUIRenderer.GREEN + "✓ GPU acceleration enabled" + ChatUIRenderer.RESET);
-                    }
-                }
-                printMetalRuntimeStatus();
-                System.out.println();
-            }
-
-            boolean isMetalPlatform = CliMetalRuntime.isMetal(detectedPlatform);
-            if (!routeReportOptions.enabled()
-                    && isMetalPlatform
-                    && !isMetalNativeRuntimeActive()
-                    && !allowCpuFallbackWhenMetalRequested()) {
-                System.err.println("Error: Metal platform selected but native Metal runtime is not active.");
-                System.err.println("Refusing CPU fallback for this run so performance behavior stays explicit.");
-                System.err.println("Set AQLI_ALLOW_CPU_FALLBACK=true to override.");
-                System.exit(1);
+            RunPlatformPreflightCliHandler.Result platformPreflight =
+                    RunPlatformPreflightCliHandler.prepare(
+                            detectedPlatform,
+                            routeReportOptions.enabled(),
+                            parentCommand != null && parentCommand.verbose,
+                            System.out,
+                            System.err);
+            if (!platformPreflight.allowed()) {
+                requestProcessExit(1);
                 return;
             }
-
-            long startTime = System.currentTimeMillis();
 
             // Check if specific provider is requested but not available
             if (providerExplicit) {
@@ -669,174 +532,110 @@ public class RunCommand implements Runnable {
             if (!quietRouteResolutionOutput()) {
                 uiRenderer.printBanner();
             }
-
-            if (isMcpProvider()) {
-                if (!quietRouteResolutionOutput()) {
-                    System.out.println("MCP provider selected; skipping local model lookup.");
-                }
-            } else {
-                ExplicitModelInputResolver.Result explicitModelInput =
-                        ExplicitModelInputResolver.resolve(
-                                new ExplicitModelInputResolver.Options(
-                                        modelFile,
-                                        modelDir,
-                                        modelPath,
-                                        modelRepositoryOptions.importModel(),
-                                        modelRepositoryOptions.copyModel(),
-                                        providerExplicit,
-                                        providerId,
-                                        format),
-                                sdk);
-                if (!explicitModelInput.successful()) {
-                    System.err.println(explicitModelInput.error());
-                    return;
-                }
-                if (explicitModelInput.resolved()) {
-                    modelId = explicitModelInput.modelId();
-                    finalLocalPath = explicitModelInput.localPath();
-                    customModelPathUsed = true;
-                    providerId = explicitModelInput.providerId();
-                    format = explicitModelInput.format();
-                    if (!quietRouteResolutionOutput()) {
-                        explicitModelInput.messages().forEach(System.out::println);
-                    }
-                }
+            if (isMcpProvider() && !quietRouteResolutionOutput()) {
+                System.out.println("MCP provider selected; skipping local model lookup.");
             }
-
-            if (!customModelPathUsed && modelId != null && !modelId.isBlank()) {
-                LocalModelIndexInputResolver.Result indexedModel =
-                        LocalModelIndexInputResolver.resolve(
-                                new LocalModelIndexInputResolver.Options(
-                                        modelId,
-                                        format,
-                                        providerId,
-                                        providerExplicit,
-                                        quietRouteResolutionOutput(),
-                                        jsonMode,
-                                        ocrOutputOptions.structuredJson()),
-                                LocalModelIndexMetadataInference::providerFor,
-                                LocalModelIndexMetadataInference::formatFor);
-                if (indexedModel.disabled()) {
-                    indexedModel.messages().forEach(System.err::println);
-                    return;
-                }
-                if (indexedModel.resolved()) {
-                    modelId = indexedModel.modelId();
-                    finalLocalPath = indexedModel.localPath();
-                    customModelPathUsed = true;
-                    providerId = indexedModel.providerId();
-                    format = indexedModel.format();
-                    indexedModel.messages().forEach(System.out::println);
-                }
-            }
-
-            boolean routeReportRepositoryResolutionSkipped = false;
-            if (!customModelPathUsed && (modelFile == null || modelFile.isBlank())
-                    && (modelDir == null || modelDir.isBlank())
-                    && (modelPath == null || modelPath.isEmpty())) {
-                if (!shouldAllowRepositoryResolutionDuringRouteReport()) {
-                    routeReportRepositoryResolutionSkipped = true;
-                } else {                    String preparationProviderId = providerId;                    RunModelPreparationResolver.Result preparation =
-                            RunModelPreparationResolver.resolve(
+            RunModelSourceResolutionCoordinator.Result modelSourceResolution =
+                    RunModelSourceResolutionCoordinator.resolve(
+                            new RunModelSourceResolutionCoordinator.Request(
+                                    modelId,
+                                    new ExplicitModelInputResolver.Options(
+                                            modelFile,
+                                            modelDir,
+                                            modelPath,
+                                            modelRepositoryOptions.importModel(),
+                                            modelRepositoryOptions.copyModel(),
+                                            providerExplicit,
+                                            providerId,
+                                            format),
+                                    quietRouteResolutionOutput(),
+                                    jsonMode,
+                                    ocrOutputOptions.structuredJson(),
+                                    shouldAllowRepositoryResolutionDuringRouteReport(),
+                                    isMcpProvider(),
                                     new RunModelPreparationResolver.Options(
-                                            modelId, requestedModelRef, format, providerId, pluginId,
-                                            ggufQuant, ggufOutType, forceGguf, modelRepositoryOptions.force(), providerExplicit,
-                                            quietRouteResolutionOutput(), fallbackModelOptions.modelIds()),
-                                    sdk,
-                                    reference -> {
-                                        try {
-                                            return autoPullHfRepositoryForRunIfNeeded(
-                                                    reference.modelId(), reference.preferredFormat());
-                                        } catch (Exception repositoryFallbackFailure) {
-                                            throw new IllegalStateException(
-                                                    "Failed to resolve the Hugging Face repository fallback",
-                                                    repositoryFallbackFailure);
-                                        }
-                                    },
-                                    LocalModelIndexMetadataInference::providerFor,
-                                    LocalModelIndexMetadataInference::formatFor,
-                                    path -> SafetensorCompatibilityPreflightValidator.detect(preparationProviderId, path),
-                                    (reference, selectedProvider) ->
-                                            ModelSourceRoutingPolicy.requiresLocalHfRepositoryResolution(
-                                                    reference, selectedProvider, isMcpProvider()),
-                                    progress -> {
-                                        if (quietRouteResolutionOutput()) {
-                                            return;
-                                        }
-                                        if (progress.getTotal() > 0) {
-                                            System.out.printf("\r%s %s %3d%% (%d/%d MB)",
-                                                    ChatUIRenderer.CYAN + progress.getStatus() + ChatUIRenderer.RESET,
-                                                    progress.getProgressBar(20), progress.getPercentComplete(),
-                                                    progress.getCompleted() / 1024 / 1024,
-                                                    progress.getTotal() / 1024 / 1024);
-                                        } else {
-                                            System.out.print("\r" + ChatUIRenderer.CYAN
-                                                    + progress.getStatus() + ChatUIRenderer.RESET);
-                                        }
-                                    });
-                    if (!quietRouteResolutionOutput()) {
-                        System.out.println();
-                        preparation.notices().forEach(System.out::println);
-                    }
-                    if (preparation.error() != null) {
-                        System.err.println("\nError: " + preparation.error());
-                        return;
-                    }
-                    if (preparation.stopExecution()) {
-                        return;
-                    }
-                    modelId = preparation.modelId();
-                    finalLocalPath = preparation.localPath();
-                    customModelPathUsed = preparation.customModelPathUsed();
-                    providerId = preparation.providerId();
-                    format = preparation.format();
-                }
+                                            modelId,
+                                            requestedModelRef,
+                                            format,
+                                            providerId,
+                                            pluginId,
+                                            ggufQuant,
+                                            ggufOutType,
+                                            forceGguf,
+                                            modelRepositoryOptions.force(),
+                                            providerExplicit,
+                                            quietRouteResolutionOutput(),
+                                            fallbackModelOptions.modelIds())),
+                            sdk,
+                            reference -> {
+                                try {
+                                    return autoPullHfRepositoryForRunIfNeeded(
+                                            reference.modelId(), reference.preferredFormat());
+                                } catch (Exception repositoryFallbackFailure) {
+                                    throw new IllegalStateException(
+                                            "Failed to resolve the Hugging Face repository fallback",
+                                            repositoryFallbackFailure);
+                                }
+                            },
+                            progress -> {
+                                if (quietRouteResolutionOutput()) {
+                                    return;
+                                }
+                                if (progress.getTotal() > 0) {
+                                    System.out.printf("\r%s %s %3d%% (%d/%d MB)",
+                                            ChatUIRenderer.CYAN + progress.getStatus() + ChatUIRenderer.RESET,
+                                            progress.getProgressBar(20), progress.getPercentComplete(),
+                                            progress.getCompleted() / 1024 / 1024,
+                                            progress.getTotal() / 1024 / 1024);
+                                } else {
+                                    System.out.print("\r" + ChatUIRenderer.CYAN
+                                            + progress.getStatus() + ChatUIRenderer.RESET);
+                                }
+                            });
+            modelSourceResolution.standardOutput().forEach(System.out::println);
+            modelSourceResolution.standardError().forEach(System.err::println);
+            if (modelSourceResolution.stopped()) {
+                return;
             }
+            modelId = modelSourceResolution.modelId();
+            finalLocalPath = modelSourceResolution.localPath();
+            customModelPathUsed = modelSourceResolution.customModelPathUsed();
+            providerId = modelSourceResolution.providerId();
+            format = modelSourceResolution.format();
+            boolean routeReportRepositoryResolutionSkipped =
+                    modelSourceResolution.repositoryResolutionSkipped();
 
             if (!quietRouteResolutionOutput()) {
                 tech.kayys.aqli.cli.util.QuantSuggestionDetector.suggestIfNeeded(
                         modelId, finalLocalPath, quantizeStrategy, false);
             }
 
-            ProviderLocalPathResolver.Result providerLocalPathResolution =
-                    ProviderLocalPathResolver.resolve(
-                            sdk,
-                            providerId,
-                            modelId,
-                            finalLocalPath,
-                            SafetensorCompatibilityPreflightValidator::isSafetensorCheckpointDir,
-                            SafetensorCompatibilityPreflightValidator::isSafetensorWeightFile,
-                            System.out::println,
-                            System.err::println);
-            if (!providerLocalPathResolution.ok()) {
-                return;
-            }
-            finalLocalPath = providerLocalPathResolution.localPath();
-            CliLocalModelResolver localModelResolver = new CliLocalModelResolver();
-            AlternateRuntimeSelectionCoordinator.Result alternateRuntimeSelection =
-                    AlternateRuntimeSelectionCoordinator.select(
-                            new AlternateRuntimeSelectionCoordinator.Options(
-                                    providerId, modelId, finalLocalPath, format,
-                                    providerExplicit, preferAlternateRuntime, runnerRouteReport),
-                            localModelResolver,
+            RunExecutionRoutePreparationCoordinator.Result routePreparation =
+                    RunExecutionRoutePreparationCoordinator.prepare(
+                            new RunExecutionRoutePreparationCoordinator.Options(
+                                    sdk,
+                                    providerId,
+                                    modelId,
+                                    finalLocalPath,
+                                    format,
+                                    providerExplicit,
+                                    preferAlternateRuntime,
+                                    runnerRouteReport,
+                                    quietRouteResolutionOutput()),
                             this::isProviderActive,
                             this::isRuntimeRouteActive);
-            if (!quietRouteResolutionOutput()) {
-                alternateRuntimeSelection.notices().forEach(System.out::println);
-            }
-            providerId = alternateRuntimeSelection.providerId();
-            modelId = alternateRuntimeSelection.modelId();
-            finalLocalPath = alternateRuntimeSelection.localPath();
-            format = alternateRuntimeSelection.format();
-            runnerRouteReport = alternateRuntimeSelection.routeReport();
-            DirectSafetensorRoutePolicy.RouteValidation gemma3RouteValidation =
-                    RunRouteValidationCoordinator.validateExecutionRoute(providerId, modelId, finalLocalPath);
-            if (!gemma3RouteValidation.allowed()) {
-                gemma3RouteValidation.messages().forEach(System.err::println);
+            routePreparation.standardOutput().forEach(System.out::println);
+            routePreparation.standardError().forEach(System.err::println);
+            if (!routePreparation.allowed()) {
                 return;
             }
+            providerId = routePreparation.providerId();
+            modelId = routePreparation.modelId();
+            finalLocalPath = routePreparation.localPath();
+            format = routePreparation.format();
+            runnerRouteReport = routePreparation.routeReport();
 
-            List<String> normalizedInputImages = normalizedInputImagePaths();
+            List<String> normalizedInputImages = ImageInputCliHandler.normalizedPaths(visionInputOptions);
             if (routeReportOptions.enabled()) {
                 String routeReportModelId = modelId;
                 String routeReportLocalPath = finalLocalPath;
@@ -848,7 +647,8 @@ public class RunCommand implements Runnable {
                                 finalLocalPath,
                                 routeExecutionProviderId(providerId, finalLocalPath),
                                 format,
-                                effectiveDirect(finalLocalPath),
+                                DirectSafetensorRunCliPolicy.effectiveDirect(
+                                        direct, explicitJavaEngine(), finalLocalPath),
                                 routeReportOptions.allowPull(),
                                 routeReportRepositoryResolutionSkipped,
                                 routeReportOptions.requireLocal(),
@@ -862,56 +662,32 @@ public class RunCommand implements Runnable {
             }
 
             if (ttsVoiceDiscoveryOptions.listVoices() || ttsVoiceDiscoveryOptions.listVoicesJson()) {
-                requestProcessExit(printTtsVoices(modelId, finalLocalPath));
+                requestProcessExit(new MossTtsVoiceCatalogCliHandler(
+                        jsonMode, audioRunOptions, ttsVoiceDiscoveryOptions)
+                        .printTtsVoices(modelId, finalLocalPath));
                 return;
             }
 
-            if (ttsOperationsOptions.diagnostics()) {
-                requestProcessExit(printTtsDiagnostics(modelId, finalLocalPath));
+            var ttsOperationExitCode = mossTtsCliDiagnosticsHandler()
+                    .runRequestedOperations(modelId, finalLocalPath);
+            if (ttsOperationExitCode.isPresent()) {
+                requestProcessExit(ttsOperationExitCode.getAsInt());
                 return;
             }
 
-            if (ttsOperationsOptions.warmup()) {
-                if (!ensureMossTtsCodecAvailableIfNeeded(modelId, finalLocalPath)) {
-                    requestProcessExit(1);
-                    return;
-                }
-                requestProcessExit(warmupMossTts(modelId, finalLocalPath));
+            var onnxOperationExitCode = onnxDiagnosticsCliHandler().runRequestedOperations(
+                    onnxDiagnosticsOptions,
+                    requestedModelRef != null ? requestedModelRef : modelId,
+                    finalLocalPath,
+                    normalizedInputImages);
+            if (onnxOperationExitCode.isPresent()) {
+                requestProcessExit(onnxOperationExitCode.getAsInt());
                 return;
             }
 
-            if (ttsOperationsOptions.cachePrune() || ttsOperationsOptions.cachePruneApply()) {
-                if (!ensureMossTtsCodecAvailableIfNeeded(modelId, finalLocalPath)) {
-                    requestProcessExit(1);
-                    return;
-                }
-                requestProcessExit(pruneMossTtsOptimizedCache(modelId, finalLocalPath));
-                return;
-            }
-
-            if (onnxDiagnosticsOptions.diagnostics()) {
-                int diagnosticsExitCode =
-                        printOnnxDiagnostics(requestedModelRef != null ? requestedModelRef : modelId, finalLocalPath);
-                if (onnxDiagnosticsOptions.visionProbe() || onnxDiagnosticsOptions.pipelineProbe()) {
-                    diagnosticsExitCode = Math.max(diagnosticsExitCode,
-                            printOnnxVisionProbe(
-                                    requestedModelRef != null ? requestedModelRef : modelId,
-                                    finalLocalPath,
-                                    onnxDiagnosticsOptions.pipelineProbe()));
-                }
-                requestProcessExit(diagnosticsExitCode);
-                return;
-            }
-
-            if (onnxDiagnosticsOptions.visionProbe() || onnxDiagnosticsOptions.pipelineProbe()) {
-                requestProcessExit(printOnnxVisionProbe(
-                        requestedModelRef != null ? requestedModelRef : modelId,
-                        finalLocalPath,
-                        onnxDiagnosticsOptions.pipelineProbe()));
-                return;
-            }
-
-            if (!validateInputImages(normalizedInputImages)) {
+            List<String> imageValidationErrors = ImageInputCliHandler.validationErrors(normalizedInputImages);
+            if (!imageValidationErrors.isEmpty()) {
+                imageValidationErrors.forEach(System.err::println);
                 requestProcessExit(1);
                 return;
             }
@@ -926,7 +702,8 @@ public class RunCommand implements Runnable {
                             && (visionInputOptions.ocrMode() || !normalizedInputImages.isEmpty());
             boolean effectiveStream = stream && !structuredOcrOutput;
 
-            boolean promptlessExtensionRun = allowsPromptlessExtensionRun(modelId, finalLocalPath);
+            boolean promptlessExtensionRun =
+                    PromptlessExtensionModelPolicy.allowsPromptlessRun(modelId, finalLocalPath);
             if ((prompt == null || prompt.isBlank()) && !promptlessExtensionRun) {
                 System.err.println("Error: --prompt is required for inference.");
                 System.err.println("Use --list-voices, --voices-json, --tts-diagnostics, --tts-warmup, --tts-cache-prune, or --onnx-diagnostics to inspect, warm, or maintain without generating output.");
@@ -938,83 +715,66 @@ public class RunCommand implements Runnable {
                 prompt = "";
             }
 
-            if (tryStandaloneLiteRtRun(finalLocalPath)) {
-                return;
-            }
-
-            if (tryStandaloneGgufRun(true)) {
-                return;
-            }
-
-            if (!ensureMossTtsCodecAvailableIfNeeded(modelId, finalLocalPath)) {
-                requestProcessExit(1);
-                return;
-            }
-
-            String executionProviderId = routeExecutionProviderId(providerId, finalLocalPath);
-            RunnerRouteReport effectiveRunnerRouteReport =
-                    runnerRouteReport.withEffectiveRoute(executionProviderId, format);
-            forcedExecutionRouteMetadata = effectiveRunnerRouteReport.toMetadata();
-
-            if (effectiveDirect(finalLocalPath)) {
-                providerId = "safetensor";
-                
-                executionProviderId = "safetensor";
-                effectiveRunnerRouteReport = effectiveRunnerRouteReport.withEffectiveRoute(executionProviderId, format);
-                forcedExecutionRouteMetadata = effectiveRunnerRouteReport.toMetadata();
-            } else if (executionProviderId != null && !executionProviderId.isEmpty()) {
-                
-            }
-            effectiveRunnerRouteReport = RouteBenchmarkProfileCoordinator.applyCachedProfile(
-                    effectiveRunnerRouteReport,
-                    requestedModelRef,
-                    modelId,
-                    finalLocalPath);
-            forcedExecutionRouteMetadata = effectiveRunnerRouteReport.toMetadata();
-
-            String litertPreflightFailure = LiteRtRoutePreflightValidator.detectUnsupported(executionProviderId, finalLocalPath);
-            if (litertPreflightFailure != null) {
-                if (!enableJsonSse) {
-                    uiRenderer.printModelInfo(modelId, providerId, format, null, false);
-                    printQuantizationInfo();
-                }
-                System.err.println(litertPreflightFailure);
-                requestProcessExit();
-                return;
-            }
-
-            DirectSafetensorRoutePolicy.RouteValidation gemma4UnifiedMultimodalRouteValidation =
-                    DirectSafetensorRoutePolicy.validateGemma4UnifiedMultimodalExecutionRoute(
-                            executionProviderId,
-                            modelId,
+            if (RunLateStandaloneCliHandler.tryLiteRt(
+                    shouldUseStandaloneLiteRtRun(finalLocalPath),
+                    LiteRtStandaloneRunArguments.toArgs(
                             finalLocalPath,
-                            !normalizedInputImages.isEmpty(),
-                            visionInputOptions.ocrMode());
-            if (!gemma4UnifiedMultimodalRouteValidation.allowed()) {
-                if (!enableJsonSse) {
-                    uiRenderer.printModelInfo(modelId, providerId, format, null, false);
-                    printQuantizationInfo();
-                }
-                gemma4UnifiedMultimodalRouteValidation.messages().forEach(System.err::println);
+                            prompt,
+                            textRunOptions.maxTokens(),
+                            textRunOptions.temperature(),
+                            textRunOptions.topK(),
+                            textRunOptions.topP()),
+                    LiteRtLmStandaloneRunner::run,
+                    this::requestProcessExit,
+                    System::exit)) {
+                return;
+            }
+
+            if (RunLateStandaloneCliHandler.tryGguf(
+                    shouldUseStandaloneGgufRun(),
+                    buildStandaloneGgufStandaloneRunnerArgs(true),
+                    this::requestProcessExit,
+                    System::exit)) {
+                return;
+            }
+
+            if (!mossTtsCliDiagnosticsHandler()
+                    .ensureMossTtsCodecAvailableIfNeeded(modelId, finalLocalPath)) {
                 requestProcessExit(1);
                 return;
             }
 
-            DirectSafetensorRoutePolicy.RouteValidation gemma4UnifiedRouteValidation =
-                    DirectSafetensorRoutePolicy.validateGemma4UnifiedExecutionRoute(
-                            executionProviderId, modelId, finalLocalPath);
-            if (!gemma4UnifiedRouteValidation.allowed()) {
+            RunRouteValidationCoordinator.PreparedExecutionRoute preparedExecutionRoute =
+                    RunRouteValidationCoordinator.prepareExecutionRoute(
+                            new RunRouteValidationCoordinator.ExecutionRouteOptions(
+                                    runnerRouteReport,
+                                    requestedModelRef,
+                                    modelId,
+                                    finalLocalPath,
+                                    providerId,
+                                    format,
+                                    DirectSafetensorRunCliPolicy.effectiveDirect(
+                                            direct, explicitJavaEngine(), finalLocalPath),
+                                    !normalizedInputImages.isEmpty(),
+                                    visionInputOptions.ocrMode()));
+            providerId = preparedExecutionRoute.providerId();
+            String executionProviderId = preparedExecutionRoute.executionProviderId();
+            RunnerRouteReport effectiveRunnerRouteReport = preparedExecutionRoute.routeReport();
+            forcedExecutionRouteMetadata = preparedExecutionRoute.metadata();
+            RunRouteValidationCoordinator.ExecutionRouteValidation executionRouteValidation =
+                    preparedExecutionRoute.validation();
+            if (!executionRouteValidation.allowed()) {
                 if (!enableJsonSse) {
                     uiRenderer.printModelInfo(modelId, providerId, format, null, false);
                     printQuantizationInfo();
                 }
-                gemma4UnifiedRouteValidation.messages().forEach(System.err::println);
-                requestProcessExit(1);
+                executionRouteValidation.messages().forEach(System.err::println);
+                requestProcessExit(executionRouteValidation.exitCode());
                 return;
             }
-            printCompatibilityHintBeforeInference();
+            RunProviderHintCliHandler.printCompatibilityHint(providerId, modelId, System.err);
 
-            String requestModelTarget = shouldUseLocalModelPath(executionProviderId, finalLocalPath)
+            String requestModelTarget = ModelSourceRoutingPolicy.shouldUseLocalModelPath(executionProviderId, finalLocalPath)
                     ? finalLocalPath
                     : modelId;
             List<tech.kayys.aqli.spi.tool.ToolDefinition> requestedTools =
@@ -1023,117 +783,30 @@ public class RunCommand implements Runnable {
             RagRunRequestConfiguration.RagContext ragContext =
                     RagRunRequestConfiguration.load(retrievalContextOptions.contexts(), retrievalContextOptions.files(), retrievalContextOptions.maxChars(), prompt);
 
-            InferenceRequest.Builder requestBuilder = RunInferenceRequestFactory.createBase(
-                    new RunInferenceRequestFactory.Options(
-                            requestModelTarget,
-                            prompt,
-                            textRunOptions.temperature(),
-                            textRunOptions.topP(),
-                            textRunOptions.topK(),
-                            textRunOptions.repeatPenalty(),
-                            jsonMode,
-                            textRunOptions.maxTokens(),
-                            pluginId,
-                            effectiveStream,
-                            conversationSessionOptions.sessionId(),
-                            textRunOptions.mirostat(),
-                            textRunOptions.grammar(),
-                            responseCacheOptions.bypassCache()));
-
-            ModelSourceRunRequestParameterMapper.apply(
-                    requestBuilder,
-                    new ModelSourceRunRequestParameterMapper.Options(
-                            customModelPathUsed,
-                            finalLocalPath,
-                            requestedModelRef));
-            TextRunRequestParameterMapper.apply(requestBuilder, textRunOptions);
-
-            RuntimeExecutionRunRequestParameterMapper.apply(
-                    requestBuilder,
-                    new RuntimeExecutionRunRequestParameterMapper.Options(
-                            quantizeStrategy,
-                            quantizeBits,
-                            quantizeKv,
-                            runtimeProfile));
-            RuntimeQuantizationRequestConfiguration.apply(
-                    requestBuilder,
-                    quantizeStrategy,
-                    quantizeBits,
-                    quantizeKv);
-            RuntimeProfilingRequestConfiguration.apply(requestBuilder, runtimeProfile);
-
             boolean libtorchSafetensorCliBridge = "libtorch".equalsIgnoreCase(providerId)
                     && "safetensor".equalsIgnoreCase(executionProviderId);
             String ggufEngineHint = GgufCliEngineOptionResolver.resolve(engineSelectionOptions.benchmark(), engineSelectionOptions.javaNative(), engineSelectionOptions.llamaCpp(), engineSelectionOptions.engine());
-            RuntimeRoutingRunRequestConfiguration.apply(
-                    requestBuilder,
-                    new RuntimeRoutingRunRequestConfiguration.Options(
-                            effectiveRunnerRouteReport.toMetadata(),
-                            runner != null && !runner.isBlank(),
-                            effectiveRunnerRouteReport.normalizedRunner(),
-                            ggufEngineHint,
-                            null,
-                            executionProviderId,
-                            libtorchSafetensorCliBridge));
-            ImageGenerationRunRequestParameterMapper.apply(
-                    requestBuilder,
-                    new ImageGenerationRunRequestParameterMapper.Options(
-                            featurePipelineOptions.pipelineId(),
-                            imageGenerationOptions.guidanceScale() == null
-                                    ? null
-                                    : imageGenerationOptions.guidanceScale().doubleValue(),
-                            outputPath,
-                            imageGenerationOptions.width(),
-                            imageGenerationOptions.height()));
             String effectiveOnnxVariant = onnxModelVariantOptions.variant() == null || onnxModelVariantOptions.variant().isBlank()
                     ? null
                     : PaddleOcrVlOnnxPlanner.normalizeVariant(onnxModelVariantOptions.variant());
             String effectiveTtsVoice = effectiveTtsVoiceSelector();
             String effectiveTtsCodec = audioRunOptions.codec() == null || audioRunOptions.codec().isBlank()
                     ? null
-                    : resolveTtsCodecReference(audioRunOptions.codec());
-            AudioQualityPreset audioPreset = audioQualityPreset();
-            String effectiveAudioFormat = effectiveAudioFormat(audioPreset);
-            Integer effectiveAudioBitrateKbps = effectiveAudioBitrateKbps(audioPreset, effectiveAudioFormat);
-            Integer effectiveFlacCompression = effectiveFlacCompression(audioPreset, effectiveAudioFormat);
-            AudioRunRequestParameterMapper.apply(requestBuilder, new AudioRunRequestParameterMapper.Options(
-                    effectiveTtsVoice,
-                    effectiveTtsCodec,
-                    audioRunOptions.maxFrames(),
-                    audioRunOptions.maxSeconds(),
-                    audioRunOptions.quality(),
-                    effectiveAudioFormat,
-                    effectiveAudioBitrateKbps,
-                    audioRunOptions.channels(),
-                    audioRunOptions.codecDecode(),
-                    audioRunOptions.randomSeed(),
-                    audioRunOptions.disablePolish(),
-                    audioRunOptions.disableNormalize(),
-                    audioRunOptions.gainDb(),
-                    audioRunOptions.peakDb(),
-                    audioRunOptions.fadeMs(),
-                    audioRunOptions.trimSilence(),
-                    audioRunOptions.trimDbfs(),
-                    audioRunOptions.trimPaddingMs(),
-                    audioRunOptions.streamChunkKb(),
-                    audioRunOptions.streamProgressFrames(),
-                    audioRunOptions.disableStreamProgress(),
-                    audioRunOptions.streamPcm(),
-                    audioRunOptions.liveAudio(),
-                    audioRunOptions.disableLowLatency(),
-                    effectiveFlacCompression));
-
-            RuntimeOutputFormatRequestConfiguration.apply(requestBuilder, extension);
-
-            ToolRunRequestConfiguration.apply(requestBuilder, requestedTools, requestedToolChoice);
-            RagRunRequestConfiguration.apply(requestBuilder, ragContext, retrievalContextOptions.embeddingModel());
-
-            boolean directSafetensorEligible = shouldUseDirectSafetensorRunPath(providerId, finalLocalPath);
+                    : mossTtsCliDiagnosticsHandler()
+                            .resolveTtsCodecReference(audioRunOptions.codec());
+            boolean directSafetensorEligible = DirectSafetensorRunCliPolicy.shouldUseDirectRun(
+                    providerId,
+                    finalLocalPath,
+                    conversationSessionOptions.sessionId(),
+                    textRunOptions.grammar(),
+                    prompt,
+                    directInferenceEngine() != null);
             boolean directSafetensorSdkRoute = directSafetensorEligible && !effectiveStream;
-            String effectiveSystemPrompt = effectiveRunSystemPrompt(executionProviderId, finalLocalPath);
+            String effectiveSystemPrompt = DirectSafetensorRunCliPolicy.effectiveSystemPrompt(
+                    systemPromptOptions.systemPrompt(), executionProviderId, finalLocalPath);
             if (directSafetensorSdkRoute) {
                 DirectSafetensorRunProfile directProfile =
-                        directSafetensorRunProfile(executionProviderId, finalLocalPath);
+                        DirectSafetensorRunCliPolicy.profileForProvider(executionProviderId, finalLocalPath);
                 if (!DirectSafetensorRoutePolicy.shouldForwardSystemPromptToDirectPath(systemPromptOptions.systemPrompt(), directProfile)) {
                     // Match the former direct runner: retain explicit prompts and Qwen's default,
                     // but do not inject the generic CLI default for other direct model families.
@@ -1181,32 +854,8 @@ public class RunCommand implements Runnable {
                                     effectiveOnnxVariant,
                                     presentationOptions.raw(),
                                     presentationOptions.debugPrompt()),
-                            new AudioRunRequestParameterMapper.Options(
-                                    effectiveTtsVoice,
-                                    effectiveTtsCodec,
-                                    audioRunOptions.maxFrames(),
-                                    audioRunOptions.maxSeconds(),
-                                    audioRunOptions.quality(),
-                                    effectiveAudioFormat,
-                                    effectiveAudioBitrateKbps,
-                                    audioRunOptions.channels(),
-                                    audioRunOptions.codecDecode(),
-                                    audioRunOptions.randomSeed(),
-                                    audioRunOptions.disablePolish(),
-                                    audioRunOptions.disableNormalize(),
-                                    audioRunOptions.gainDb(),
-                                    audioRunOptions.peakDb(),
-                                    audioRunOptions.fadeMs(),
-                                    audioRunOptions.trimSilence(),
-                                    audioRunOptions.trimDbfs(),
-                                    audioRunOptions.trimPaddingMs(),
-                                    audioRunOptions.streamChunkKb(),
-                                    audioRunOptions.streamProgressFrames(),
-                                    audioRunOptions.disableStreamProgress(),
-                                    audioRunOptions.streamPcm(),
-                                    audioRunOptions.liveAudio(),
-                                    audioRunOptions.disableLowLatency(),
-                                    effectiveFlacCompression),
+                            AudioRunRequestParameterMapper.fromRunOptions(
+                                    audioRunOptions, effectiveTtsVoice, effectiveTtsCodec),
                             extension,
                             requestedTools,
                             requestedToolChoice,
@@ -1233,10 +882,15 @@ public class RunCommand implements Runnable {
                 }
             }
 
-            if (explicitJavaEngine() && isSafetensorModelPath(finalLocalPath)
+            if (explicitJavaEngine() && SafetensorRunModelSourceResolver.isSafetensorModelPath(finalLocalPath)
                     && !directSafetensorEligible) {
                 System.err.println("Error: --java requested the pure-Java safetensor engine, but it cannot run this request: "
-                        + directSafetensorDeclineReason(finalLocalPath)
+                        + DirectSafetensorRunCliPolicy.declineReason(
+                                finalLocalPath,
+                                prompt,
+                                conversationSessionOptions.sessionId(),
+                                textRunOptions.grammar(),
+                                directInferenceEngine() != null)
                         + ". Not falling back to libtorch or GGUF; drop --java to allow other routes.");
                 requestProcessExit(1);
                 return;
@@ -1252,107 +906,32 @@ public class RunCommand implements Runnable {
                 printResponse(response);
                 requestProcessExit();
             } else if (effectiveStream) {
-                java.io.ByteArrayOutputStream imageBuffer = new java.io.ByteArrayOutputStream();
-                StreamingAudioOutputSession audioOutput = new StreamingAudioOutputSession();
-                LivePcmAudioPlayer liveAudioSink = new LivePcmAudioPlayer(audioRunOptions.liveAudio());
-                java.util.concurrent.atomic.AtomicReference<java.util.Map<String, Object>> metricsRef = new java.util.concurrent.atomic.AtomicReference<>();
-                java.util.concurrent.atomic.AtomicInteger tokenCount = new java.util.concurrent.atomic.AtomicInteger(0);
-                java.util.concurrent.atomic.AtomicLong firstTokenTime = new java.util.concurrent.atomic.AtomicLong(0);
-                java.util.concurrent.atomic.AtomicLong lastTokenTime = new java.util.concurrent.atomic.AtomicLong(0);
-                tech.kayys.aqli.audio.output.StreamingAudioChunkRouter audioChunkRouter =
-                        new tech.kayys.aqli.audio.output.StreamingAudioChunkRouter(
-                                audioOutput, mediaOutputHandler()::resolveAudioOutputPath, liveAudioSink::write);
-                tech.kayys.aqli.cli.commands.stream.RunStreamChunkHandler chunkHandler =
-                        new tech.kayys.aqli.cli.commands.stream.RunStreamChunkHandler(
-                                imageBuffer,
-                                chunk -> audioChunkRouter.accept(chunk.getDelta(), chunk.metadata()),
-                                delta -> {
-                                    if (enableJsonSse) {
-                                        printOpenAiSseDelta(request.getRequestId(), request.getModel(), delta);
-                                    } else {
-                                        System.out.print(delta);
-                                        System.out.flush();
-                                    }
-                                },
-                                delta -> {
-                                    if (!enableJsonSse) {
-                                        System.out.print("\r" + ChatUIRenderer.CYAN + delta + ChatUIRenderer.RESET + "  ");
-                                        System.out.flush();
-                                    }
-                                },
-                                metricsRef::set,
-                                tokenCount,
-                                firstTokenTime,
-                                lastTokenTime);
-                long streamStartTime = System.currentTimeMillis();
-                String streamFinalLocalPath = finalLocalPath;
-
-                var stream = sdk.streamCompletion(request);
-                if (stream == null) {
-                    System.err.println("Error: No provider available to handle inference for model '" + modelId
-                            + "' (format: " + format + ", provider: " + providerId + ").");
-                    requestProcessExit(1);
-                    return;
-                }
-
-                RunStreamExecutionCoordinator.Result streamResult =
-                        new RunStreamExecutionCoordinator().execute(
-                                stream,
-                                () -> sdk.streamCompletion(llamaCppFallbackRequest(request)),
-                                () -> pluginChecker != null && pluginChecker.hasProvider("llamacpp"),
-                                chunkHandler::accept,
-                                () -> {
-                                    liveAudioSink.close();
-                                    long duration = observedStreamDurationMillis(
-                                            streamStartTime, System.currentTimeMillis(), lastTokenTime);
-                                    handleOutputs(imageBuffer, audioOutput, metricsRef.get());
-                                    double tps = tokenCount.get() / (Math.max(1, duration) / 1000.0);
-                                    Double ttftMs = ttftMillis(metricsRef.get(), streamStartTime, firstTokenTime);
-                                    Map<String, Object> streamMetrics = observedStreamMetrics(
-                                            effectiveExecutionRouteMetadata(metricsRef.get()),
-                                            tokenCount.get(),
-                                            duration,
-                                            ttftMs);
-                                    RouteBenchmarkProfileCoordinator.record(
-                                            request.getModel(),
-                                            streamFinalLocalPath,
-                                            streamMetrics,
-                                            tokenCount.get(),
-                                            duration,
-                                            audioOutput.hasOutput(),
-                                            AudioRunStatsRenderer::isAudioMetadata);
-                                    if (enableJsonSse) {
-                                        printOpenAiSseFinal(request.getRequestId(), request.getModel());
-                                    } else {
-                                        RunResponseCompletionCoordinator.printStats(uiRenderer, 
-                                                tokenCount.get(),
-                                                duration,
-                                                tps,
-                                                ttftMs,
-                                                streamMetrics,
-                                                audioOutput.hasOutput(),
-                                                isNoBanner() || isNoInfo(),
-                                                enableJsonSse,
-                                                isNoBanner());
-                                    }
-                                },
-                                error -> {
-                                    liveAudioSink.close();
-                                    closeAudioOutputQuietly(audioOutput);
-                                    uiRenderer.printError(
-                                            error == null ? "Stream failed" : error.getMessage(), false);
-                                    printProviderHintFromError(error);
-                                },
-                                () -> {
-                                    liveAudioSink.close();
-                                    closeAudioOutputQuietly(audioOutput);
-                                },
-                                error -> {
-                                    System.err.println("Warning: stream provider failed: "
-                                            + (error == null ? "unknown" : error.getMessage()));
-                                    System.err.println(
-                                            "Attempting streaming fallback to provider 'llamacpp' (llama.cpp)...");
-                                });
+                var streamResult = new RunStreamCliHandler(
+                        sdk, pluginChecker, uiRenderer, mediaOutputHandler())
+                        .execute(
+                                new RunStreamCliHandler.Options(
+                                        request,
+                                        modelId,
+                                        format,
+                                        providerId,
+                                        finalLocalPath,
+                                        enableJsonSse,
+                                        audioRunOptions.liveAudio(),
+                                        isNoBanner() || isNoInfo(),
+                                        isNoBanner()),
+                                new RunStreamCliHandler.Callbacks(
+                                        LlamaCppFallbackCliHandler::fallbackRequest,
+                                        this::effectiveExecutionRouteMetadata,
+                                        delta -> OpenAiSseRenderer.printDelta(
+                                                OpenAiSseRenderer.completionId(request.getRequestId()),
+                                                request.getModel(),
+                                                delta,
+                                                System.out),
+                                        () -> OpenAiSseRenderer.printFinal(
+                                                OpenAiSseRenderer.completionId(request.getRequestId()),
+                                                request.getModel(),
+                                                System.out),
+                                        error -> RunProviderHintCliHandler.printProviderHintFromError(error, System.err)));
                 requestProcessExit(streamResult.failed() ? 1 : 0);
             } else {
                 try {
@@ -1365,9 +944,10 @@ public class RunCommand implements Runnable {
                     }
                     printResponse(response);
                     requestProcessExit();
-                } catch (Throwable createEx) {
+                } catch (SdkException | RuntimeException createEx) {
                     // Attempt fallback to local llama.cpp provider if available
-                    if (tryFallbackToLlamaCpp(createEx, request, startTime)) {
+                    if (LlamaCppFallbackCliHandler.tryFallbackToLlamaCpp(
+                            sdk, pluginChecker, createEx, request, this::printResponse, this::requestProcessExit)) {
                         return;
                     }
                     throw createEx;
@@ -1381,291 +961,52 @@ public class RunCommand implements Runnable {
         }
     }
 
-    static InferenceRequest llamaCppFallbackRequest(InferenceRequest request) {
-        if (request == null) {
-            throw new IllegalArgumentException("Inference request is required for llama.cpp fallback");
-        }
-        return request.toBuilder().preferredProvider("llamacpp").build();
-    }
-
-    private boolean tryFallbackToLlamaCpp(Throwable cause, InferenceRequest request, long startTime) {
-        try {
-            if (pluginChecker == null) return false;
-            if (!pluginChecker.hasProvider("llamacpp")) return false;
-        } catch (Exception e) {
-            return false;
-        }
-
-        System.err.println("Warning: primary provider failed: " + (cause == null ? "unknown" : cause.getMessage()));
-        System.err.println("Attempting fallback to provider 'llamacpp' (llama.cpp)...");
-        try {
-            try {
-                
-            } catch (Throwable ignore) {}
-            InferenceResponse fallbackResponse = sdk.createCompletion(llamaCppFallbackRequest(request));
-            printResponse(fallbackResponse);
-            requestProcessExit();
-            return true;
-        } catch (Throwable fallbackErr) {
-            System.err.println("Fallback to 'llamacpp' failed: " + fallbackErr.getMessage());
-            return false;
-        }
-    }
-
-    private void printMetalRuntimeStatus() {
-        var status = CliMetalRuntime.status();
-        if (status.errorMessage() != null) {
-            System.out.println(ChatUIRenderer.YELLOW + "⚠️  Unable to verify Metal runtime status: " + status.errorMessage() + ChatUIRenderer.RESET);
-        } else if (status.active()) {
-            System.out.println(ChatUIRenderer.GREEN + "✓ Metal native backend active: " + status.deviceName() + ChatUIRenderer.RESET);
-        } else {
-            System.out.println(ChatUIRenderer.YELLOW + "⚠️  Metal native backend NOT active (device: " + status.deviceName() + "), using CPU fallback path" + ChatUIRenderer.RESET);
-        }
-    }
-
-    private boolean isMetalNativeRuntimeActive() {
-        return CliMetalRuntime.isNativeActive();
-    }
-
-    private void ensureMetalRuntimeInitialized() {
-        CliMetalRuntime.initialize();
-    }
-
     private boolean repairOrRejectPositionalArgs() {
-        if (positionalArgs == null || positionalArgs.isEmpty()) {
-            return true;
-        }
-
-        if (positionalArgs.size() == 1
-                && outputPath == null
-                && audioRunOptions.voice() != null
-                && audioRunOptions.voice().contains("--output")) {
-            String repairedVoice = audioRunOptions.voice().substring(0, audioRunOptions.voice().indexOf("--output")).trim();
-            if (!repairedVoice.isBlank()) {
-                outputPath = positionalArgs.get(0);
-                audioRunOptions = audioRunOptions.withVoice(repairedVoice);
-                positionalArgs = List.of();
-                System.err.println("Warning: detected a missing space before --output; interpreting as "
-                        + "--voice \"" + repairedVoice + "\" --output " + outputPath);
-                return true;
-            }
-        }
-        System.err.println("Error: unexpected positional argument"                + (positionalArgs.size() == 1 ? "" : "s")
-                + ": " + String.join(" ", positionalArgs));
-        if (audioRunOptions.voice() != null && audioRunOptions.voice().contains("--output")) {
-            System.err.println("Hint: add a space before --output, for example:");
-            System.err.println("  --voice \"" + audioRunOptions.voice().substring(0, audioRunOptions.voice().indexOf("--output")).trim()
-                    + "\" --output " + positionalArgs.get(0));
-        }
-        return false;
-    }
-
-    private boolean verifyAudioMetadataSidecar() {
-        return MediaMetadataSidecarCliHandler.verifyAudioMetadataSidecar(mediaMetadataOptions.audioVerifyPath(), outputPath);
-    }
-
-    private boolean refreshAudioMetadataSidecar() {
-        return MediaMetadataSidecarCliHandler.refreshAudioMetadataSidecar(mediaMetadataOptions.audioRefreshPath(), outputPath);
-    }
-
-    private boolean verifyImageMetadataSidecar() {
-        return MediaMetadataSidecarCliHandler.verifyImageMetadataSidecar(imageMetadataOptions.imageVerifyPath(), outputPath);
-    }
-
-    private boolean refreshImageMetadataSidecar() {
-        return MediaMetadataSidecarCliHandler.refreshImageMetadataSidecar(imageMetadataOptions.imageRefreshPath(), outputPath);
+        RunPositionalArgumentPolicy.Result result =
+                RunPositionalArgumentPolicy.repair(
+                        positionalArgs, outputPath, audioRunOptions, System.err);
+        outputPath = result.outputPath();
+        audioRunOptions = result.audioOptions();
+        positionalArgs = result.positionalArgs();
+        return result.accepted();
     }
 
     private boolean loadAudioMetadataReplayIfRequested() {
-        if (audioReplayOptions.replayPath() == null || audioReplayOptions.replayPath().isBlank()) {
-            return true;
-        }
-        try {
-            Path sidecarPath = Path.of(audioReplayOptions.replayPath());
-            if (!Files.isRegularFile(sidecarPath)) {
-                System.err.println("Error: audio metadata replay file not found: " + audioReplayOptions.replayPath());
-                return false;
-            }
-            AudioMetadataReplayParser.Plan plan = new AudioMetadataReplayParser().parse(sidecarPath);
-            if (plan == null) {
-                System.err.println("Error: invalid audio metadata replay file: " + audioReplayOptions.replayPath());
-                return false;
-            }
-            boolean outputExplicit = outputPath != null && !outputPath.isBlank();
-            applyAudioMetadataReplayPlan(plan);
-            if (!outputExplicit && (outputPath == null || outputPath.isBlank())) {
-                outputPath = defaultAudioReplayOutputPath(plan.outputPath(), audioRunOptions.format());
-            }
-            if (!ttsVoicesJsonOutput()) {
-                System.out.println("Loaded TTS replay metadata: " + sidecarPath.toAbsolutePath().normalize());
-            }
-            return true;
-        } catch (Exception e) {
-            System.err.println("Error: failed to load audio metadata replay file: " + e.getMessage());
+        AudioMetadataReplayCliHandler.Result result = AudioMetadataReplayCliHandler.load(
+                audioReplayOptions.replayPath(),
+                new AudioMetadataReplayCliHandler.RunInputs(
+                        modelId,
+                        modelDir,
+                        modelFile,
+                        modelPath,
+                        providerId,
+                        runner,
+                        prompt,
+                        outputPath,
+                        audioRunOptions));
+        if (!result.successful()) {
+            System.err.println(result.error());
             return false;
         }
-    }
-
-    private void applyAudioMetadataReplayPlan(AudioMetadataReplayParser.Plan plan) {
-        audioRunOptions = audioRunOptions.withReplayPlan(plan);
-        for (AudioMetadataReplayParser.ReplayOption option : plan.options()) {
-            Object value = option.value();
-            switch (option.option()) {
-                case MODEL -> applyReplayModelTarget((String) value);
-                case MODEL_DIR -> {
-                    if (modelDir == null || modelDir.isBlank()) modelDir = (String) value;
-                }
-                case MODEL_FILE -> {
-                    if (modelFile == null || modelFile.isBlank()) modelFile = (String) value;
-                }
-                case MODEL_PATH -> {
-                    if (modelPath == null || modelPath.isBlank()) modelPath = (String) value;
-                }
-                case PROVIDER -> {
-                    if (providerId == null || providerId.isBlank()) providerId = (String) value;
-                }
-                case RUNNER -> {
-                    if (runner == null || runner.isBlank()) runner = (String) value;
-                }
-                case PROMPT -> {
-                    if (prompt == null || prompt.isBlank()) prompt = (String) value;
-                }
-            }
+        AudioMetadataReplayCliHandler.RunInputs inputs = result.inputs();
+        modelId = inputs.modelId();
+        modelDir = inputs.modelDir();
+        modelFile = inputs.modelFile();
+        modelPath = inputs.modelPath();
+        providerId = inputs.providerId();
+        runner = inputs.runner();
+        prompt = inputs.prompt();
+        outputPath = inputs.outputPath();
+        audioRunOptions = inputs.audioOptions();
+        if (result.sidecarPath() != null && !ttsVoicesJsonOutput()) {
+            System.out.println("Loaded TTS replay metadata: " + result.sidecarPath());
         }
-    }
-
-    private void applyReplayModelTarget(String value) {
-        if (value == null || value.isBlank()
-                || (modelId != null && !modelId.isBlank())
-                || (modelDir != null && !modelDir.isBlank())
-                || (modelFile != null && !modelFile.isBlank())
-                || (modelPath != null && !modelPath.isBlank())) {
-            return;
-        }
-        try {
-            Path path = Path.of(value);
-            if (Files.isDirectory(path)) {
-                modelDir = value;
-                return;
-            }
-            if (Files.isRegularFile(path)) {
-                modelFile = value;
-                return;
-            }
-        } catch (Exception ignored) {
-        }
-        modelId = value;
-    }
-
-
-    private static String jsonNodeText(JsonNode node) {
-        if (node == null || node.isNull() || node.isMissingNode()) {
-            return null;
-        }
-        return node.asText();
-    }
-
-    private String defaultAudioReplayOutputPath(String originalOutputPath, String replayAudioFormat) {
-        return AudioReplayOutputPathResolver.resolve(originalOutputPath, replayAudioFormat).toString();
-    }
-
-    AudioRunOptions audioRunOptions() {
-        return audioRunOptions;
-    }
-
-    TtsOperationsRunOptions ttsOperationsOptions() {
-        return ttsOperationsOptions;
+        return true;
     }
 
     TtsVoiceDiscoveryRunOptions ttsVoiceDiscoveryOptions() {
         return ttsVoiceDiscoveryOptions;
     }
-
-    private boolean validateTtsAudioCliOptions() {
-        boolean ok = true;
-        if (audioRunOptions.format() != null && !audioRunOptions.format().isBlank()) {
-            ok &= TtsCliOptionsValidator.validateChoice(
-                    "--audio-format",
-                    audioRunOptions.format(),
-                    Set.of("wav", "flac", "mp3"),
-                    "wav, flac, mp3");
-        }
-        if (audioRunOptions.quality() != null && !audioRunOptions.quality().isBlank()) {
-            ok &= TtsCliOptionsValidator.validateChoice(
-                    "--audio-quality",
-                    audioRunOptions.quality(),
-                    Set.of("auto", "default", "compact", "small", "speech", "balanced", "standard", "high",
-                            "quality", "lossless", "archive", "flac"),
-                    "compact, speech, balanced, high, lossless");
-        }
-        if (audioRunOptions.channels() != null && !audioRunOptions.channels().isBlank()) {
-            ok &= TtsCliOptionsValidator.validateChoice(
-                    "--audio-channels",
-                    audioRunOptions.channels(),
-                    Set.of("auto", "1", "mono", "single", "2", "stereo", "dual-mono", "dual_mono",
-                            "native", "source", "raw"),
-                    "auto, mono, stereo, dual-mono, native");
-        }
-        if (audioRunOptions.codecDecode() != null && !audioRunOptions.codecDecode().isBlank()) {
-            ok &= TtsCliOptionsValidator.validateChoice(
-                    "--tts-codec-decode",
-                    audioRunOptions.codecDecode(),
-                    Set.of("auto", "full", "full_decode", "decode_full", "stream", "streaming", "step",
-                            "decode_step"),
-                    "auto, streaming, full");
-        }
-        if (audioRunOptions.bitrateKbps() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--audio-bitrate", audioRunOptions.bitrateKbps(), 8, 320, "kbps");
-        }
-        if (audioRunOptions.flacCompression() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--flac-compression", audioRunOptions.flacCompression(), 0, 8, "");
-        }
-        if (audioRunOptions.maxFrames() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--tts-max-frames", audioRunOptions.maxFrames(), 1, 4096, "frames");
-        }
-        if (audioRunOptions.maxSeconds() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--tts-max-seconds", audioRunOptions.maxSeconds(), 0.01, 300.0, "seconds");
-        }
-        if (audioRunOptions.streamChunkKb() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--audio-stream-chunk-kb", audioRunOptions.streamChunkKb(), 4, 1024, "KiB");
-        }
-        if (audioRunOptions.streamProgressFrames() != null) {
-            ok &= TtsCliOptionsValidator.validateIntRange("--tts-stream-progress-frames", audioRunOptions.streamProgressFrames(), 1, 4096, "frames");
-        }
-        if (audioRunOptions.fadeMs() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-fade-ms", audioRunOptions.fadeMs(), 0.0, 10_000.0, "ms");
-        }
-        if (audioRunOptions.trimDbfs() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-trim-db", audioRunOptions.trimDbfs(), -120.0, -0.1, "dBFS");
-        }
-        if (audioRunOptions.trimPaddingMs() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-trim-padding-ms", audioRunOptions.trimPaddingMs(), 0.0, 5_000.0, "ms");
-        }
-        if (audioRunOptions.peakDb() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-peak-db", audioRunOptions.peakDb(), -60.0, 0.0, "dBFS");
-        }
-        if (audioRunOptions.gainDb() != null) {
-            ok &= TtsCliOptionsValidator.validateDoubleRange("--audio-gain-db", audioRunOptions.gainDb(), -60.0, 60.0, "dB");
-        }
-        return ok;
-    }
-
-    AudioQualityPreset audioQualityPreset() {
-        return TtsCliOptionsValidator.audioQualityPreset(audioRunOptions.quality());
-    }
-
-    String effectiveAudioFormat(AudioQualityPreset preset) {
-        return TtsCliOptionsValidator.effectiveAudioFormat(audioRunOptions.format(), preset);
-    }
-
-    Integer effectiveAudioBitrateKbps(AudioQualityPreset preset, String effectiveAudioFormat) {
-        return TtsCliOptionsValidator.effectiveAudioBitrateKbps(audioRunOptions.bitrateKbps(), preset, effectiveAudioFormat);
-    }
-
-    Integer effectiveFlacCompression(AudioQualityPreset preset, String effectiveAudioFormat) {
-        return TtsCliOptionsValidator.effectiveFlacCompression(audioRunOptions.flacCompression(), preset, effectiveAudioFormat);
-    }
-
 
     private boolean isNoBanner() {
         return presentationOptions.noBanner() || presentationOptions.onlyText();
@@ -1679,10 +1020,6 @@ public class RunCommand implements Runnable {
         return audioRunOptions.effectiveVoiceSelector();
     }
 
-    private int printTtsVoices(String modelId, String finalLocalPath) {
-        return new MossTtsCliDiagnosticsHandler(this).printTtsVoices(modelId, finalLocalPath);
-    }
-
     private boolean ttsVoicesJsonOutput() {
         return jsonMode || ttsVoiceDiscoveryOptions.listVoicesJson();
     }
@@ -1692,7 +1029,7 @@ public class RunCommand implements Runnable {
     }
 
     boolean shouldAllowRepositoryResolutionDuringRouteReport() {
-        return !routeReportOptions.enabled() || routeReportOptions.allowPull();
+        return routeReportOptions.allowsRepositoryResolution();
     }
 
     private String routeExecutionProviderId(String provider, String localPath) {
@@ -1700,106 +1037,29 @@ public class RunCommand implements Runnable {
                 provider, localPath, SafetensorCompatibilityPreflightValidator::isSafetensorCheckpointDir, SafetensorCompatibilityPreflightValidator::isSafetensorWeightFile);
     }
 
-    private int printOnnxDiagnostics(String modelId, String finalLocalPath) {
-        return new OnnxDiagnosticsCliHandler(prompt, onnxModelVariantOptions.variant(), onnxDiagnosticsOptions.probeImageTokens(), onnxDiagnosticsOptions.probeDecodeTokens())
-                .printOnnxDiagnostics(modelId, finalLocalPath);
+    private OnnxDiagnosticsCliHandler onnxDiagnosticsCliHandler() {
+        return new OnnxDiagnosticsCliHandler(
+                prompt,
+                onnxModelVariantOptions.variant(),
+                onnxDiagnosticsOptions.probeImageTokens(),
+                onnxDiagnosticsOptions.probeDecodeTokens());
     }
 
-    private int printOnnxVisionProbe(String modelId, String finalLocalPath, boolean includePipelineGraphs) {
-        return new OnnxDiagnosticsCliHandler(prompt, onnxModelVariantOptions.variant(), onnxDiagnosticsOptions.probeImageTokens(), onnxDiagnosticsOptions.probeDecodeTokens())
-                .printOnnxVisionProbe(modelId, finalLocalPath, normalizedInputImagePaths(), includePipelineGraphs);
+    private MossTtsCliDiagnosticsHandler mossTtsCliDiagnosticsHandler() {
+        return new MossTtsCliDiagnosticsHandler(
+                new MossTtsCliDiagnosticsHandler.Options(
+                        jsonMode,
+                        prompt,
+                        audioRunOptions,
+                        ttsOperationsOptions,
+                        isOffline(),
+                        providerId,
+                        extension,
+                        outputPath,
+                        effectiveTtsVoiceSelector()),
+                sdk,
+                mossTtsWarmupRunner);
     }
-
-    private List<String> normalizedInputImagePaths() {
-        List<String> images = new ArrayList<>();
-        addInputImage(images, visionInputOptions.inputImagePath());
-        if (visionInputOptions.inputImagePaths() != null) {
-            for (String image : visionInputOptions.inputImagePaths()) {
-                addInputImage(images, image);
-            }
-        }
-        return List.copyOf(images);
-    }
-
-    private void addInputImage(List<String> images, String value) {
-        if (value == null || value.isBlank()) {
-            return;
-        }
-        Path path = expandCliPath(value.trim()).toAbsolutePath().normalize();
-        String normalized = path.toString();
-        if (!images.contains(normalized)) {
-            images.add(normalized);
-        }
-    }
-
-    private boolean validateInputImages(List<String> images) {
-        boolean ok = true;
-        for (String image : images) {
-            Path path = Path.of(image);
-            if (!Files.isRegularFile(path)) {
-                System.err.println("Error: input image not found: " + image);
-                ok = false;
-            }
-        }
-        return ok;
-    }
-
-    private Path existingCliPath(String value) {
-        return CliPathUtils.existingCliPath(value);
-    }
-
-    private Path expandCliPath(String value) {
-        return CliPathUtils.expandCliPath(value);
-    }
-
-
-
-    private int printTtsDiagnostics(String modelId, String finalLocalPath) {
-        return new MossTtsCliDiagnosticsHandler(this).printTtsDiagnostics(modelId, finalLocalPath);
-    }
-
-    private int warmupMossTts(String modelId, String finalLocalPath) {
-        return new MossTtsCliDiagnosticsHandler(this).warmupMossTts(modelId, finalLocalPath);
-    }
-
-    private int pruneMossTtsOptimizedCache(String modelId, String finalLocalPath) {
-        return new MossTtsCliDiagnosticsHandler(this).pruneMossTtsOptimizedCache(modelId, finalLocalPath);
-    }
-
-
-    private boolean allowsPromptlessExtensionRun(String modelId, String finalLocalPath) {
-        return looksLikeWebWorldReference(modelId) || looksLikeWebWorldReference(finalLocalPath);
-    }
-
-    private boolean looksLikeWebWorldReference(String value) {
-        if (value == null || value.isBlank()) {
-            return false;
-        }
-        String normalized = value.toLowerCase(Locale.ROOT);
-        if (normalized.contains("webworld")) {
-            return true;
-        }
-        try {
-            Path path = Paths.get(value);
-            if (Files.isRegularFile(path)) {
-                path = path.getParent();
-            }
-            if (path != null && Files.isDirectory(path)) {
-                if (path.toAbsolutePath().normalize().toString().toLowerCase(Locale.ROOT).contains("webworld")) {
-                    return true;
-                }
-                Path readme = path.resolve("README.md");
-                if (Files.isRegularFile(readme)) {
-                    String text = Files.readString(readme).toLowerCase(Locale.ROOT);
-                    return text.contains("webworld") && text.contains("world model");
-                }
-            }
-        } catch (Exception ignored) {
-            // Treat non-path model references with the text checks above.
-        }
-        return false;
-    }
-
 
     boolean isOffline() {
         return modelRepositoryOptions != null && modelRepositoryOptions.offline();
@@ -1807,170 +1067,23 @@ public class RunCommand implements Runnable {
 
     private LocalModelIndex.Entry autoPullHfRepositoryForRunIfNeeded(String requestedModel, String preferredFormat)
             throws Exception {
-        String repoId = ModelSourceResolver.huggingFaceRepositoryId(requestedModel);
-        if (repoId == null || ModelSourceRoutingPolicy.isRemoteProvider(providerId) || isMcpProvider()) {
-            return null;
-        }
-
-        Optional<LocalModelIndex.Entry> existing = findLocalIndexEntry(repoId, preferredFormat);
-        if (existing.isPresent() && !modelRepositoryOptions.force()) {
-            return existing.get();
-        }
-
-        if (modelRepositoryOptions.offline()) {
-            System.err.println("Error: Model " + repoId
-                    + " is not installed locally, and --offline/--local disables automatic downloads.");
-            System.err.println("Run once online: aqli pull " + repoId);
-            return null;
-        }
-        String branch = modelRepositoryOptions.branch();
-        String revision = branch == null || branch.isBlank() ? "main" : branch.trim();
-        if (!ttsVoicesJsonOutput()) {
-            System.out.println("Model not found locally; pulling hf:" + repoId
-                    + ("main".equalsIgnoreCase(revision) ? "" : "@" + revision) + "...");
-        }
-        sdk.pullHuggingFaceModel(
-                HuggingFacePullRequest.builder()
-                        .modelSpec("hf:" + repoId)
-                        .revision(revision)
-                        .format(preferredFormat)
-                        .force(modelRepositoryOptions.force())
-                        .build(),
-                progress -> {
-                    if (quietRouteResolutionOutput()) {
-                        return;
-                    }
-                    if (progress.getTotal() > 0) {
-                        System.out.printf("\r  Downloading %s: %3d%% (%d/%d MB)",
-                                repoId,
-                                progress.getPercentComplete(),
-                                progress.getCompleted() / 1024 / 1024,
-                                progress.getTotal() / 1024 / 1024);
-                    } else {
-                        System.out.printf("\r  %s", progress.getStatus());
-                    }
-                    System.out.flush();
-                });
-        if (!quietRouteResolutionOutput()) {
-            System.out.println();
-        }
-        LocalModelIndex.refreshFromDisk();
-
-        Optional<LocalModelIndex.Entry> downloaded = findLocalIndexEntry(repoId, preferredFormat);
-        if (downloaded.isPresent()) {
-            return downloaded.get();
-        }
-        throw new IllegalStateException("download finished, but no local"
-                + (preferredFormat == null ? "" : " " + preferredFormat)
-                + " artifact was indexed for " + repoId);
-    }
-
-    private Optional<LocalModelIndex.Entry> findLocalIndexEntry(String repoId, String preferredFormat) {
-        return LocalModelIndexResolver.find(
-                repoId,
+        return HuggingFaceRunModelFallback.resolve(
+                requestedModel,
                 preferredFormat,
-                (ref, format) -> format == null
-                        ? LocalModelIndex.find(ref)
-                        : LocalModelIndex.find(ref, format));
+                new HuggingFaceRunModelFallback.Options(
+                        providerId,
+                        isMcpProvider(),
+                        modelRepositoryOptions.offline(),
+                        modelRepositoryOptions.force(),
+                        modelRepositoryOptions.branch(),
+                        quietRouteResolutionOutput(),
+                        ttsVoicesJsonOutput()),
+                sdk);
     }
 
-
-    private String resolveTtsCodecReference(String ref) {
-        return new MossTtsCliDiagnosticsHandler(this).resolveTtsCodecReference(ref);
-    }
-
-    private boolean ensureMossTtsCodecAvailableIfNeeded(String modelId, String finalLocalPath) {
-        return new MossTtsCliDiagnosticsHandler(this).ensureMossTtsCodecAvailableIfNeeded(modelId, finalLocalPath);
-    }
-
-    private String displayPath(Path path) {
-        return CliPathUtils.displayPath(path);
-    }
-
-    private boolean allowCpuFallbackWhenMetalRequested() {
-        return CliMetalRuntime.allowCpuFallbackWhenMetalRequested();
-    }
 
     private void printQuantizationInfo() {
-        if (quantizeStrategy == null || quantizeStrategy.isBlank() || isNoBanner()) {
-            return;
-        }
-
-        String effective = effectiveQuantizationStrategy(quantizeStrategy);
-        String effectiveKv = effectiveKvQuantization(quantizeKv);
-        System.out.println("Quantization: " + quantizeStrategy.toLowerCase()
-                + (effective.equalsIgnoreCase(quantizeStrategy) ? "" : " -> " + effective)
-                + " (" + quantizeBits + "-bit)");
-        if (quantizeKv != null && !quantizeKv.equalsIgnoreCase("none")) {
-            System.out.println("KV cache quantization: " + quantizeKv.toLowerCase()
-                    + (effectiveKv.equalsIgnoreCase(quantizeKv) ? "" : " -> " + effectiveKv));
-        } else {
-            System.out.println("KV cache quantization: off");
-        }
-        System.out.println("--------------------------------------------------");
-    }
-
-    private boolean shouldUseLocalModelPath(String providerId, String localPath) {
-        if (localPath == null || localPath.isBlank()) {
-            return false;
-        }
-        if (providerId == null || providerId.isBlank()) {
-            return false;
-        }
-        String normalized = providerId.trim().toLowerCase();
-        return normalized.equals("safetensor")
-                || normalized.equals("gguf")
-                || normalized.equals("native")
-                || normalized.equals("litert")
-                || normalized.equals("onnx")
-                || normalized.equals("libtorch");
-    }
-
-    private boolean shouldUseDirectSafetensorRunPath(String currentProvider, String localPath) {
-        Path checkpointPath = resolveSafetensorCheckpointPath(localPath);
-        return DirectSafetensorRoutePolicy.shouldUseDirectRun(
-                currentProvider,
-                checkpointPath,
-                checkpointPath != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(checkpointPath.toString()),
-                conversationSessionOptions.sessionId(),
-                textRunOptions.grammar(),
-                prompt,
-                directInferenceEngine() != null);
-    }
-
-    private String effectiveRunSystemPrompt(String providerId, String localPath) {
-        return DirectSafetensorRoutePolicy.effectiveSystemPrompt(
-                systemPromptOptions.systemPrompt(),
-                directSafetensorRunProfile(providerId, localPath));
-    }
-
-    private DirectSafetensorRunProfile directSafetensorRunProfile(String providerId, String localPath) {
-        return DirectSafetensorRoutePolicy.profileForProvider(
-                providerId,
-                resolveSafetensorCheckpointPath(localPath));
-    }
-
-    private Path resolveSafetensorCheckpointPath(String localPath) {
-        if (localPath == null || localPath.isBlank()) {
-            return null;
-        }
-        try {
-            Path path = Path.of(localPath).toAbsolutePath().normalize();
-            if (Files.isDirectory(path)) {
-                return path;
-            }
-            if (!Files.isRegularFile(path)) {
-                return null;
-            }
-            String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
-            if (!name.endsWith(".safetensors")) {
-                return null;
-            }
-            Path parent = path.getParent();
-            return parent != null && Files.isDirectory(parent) ? parent : null;
-        } catch (Exception ignored) {
-            return null;
-        }
+        QuantizationCliRenderer.print(quantizationOptions, isNoBanner());
     }
 
     private DirectInferenceEngine directInferenceEngine() {
@@ -1987,26 +1100,6 @@ public class RunCommand implements Runnable {
         return null;
     }
 
-    private String effectiveQuantizationStrategy(String raw) {
-        String normalized = raw == null ? "" : raw.trim().toLowerCase();
-        return switch (normalized) {
-            case "turbo" -> "bnb";
-            case "gptq", "autoround" -> "int4";
-            default -> normalized;
-        };
-    }
-
-    private String effectiveKvQuantization(String raw) {
-        String normalized = raw == null ? "" : raw.trim().toLowerCase();
-        return switch (normalized) {
-            case "", "none" -> "off";
-            case "int8" -> "int8";
-            case "int4" -> "int4";
-            case "turbo" -> "int4";
-            default -> normalized;
-        };
-    }
-
     private boolean isMcpProvider() {
         return providerId != null && "mcp".equalsIgnoreCase(providerId.trim());
     }
@@ -2017,80 +1110,8 @@ public class RunCommand implements Runnable {
                 Boolean.parseBoolean(System.getProperty("aqli.cli.enable_standalone_litert_fast_path", "true")),
                 prompt,
                 providerId,
-                looksLikeLiteRtLmPath(localPath),
-                isSimpleStandaloneTextRun());
-    }
-
-    String[] buildStandaloneLiteRtRunArgs(String localPath) {
-        return LiteRtStandaloneRunArguments.toArgs(
-                localPath, prompt, textRunOptions.maxTokens(), textRunOptions.temperature(), textRunOptions.topK(), textRunOptions.topP());
-    }
-
-    private boolean tryStandaloneLiteRtRun(String localPath) {
-        if (!shouldUseStandaloneLiteRtRun(localPath)) {
-            return false;
-        }
-        return StandaloneLiteRtRunExecutor.execute(
-                buildStandaloneLiteRtRunArgs(localPath),
-                LiteRtLmStandaloneRunner::run,
-                this::requestProcessExit,
-                System::exit);
-    }
-
-    private boolean tryCachedGemma4MobileQatLiteRtRun(boolean providerExplicit) {
-        return tryCachedGemma4MobileQatLiteRtRun(providerExplicit, providerId);
-    }
-
-    private boolean tryCachedGemma4MobileQatLiteRtRun(boolean providerExplicit, String requestedProviderId) {
-        if (!shouldUseCachedGemma4MobileQatLiteRtRun(providerExplicit, requestedProviderId)) {
-            return false;
-        }
-        Optional<LocalModelIndex.Entry> indexed = findSafetensorIndexEntry(modelId);
-        if (indexed.isEmpty()) {
-            return false;
-        }
-        LocalModelIndex.Entry entry = indexed.get();
-        DirectSafetensorRoutePolicy.AlternateRuntimeSelection selection =
-                DirectSafetensorRoutePolicy.selectCachedGemma4MobileQatLiteRtAlternateRuntime(
-                        "safetensor",
-                        entry.path,
-                        entry.path,
-                        providerExplicit,
-                        preferAlternateRuntime);
-        if (!selection.selected()) {
-            return false;
-        }
-        providerId = selection.provider();
-        return StandaloneLiteRtRunExecutor.execute(
-                buildStandaloneLiteRtRunArgs(selection.localPath()),
-                LiteRtLmStandaloneRunner::run,
-                this::requestProcessExit,
-                System::exit);
-    }
-
-    boolean shouldUseCachedGemma4MobileQatLiteRtRun(boolean providerExplicit) {
-        return shouldUseCachedGemma4MobileQatLiteRtRun(providerExplicit, providerId);
-    }
-
-    boolean shouldUseCachedGemma4MobileQatLiteRtRun(boolean providerExplicit, String requestedProviderId) {
-        return StandaloneRunPolicy.shouldUseCachedGemma4LiteRtStandalone(
-                Boolean.parseBoolean(System.getProperty("aqli.cli.enable_cached_gemma4_litert_fast_path", "true")),
-                modelId,
-                modelFile,
-                modelDir,
-                modelPath,
-                requestedProviderId,
-                providerExplicit,
-                isSimpleStandaloneTextRun());
-    }
-
-    private Optional<LocalModelIndex.Entry> findSafetensorIndexEntry(String modelRef) {
-        return LocalModelIndexResolver.findExactFormat(
-                modelRef,
-                "safetensor",
-                (reference, preferredFormat) -> preferredFormat == null
-                        ? LocalModelIndex.find(reference)
-                        : LocalModelIndex.find(reference, preferredFormat));
+                ModelFormatResolver.looksLikeLiteRtLmPath(localPath),
+                StandaloneRunPolicy.isSimpleTextRun(standaloneTextRunOptions()));
     }
 
     boolean shouldUseStandaloneGgufRun() {
@@ -2104,10 +1125,10 @@ public class RunCommand implements Runnable {
                 requestsSafetensorModel(),
                 explicitLlamaCppEngine(),
                 forceGguf,
-                isGgufFormat(format),
-                looksLikeGgufPath(modelFile),
-                looksLikeGgufPath(modelPath),
-                looksLikeGgufPath(modelId));
+                ModelFormatResolver.isGgufFormat(format),
+                ModelFormatResolver.looksLikeGgufPath(modelFile),
+                ModelFormatResolver.looksLikeGgufPath(modelPath),
+                ModelFormatResolver.looksLikeGgufPath(modelId));
     }
 
     String[] buildStandaloneGgufStandaloneRunnerArgs() {
@@ -2115,84 +1136,25 @@ public class RunCommand implements Runnable {
     }
 
     String[] buildStandaloneGgufStandaloneRunnerArgs(boolean suppressBanner) {
-        List<String> args = new java.util.ArrayList<>();
-        args.add("run");
-        if (suppressBanner || isNoBanner()) {
-            args.add("--no-banner");
-        }
-        if (isNoInfo()) {
-            args.add("--no-info");
-        }
-        if (presentationOptions.raw()) {
-            args.add("--raw");
-        }
-        if (presentationOptions.debugPrompt()) {
-            args.add("--debug-prompt");
-        }
-        if (modelFile != null && !modelFile.isBlank()) {
-            args.add("--modelFile");
-            args.add(modelFile);
-        } else if (modelPath != null && !modelPath.isBlank()) {
-            args.add("--model-path");
-            args.add(modelPath);
-        } else if (modelId != null && !modelId.isBlank()) {
-            args.add("--model");
-            args.add(modelId);
-        }
-        if (prompt != null) {
-            args.add("--prompt");
-            args.add(prompt);
-        }
-        args.add("--max-tokens");
-        args.add(Integer.toString(textRunOptions.maxTokens()));
-        args.add("--temperature");
-        args.add(Double.toString(textRunOptions.temperature()));
-        args.add("--top-k");
-        args.add(Integer.toString(textRunOptions.topK()));
-        args.add("--top-p");
-        args.add(Double.toString(textRunOptions.topP()));
-
-        String engine = GgufCliEngineOptionResolver.resolve(engineSelectionOptions.benchmark(), engineSelectionOptions.javaNative(), engineSelectionOptions.llamaCpp(), engineSelectionOptions.engine());
-        if (engine != null && !engine.isBlank()) {
-            args.add("--engine");
-            args.add(engine);
-        }
-        String backend = GgufCliBackendOptionResolver.resolve(engineSelectionOptions.backend(), parentCommand != null && parentCommand.isUseCpu(), parentCommand == null ? null : parentCommand.platform());
-        if (backend != null && !backend.isBlank()) {
-            args.add("--backend");
-            args.add(backend);
-        }
-        if (providerId != null && !providerId.isBlank()) {
-            args.add("--provider");
-            args.add(providerId);
-        } else {
-            args.add("--provider");
-            args.add("gguf");
-        }
-        return args.toArray(String[]::new);
+        return GgufStandaloneRunArguments.build(new GgufStandaloneRunArguments.Request(
+                suppressBanner,
+                isNoBanner(),
+                isNoInfo(),
+                presentationOptions.raw(),
+                presentationOptions.debugPrompt(),
+                modelFile,
+                modelPath,
+                modelId,
+                prompt,
+                textRunOptions.maxTokens(),
+                textRunOptions.temperature(),
+                textRunOptions.topK(),
+                textRunOptions.topP(),
+                engineSelectionOptions,
+                parentCommand != null && parentCommand.isUseCpu(),
+                parentCommand == null ? null : parentCommand.platform(),
+                providerId));
     }
-    private boolean tryStandaloneGgufRun() {
-        return tryStandaloneGgufRun(false);    }
-
-    private boolean tryStandaloneGgufRun(boolean suppressBanner) {
-        if (!shouldUseStandaloneGgufRun()) {
-            return false;
-        }
-        int status = GgufStandaloneRunner.run(buildStandaloneGgufStandaloneRunnerArgs(suppressBanner));
-        if (GgufStandaloneRunner.isFallbackToFullCliStatus(status)) {
-            return false;
-        }
-        if (status == 0) {
-            if (GgufStandaloneRunner.hardExitAfterRun()) {
-                GgufStandaloneRunner.hardExitProcess(0);
-            }
-            requestProcessExit();
-            return true;
-        }
-        System.exit(status);
-        return true;
-    }
-
     private boolean hasExplicitGgufEngine() {
         return engineSelectionOptions.javaNative()
                 || engineSelectionOptions.llamaCpp()
@@ -2200,46 +1162,17 @@ public class RunCommand implements Runnable {
                 || (engineSelectionOptions.engine() != null && !engineSelectionOptions.engine().isBlank());
     }
 
-    private boolean isSimpleStandaloneTextRun() {
-        return isBlank(systemPromptOptions.systemPrompt())
-                && isBlank(textRunOptions.grammar())
-                && isBlank(conversationSessionOptions.sessionId())
-                && isBlank(toolInvocationOptions.toolChoice())
-                && isBlank(retrievalContextOptions.embeddingModel())
-                && isBlank(visionInputOptions.inputImagePath())
-                && isEmpty(toolInvocationOptions.toolFiles())
-                && isEmpty(toolInvocationOptions.mcpTools())
-                && isEmpty(retrievalContextOptions.contexts())
-                && isEmpty(retrievalContextOptions.files())
-                && isEmpty(visionInputOptions.inputImagePaths())
-                && !jsonMode
-                && !enableJsonSse
-                && !visionInputOptions.ocrMode()
-                && !ocrOutputOptions.structuredJson()
-                && isBlank(ocrOutputOptions.jsonOutputPath())
-                && isBlank(ocrOutputOptions.overlayOutputPath());
-    }
-
-
-    private static boolean looksLikeLiteRtLmPath(String localPath) {
-        if (localPath == null || localPath.isBlank()) {
-            return false;
-        }
-        try {
-            Path path = Path.of(localPath);
-            return Files.isRegularFile(path)
-                    && path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".litertlm");
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
-    private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
-    }
-
-    private static boolean isEmpty(List<?> values) {
-        return values == null || values.isEmpty();
+    private StandaloneRunPolicy.SimpleTextRunOptions standaloneTextRunOptions() {
+        return new StandaloneRunPolicy.SimpleTextRunOptions(
+                systemPromptOptions,
+                textRunOptions,
+                conversationSessionOptions,
+                toolInvocationOptions,
+                retrievalContextOptions,
+                visionInputOptions,
+                ocrOutputOptions,
+                jsonMode,
+                enableJsonSse);
     }
 
     private boolean explicitJavaEngine() {
@@ -2250,105 +1183,6 @@ public class RunCommand implements Runnable {
         return "gguf".equals(SafetensorEngineHintPolicy.backendFor(GgufCliEngineOptionResolver.resolve(engineSelectionOptions.benchmark(), engineSelectionOptions.javaNative(), engineSelectionOptions.llamaCpp(), engineSelectionOptions.engine())));
     }
 
-    /** {@code --direct}, or {@code --java} on a safetensor checkpoint (same engine, same flag spirit as GGUF). */
-    private boolean effectiveDirect(String localPath) {
-        return direct || (explicitJavaEngine() && isSafetensorModelPath(localPath));
-    }
-
-    /** Why {@link DirectSafetensorRoutePolicy#shouldUseDirectRun} would decline, for an explicit --java. */
-    private String directSafetensorDeclineReason(String localPath) {
-        if (directInferenceEngine() == null) {
-            return "the DirectInferenceEngine bean is not available in this runtime";
-        }
-        if (prompt == null || prompt.isBlank()) {
-            return "the direct engine currently needs --prompt";
-        }
-        if (conversationSessionOptions.sessionId() != null && !conversationSessionOptions.sessionId().isBlank()) {
-            return "--session is not supported by the direct engine";
-        }
-        if (textRunOptions.grammar() != null && !textRunOptions.grammar().isBlank()) {
-            return "--grammar is not supported by the direct engine";
-        }
-        Path checkpoint = resolveSafetensorCheckpointPath(localPath);
-        if (checkpoint != null) {
-            DirectSafetensorRunProfile profile = DirectSafetensorRunProfile.load(checkpoint);
-            if (profile.nativeBf16Matvec()) {
-                return "this checkpoint uses the guarded native-BF16 profile, which is not enabled for direct CLI runs";
-            }
-            if (!DirectSafetensorRoutePolicy.isArchitectureSupported(profile.config())) {
-                return DirectSafetensorRoutePolicy.architectureDeclineReason(profile.config());
-            }
-        }
-        return "the direct run policy declined this checkpoint";
-    }
-
-    /**
-     * {@code --llamacpp} on a local safetensors checkpoint: llama.cpp cannot read safetensors, so
-     * convert once (cached) and continue exactly as {@code --modelFile <that.gguf> --llamacpp}.
-     *
-     * @return {@code false} only when a conversion was needed and failed (message already printed)
-     */
-    private boolean prepareLlamaCppFromLocalSafetensor() {
-        Path checkpoint = localSafetensorCheckpointForConversion();
-        if (checkpoint == null) {
-            return true;
-        }
-        try {
-            String requestedType = ggufQuant != null && !ggufQuant.isBlank() ? ggufQuant : ggufOutType;
-            LocalSafetensorGgufConverter.Config config = LocalSafetensorGgufConverter.resolveConfig(
-                    System.getenv(), System.getProperties(), Path.of(System.getProperty("user.home")));
-            LocalSafetensorGgufConverter.Result result = LocalSafetensorGgufConverter.convert(
-                    checkpoint, requestedType, config, line -> {
-                        if (!quietRouteResolutionOutput()) {
-                            System.err.println(line);
-                        }
-                    });
-            modelFile = result.gguf().toString();
-            modelId = modelFile;
-            modelDir = null;
-            modelPath = null;
-            format = "gguf";
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            System.err.println("Error: GGUF conversion for --llamacpp was interrupted");
-            return false;
-        } catch (Exception e) {
-            System.err.println("Error: --llamacpp needs a GGUF, and converting this safetensors checkpoint failed: "
-                    + e.getMessage());
-            return false;
-        }
-    }
-
-    /** The local safetensors checkpoint the user pointed at, or {@code null} if it is not one. */
-    private Path localSafetensorCheckpointForConversion() {
-        for (String ref : new String[] { modelDir, modelFile, modelPath, modelId }) {
-            Path p = resolveSafetensorCheckpointPath(ref);
-            if (p != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(p.toString())) {
-                return p;
-            }
-        }
-        if (modelId != null && !modelId.isBlank() && !looksLikeGgufPath(modelId)) {
-            try {
-                Optional<LocalModelIndex.Entry> indexed = findSafetensorIndexEntry(modelId);
-                if (indexed.isPresent() && LocalModelIndex.find(modelId, "gguf").isEmpty()) {
-                    Path p = resolveSafetensorCheckpointPath(indexed.get().path);
-                    if (p != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(p.toString())) {
-                        return p;
-                    }
-                }
-            } catch (Exception ignored) {
-                // fall through: not an indexed safetensors model
-            }
-        }
-        return null;
-    }
-
-    private boolean isSafetensorModelPath(String localPath) {
-        Path p = resolveSafetensorCheckpointPath(localPath);
-        return p != null && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(p.toString());
-    }
-
     /**
      * Cheap, pre-resolution check for "the user pointed at a safetensors model", used so an
      * explicit {@code --java}/{@code --llamacpp} is not mistaken for a GGUF-only request.
@@ -2356,105 +1190,35 @@ public class RunCommand implements Runnable {
      * stays on the GGUF path).
      */
     private boolean requestsSafetensorModel() {
-        if (format != null && format.toLowerCase(Locale.ROOT).contains("safetensor")) {
-            return true;
-        }
-        if (modelDir != null && !modelDir.isBlank()) {
-            return true;
-        }
-        for (String ref : new String[] { modelFile, modelPath, modelId }) {
-            if (ref == null || ref.isBlank()) {
-                continue;
-            }
-            if (ref.toLowerCase(Locale.ROOT).endsWith(".safetensors") || SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(ref)) {
-                return true;
-            }
-        }
-        if (modelId != null && !modelId.isBlank() && !looksLikeGgufPath(modelId)) {
-            try {
-                return findSafetensorIndexEntry(modelId).isPresent()
-                        && LocalModelIndex.find(modelId, "gguf").isEmpty();
-            } catch (Exception ignored) {
-                return false;
-            }
-        }
-        return false;
+        return SafetensorRunModelSourceResolver.requestsSafetensorModel(
+                format,
+                modelDir,
+                modelFile,
+                modelPath,
+                modelId,
+                ModelFormatResolver::looksLikeGgufPath);
     }
 
 
 
 
-    private boolean isGgufFormat(String value) {
-        return ModelFormatResolver.isGgufFormat(value);
+    boolean isProviderActive(String provider) {
+        return pluginChecker != null && pluginChecker.hasProvider(provider);
     }
 
-    private boolean looksLikeGgufPath(String value) {
-        return value != null && value.trim().toLowerCase(Locale.ROOT).endsWith(".gguf");
-    }
-
-    private String normalizeRequestedProvider(String rawProviderId) {
-        return ModelFormatResolver.normalizeProvider(rawProviderId);
-    }
-
-
-    private record TtsVoiceListFilter(String language, String gender, List<String> terms) {
-        private boolean hasFilters() {
-            return language != null || gender != null || (terms != null && !terms.isEmpty());
-        }
-
-        private String describe() {
-            List<String> parts = new ArrayList<>();
-            if (language != null) {
-                parts.add("lang=" + language);
-            }
-            if (gender != null) {
-                parts.add("gender=" + gender);
-            }
-            if (terms != null && !terms.isEmpty()) {
-                parts.add("search=" + String.join(" ", terms));
-            }
-            return parts.isEmpty() ? "(none)" : String.join(", ", parts);
-        }
-    }
-
-    private boolean isProviderActive(String provider) {
-        if (provider == null || provider.isBlank()) {
-            return false;
-        }
-        try {
-            java.util.List<Object> providers = java.util.List.of();
-            if (providers == null || providers.isEmpty()) {
-                return false;
-            }
-            String normalized = provider.trim().toLowerCase(Locale.ROOT);
-            return providers.stream()
-                    .map(Object::toString)
-                    .filter(Objects::nonNull)
-                    .map(id -> id.trim().toLowerCase(Locale.ROOT))
-                    .anyMatch(normalized::equals);
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
-    private boolean isRuntimeRouteActive(String runtimeId) {
+    boolean isRuntimeRouteActive(String runtimeId) {
         if (isProviderActive(runtimeId)) {
             return true;
         }
-        String normalized = runtimeId == null ? "" : runtimeId.trim().toLowerCase(Locale.ROOT);
-        if (!"gguf".equals(normalized)) {
+        if (!"gguf".equalsIgnoreCase(runtimeId)) {
             return false;
         }
-        try {
-            return pluginChecker != null
-                    && pluginChecker.getRunnerPluginIds().stream()
-                    .map(id -> id == null ? "" : id.toLowerCase(Locale.ROOT))
-                    .anyMatch(id -> id.equals("gguf")
-                            || id.equals("gguf-runner")
-                            || id.contains("gguf"));
-        } catch (Exception ignored) {
-            return false;
-        }
+        return pluginChecker != null
+                && pluginChecker.getRunnerPluginIds().stream()
+                .map(id -> id == null ? "" : id.toLowerCase(Locale.ROOT))
+                .anyMatch(id -> id.equals("gguf")
+                        || id.equals("gguf-runner")
+                        || id.contains("gguf"));
     }
 
     private void printResponse(InferenceResponse response) {
@@ -2466,106 +1230,22 @@ public class RunCommand implements Runnable {
 
         if (!structuredOutput) {
             printExecutionRouteInfo(metadata);
-            printQuantCacheInfo(metadata);
-            printKvCacheQuantizationInfo(metadata);
+            QuantizationCliRenderer.renderQuantCacheInfo(metadata, false).forEach(System.out::println);
+            QuantizationCliRenderer.renderKvCacheQuantizationInfo(metadata).forEach(System.out::println);
             System.out.println();
             RunResponseContentRenderer.renderText(response, presentationOptions.raw(), presentationOptions.debugPrompt(), System.out);
         }
 
-        boolean audioResponse = metadata.containsKey("audio") || AudioRunStatsRenderer.isAudioMetadata(metadata);
         mediaOutputHandler().saveResponseMedia(metadata);
 
-        double seconds = Math.max(response.getDurationMs() / 1000.0, 0.001);
-        double tps = response.getTokensUsed() / seconds;
-        int outputTokens = response.getOutputTokens() > 0 ? response.getOutputTokens() : response.getTokensUsed();
-        RunResponseCompletionCoordinator.complete(
+        RunResponseCompletionCoordinator.completeResponse(
                 uiRenderer,
-                response.getModel(),
+                response,
                 metadata,
-                response.getTokensUsed(),
-                outputTokens,
-                response.getDurationMs(),
-                tps,
-                ttftMillis(metadata),
-                audioResponse,
                 structuredOutput || isNoInfo() || presentationOptions.onlyText(),
                 enableJsonSse || jsonMode,
                 isNoBanner());
     }
-
-    private static Double ttftMillis(Map<String, Object> metadata) {
-        return metadataDouble(metadata, "bench.ttft_ms");
-    }
-
-    private static Double ttftMillis(
-            Map<String, Object> metadata,
-            long streamStartTimeMs,
-            java.util.concurrent.atomic.AtomicLong firstTokenTimeMs) {
-        Double metadataTtft = ttftMillis(metadata);
-        if (metadataTtft != null) {
-            return metadataTtft;
-        }
-        long first = firstTokenTimeMs != null ? firstTokenTimeMs.get() : 0L;
-        if (first <= 0L || first < streamStartTimeMs) {
-            return null;
-        }
-        return (double) (first - streamStartTimeMs);
-    }
-
-    private static Map<String, Object> observedStreamMetrics(
-            Map<String, Object> metadata,
-            int outputTokens,
-            long durationMs,
-            Double ttftMs) {
-        Map<String, Object> metrics = metadata == null || metadata.isEmpty()
-                ? new LinkedHashMap<>()
-                : new LinkedHashMap<>(metadata);
-        if (outputTokens > 0) {
-            metrics.putIfAbsent("tokens.output", outputTokens);
-            double durationSeconds = Math.max(durationMs / 1000.0, 0.001);
-            metrics.putIfAbsent("bench.generation_tps", outputTokens / durationSeconds);
-            if (ttftMs != null) {
-                metrics.putIfAbsent("bench.ttft_ms", ttftMs);
-                if (outputTokens > 1 && durationMs > ttftMs) {
-                    metrics.putIfAbsent("bench.tpot_ms", (durationMs - ttftMs) / (outputTokens - 1));
-                }
-            }
-        } else if (ttftMs != null) {
-            metrics.putIfAbsent("bench.ttft_ms", ttftMs);
-        }
-        return metrics;
-    }
-
-    private static long observedStreamDurationMillis(
-            long streamStartTimeMs,
-            long completionTimeMs,
-            java.util.concurrent.atomic.AtomicLong lastTokenTimeMs) {
-        long last = lastTokenTimeMs != null ? lastTokenTimeMs.get() : 0L;
-        if (last >= streamStartTimeMs) {
-            return Math.max(1L, last - streamStartTimeMs);
-        }
-        return Math.max(1L, completionTimeMs - streamStartTimeMs);
-    }
-
-    private static Double metadataDouble(Map<String, Object> metadata, String key) {
-        if (metadata == null || metadata.isEmpty()) {
-            return null;
-        }
-        Object value = metadata.get(key);
-        if (value instanceof Number number) {
-            return number.doubleValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Double.parseDouble(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
-
-
 
     private void printExecutionRouteInfo(Map<String, Object> metadata) {
         ExecutionRouteTerminalRenderer.print(metadata, isNoBanner(), System.out::println);
@@ -2575,89 +1255,13 @@ public class RunCommand implements Runnable {
         return ExecutionRouteMetadata.effective(forcedExecutionRouteMetadata, responseMetadata);
     }
 
-    private void printQuantCacheInfo(Map<String, Object> metadata) {
-        if (metadata == null || metadata.isEmpty()) {
-            return;
-        }
-        Object state = metadata.get("quant_cache_state");
-        if (state == null) {
-            return;
-        }
-        StringBuilder line = new StringBuilder("Quant cache: ").append(state);
-        Object path = metadata.get("quant_cache_path");
-        if (path != null) {
-            line.append(" (").append(path).append(")");
-        }
-        System.out.println(line);
-        System.out.println("--------------------------------------------------");
-    }
-
-    private void printKvCacheQuantizationInfo(Map<String, Object> metadata) {
-        if (metadata == null || metadata.isEmpty()) {
-            return;
-        }
-        Object state = metadata.get("kv_cache_quantization");
-        if (state == null) {
-            return;
-        }
-        System.out.println("Effective KV cache quantization: " + state);
-        System.out.println("--------------------------------------------------");
-    }
-
-    private static String audioDefaultExtension(Map<String, Object> metadata) {
-        if (metadata != null) {
-            Object format = metadata.get("audio_format");
-            if (format == null) {
-                format = metadata.get("format");
-            }
-            if (format != null) {
-                String extension = CliPathUtils.normalizeExtension(format.toString());
-                if (CliPathUtils.isKnownAudioExtension(extension)) {
-                    return extension;
-                }
-            }
-        }
-        return "wav";
-    }
-
     private MediaOutputCliHandler mediaOutputHandler() {
         return new MediaOutputCliHandler(
                 outputPath,
                 extension,
-                RunCommand::audioDefaultExtension,
+                MediaOutputCliHandler::audioDefaultExtension,
                 this::maybeWriteAudioMetadataSidecar,
                 this::maybeWriteImageMetadataSidecar);
-    }
-
-    private void handleOutputs(
-            java.io.ByteArrayOutputStream imageBuffer,
-            StreamingAudioOutputSession audioOutput,
-            Map<String, Object> metadata) {
-        mediaOutputHandler().handleOutputs(imageBuffer, audioOutput, metadata);
-    }
-
-    private void closeAudioOutputQuietly(StreamingAudioOutputSession audioOutput) {
-        MediaOutputCliHandler.closeAudioOutputQuietly(audioOutput);
-    }
-
-    private void saveBuffer(java.io.ByteArrayOutputStream buffer, String defaultExt, String label) {
-        saveBuffer(buffer, defaultExt, label, null);
-    }
-
-    private void saveBuffer(
-            java.io.ByteArrayOutputStream buffer,
-            String defaultExt,
-            String label,
-            Map<String, Object> metadata) {
-        mediaOutputHandler().saveBuffer(buffer, defaultExt, label, metadata);
-    }
-
-
-
-
-    private static double defaultedDouble(Map<String, Object> metadata, String key) {
-        Double value = metadataDouble(metadata, key);
-        return value == null ? 0.0 : value;
     }
 
     private void maybeWriteAudioMetadataSidecar(Path audioPath, Map<String, Object> metadata) {
@@ -2689,64 +1293,6 @@ public class RunCommand implements Runnable {
                         generationSeedOptions));
     }
 
-    private Path replaceExtension(Path path, String newExt) {
-        return CliPathUtils.replaceExtension(path, newExt);
-    }
-
-    static String normalizeExtension(String ext) {
-        return CliPathUtils.normalizeExtension(ext);
-    }
-
-    static String pathExtension(Path path) {
-        return CliPathUtils.pathExtension(path);
-    }
-
-    static boolean isKnownAudioExtension(String ext) {
-        return CliPathUtils.isKnownAudioExtension(ext);
-    }
-
-    private void printOpenAiSseDelta(String requestId, String model, String delta) {
-        long created = System.currentTimeMillis() / 1000L;
-        String id = "chatcmpl-" + (requestId != null ? requestId : UUID.randomUUID().toString());
-        String payload = String.format("{\"id\":\"%s\",\"object\":\"chat.completion.chunk\",\"created\":%d,\"model\":\"%s\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"%s\"},\"finish_reason\":null}]}",
-                escapeJson(id), created, escapeJson(model != null ? model : ""), escapeJson(delta));
-        System.out.println("data: " + payload);
-    }
-
-    private void printOpenAiSseFinal(String requestId, String model) {
-        long created = System.currentTimeMillis() / 1000L;
-        String id = "chatcmpl-" + (requestId != null ? requestId : UUID.randomUUID().toString());
-        String payload = String.format("{\"id\":\"%s\",\"object\":\"chat.completion.chunk\",\"created\":%d,\"model\":\"%s\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}",
-                escapeJson(id), created, escapeJson(model != null ? model : ""));
-        System.out.println("data: " + payload);
-        System.out.println("data: [DONE]");
-    }
-
-    private String escapeJson(String value) {
-        if (value == null) return "";
-        return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\r").replace("\t", "\\t");
-    }
-
-    private void printCompatibilityHintBeforeInference() {
-        if (providerId == null || modelId == null) return;
-        String provider = providerId.toLowerCase();
-        String model = modelId.toLowerCase();
-        if ("safetensor".equals(provider)) {
-            if (model.contains("vlm") || model.contains("vision")) {
-                System.err.println("Hint: 'safetensor' provider is text-oriented; VLM models may fail.");
-            }
-        } else if ("llamacpp".equals(provider) && !model.endsWith(".gguf")) {
-            System.err.println("Hint: 'llamacpp' works best with GGUF models.");
-        }
-    }
-
-    private void printProviderHintFromError(Throwable throwable) {
-        String detail = throwable.getMessage() != null ? throwable.getMessage().toLowerCase() : "";
-        if (detail.contains("429") || detail.contains("quota")) {
-            System.err.println("Hint: Provider quota reached. Wait or switch provider.");
-        }
-    }
-
     private void requestProcessExit() {
         requestProcessExit(0);
     }
@@ -2757,8 +1303,5 @@ public class RunCommand implements Runnable {
         } catch (Throwable ignored) {
         }
         System.exit(status);
-    }
-
-    private record ProviderLocalPathResolution(boolean ok, String localPath) {
     }
 }

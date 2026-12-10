@@ -2,48 +2,54 @@ package tech.kayys.aqli.cli.commands;
 
 import tech.kayys.aqli.sdk.route.RunnerRouteReport;
 import tech.kayys.aqli.safetensor.engine.route.DirectSafetensorRoutePolicy;
+import tech.kayys.aqli.cli.commands.route.SafetensorCompatibilityPreflightValidator;
+import tech.kayys.aqli.sdk.runtime.AqliRuntime;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * Coordinates the ordered alternate-runtime checks for a locally resolved model.
+ * Prepares and validates the execution route for a locally resolved model.
  *
- * <p>The underlying route policy remains the source of selection rules. This
- * class only applies its decisions in the same order and carries the resulting
- * model/provider/format and route-report state back to the CLI adapter.</p>
+ * <p>Provider-compatible artifact resolution and alternate-runtime selection
+ * remain in their existing owners; this class coordinates their order and
+ * returns the resulting route state and CLI messages.</p>
  */
-public final class AlternateRuntimeSelectionCoordinator {
+public final class RunExecutionRoutePreparationCoordinator {
 
-    private AlternateRuntimeSelectionCoordinator() {
+    private RunExecutionRoutePreparationCoordinator() {
     }
 
     public record Options(
+            AqliRuntime runtime,
             String providerId,
             String modelId,
             String localPath,
             String format,
             boolean providerExplicit,
             boolean preferAlternateRuntime,
-            RunnerRouteReport routeReport) {
+            RunnerRouteReport routeReport,
+            boolean quietOutput) {
     }
 
     public record Result(
+            boolean allowed,
             String providerId,
             String modelId,
             String localPath,
             String format,
             RunnerRouteReport routeReport,
-            List<String> notices) {
+            List<String> standardOutput,
+            List<String> standardError) {
         public Result {
-            notices = List.copyOf(notices);
+            standardOutput = List.copyOf(standardOutput);
+            standardError = List.copyOf(standardError);
         }
     }
 
-    public static Result select(
+    public static Result prepare(
             Options options,
-            CliLocalModelResolver localModelResolver,
             Predicate<String> providerActive,
             Predicate<String> runtimeRouteActive) {
         String providerId = options.providerId();
@@ -52,6 +58,26 @@ public final class AlternateRuntimeSelectionCoordinator {
         String format = options.format();
         RunnerRouteReport routeReport = options.routeReport();
         List<String> notices = new ArrayList<>();
+        List<String> standardOutput = new ArrayList<>();
+        List<String> standardError = new ArrayList<>();
+
+        ProviderLocalPathResolver.Result providerPath =
+                ProviderLocalPathResolver.resolve(
+                        options.runtime(),
+                        providerId,
+                        modelId,
+                        localPath,
+                        SafetensorCompatibilityPreflightValidator::isSafetensorCheckpointDir,
+                        SafetensorCompatibilityPreflightValidator::isSafetensorWeightFile,
+                        standardOutput::add,
+                        standardError::add);
+        if (!providerPath.ok()) {
+            return result(false, providerId, modelId, providerPath.localPath(), format,
+                    routeReport, standardOutput, standardError);
+        }
+        localPath = providerPath.localPath();
+
+        CliLocalModelResolver localModelResolver = new CliLocalModelResolver();
 
         DirectSafetensorRoutePolicy.AlternateRuntimeSelection gemma3 =
                 DirectSafetensorRoutePolicy.selectGemma3AlternateRuntime(
@@ -128,7 +154,33 @@ public final class AlternateRuntimeSelectionCoordinator {
                     communityTextGguf.cacheKind());
         }
 
-        return new Result(providerId, modelId, localPath, format, routeReport, notices);
+        if (!options.quietOutput()) {
+            standardOutput.addAll(notices);
+        }
+
+        DirectSafetensorRoutePolicy.RouteValidation validation =
+                RunRouteValidationCoordinator.validateExecutionRoute(providerId, modelId, localPath);
+        if (!validation.allowed()) {
+            standardError.addAll(validation.messages());
+            return result(false, providerId, modelId, localPath, format,
+                    routeReport, standardOutput, standardError);
+        }
+
+        return result(true, providerId, modelId, localPath, format,
+                routeReport, standardOutput, standardError);
+    }
+
+    private static Result result(
+            boolean allowed,
+            String providerId,
+            String modelId,
+            String localPath,
+            String format,
+            RunnerRouteReport routeReport,
+            List<String> standardOutput,
+            List<String> standardError) {
+        return new Result(allowed, providerId, modelId, localPath, format,
+                routeReport, standardOutput, standardError);
     }
 
     private static void addNotice(

@@ -44,6 +44,47 @@ public final class AudioRunRequestParameterMapper {
             Integer flacCompression) {
     }
 
+    public static Options fromRunOptions(AudioRunOptions options, String effectiveVoice, String effectiveCodec) {
+        if (options == null) {
+            throw new IllegalArgumentException("audio run options are required");
+        }
+
+        TtsCliOptionsValidator.AudioQualityPreset preset =
+                TtsCliOptionsValidator.audioQualityPreset(options.quality());
+        String effectiveFormat = TtsCliOptionsValidator.effectiveAudioFormat(options.format(), preset);
+        Integer effectiveBitrate = TtsCliOptionsValidator.effectiveAudioBitrateKbps(
+                options.bitrateKbps(), preset, effectiveFormat);
+        Integer effectiveFlacCompression = TtsCliOptionsValidator.effectiveFlacCompression(
+                options.flacCompression(), preset, effectiveFormat);
+
+        return new Options(
+                effectiveVoice,
+                effectiveCodec,
+                options.maxFrames(),
+                options.maxSeconds(),
+                options.quality(),
+                effectiveFormat,
+                effectiveBitrate,
+                options.channels(),
+                options.codecDecode(),
+                options.randomSeed(),
+                options.disablePolish(),
+                options.disableNormalize(),
+                options.gainDb(),
+                options.peakDb(),
+                options.fadeMs(),
+                options.trimSilence(),
+                options.trimDbfs(),
+                options.trimPaddingMs(),
+                options.streamChunkKb(),
+                options.streamProgressFrames(),
+                options.disableStreamProgress(),
+                options.streamPcm(),
+                options.liveAudio(),
+                options.disableLowLatency(),
+                effectiveFlacCompression);
+    }
+
     public static void apply(InferenceRequest.Builder request, Options options) {
         if (request == null || options == null) {
             throw new IllegalArgumentException("request and audio options are required");

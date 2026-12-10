@@ -4,10 +4,52 @@ import java.util.Map;
 
 import tech.kayys.aqli.cli.chat.ChatUIRenderer;
 import tech.kayys.aqli.cli.commands.audio.AudioRunStatsRenderer;
+import tech.kayys.aqli.cli.commands.stream.RunStreamMetrics;
+import tech.kayys.aqli.spi.inference.InferenceResponse;
 
 /** Coordinates the non-streaming and streaming completion side effects for {@code run}. */
 final class RunResponseCompletionCoordinator {
+    record Metrics(int tokensUsed, int outputTokens, long durationMs, double tokensPerSecond, Double ttftMillis) {
+    }
+
     private RunResponseCompletionCoordinator() {
+    }
+
+    static Metrics metricsFor(InferenceResponse response, Map<String, Object> metadata) {
+        double seconds = Math.max(response.getDurationMs() / 1000.0, 0.001);
+        int outputTokens = response.getOutputTokens() > 0
+                ? response.getOutputTokens()
+                : response.getTokensUsed();
+        return new Metrics(
+                response.getTokensUsed(),
+                outputTokens,
+                response.getDurationMs(),
+                response.getTokensUsed() / seconds,
+                RunStreamMetrics.ttftMillis(metadata));
+    }
+
+    static void completeResponse(
+            ChatUIRenderer uiRenderer,
+            InferenceResponse response,
+            Map<String, Object> metadata,
+            boolean suppressStats,
+            boolean jsonSse,
+            boolean noBanner) {
+        Metrics metrics = metricsFor(response, metadata);
+        boolean audioOutput = metadata.containsKey("audio") || AudioRunStatsRenderer.isAudioMetadata(metadata);
+        complete(
+                uiRenderer,
+                response.getModel(),
+                metadata,
+                metrics.tokensUsed(),
+                metrics.outputTokens(),
+                metrics.durationMs(),
+                metrics.tokensPerSecond(),
+                metrics.ttftMillis(),
+                audioOutput,
+                suppressStats,
+                jsonSse,
+                noBanner);
     }
 
     static void complete(
