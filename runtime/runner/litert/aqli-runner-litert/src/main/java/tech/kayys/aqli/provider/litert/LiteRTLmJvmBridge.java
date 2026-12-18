@@ -284,7 +284,14 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
 
     private Object createCpuBackend() throws ReflectiveOperationException {
         Integer threads = numThreads > 0 ? numThreads : null;
-        return constructorWithParameterCount(litertLmClass("Backend$CPU"), 1).newInstance(threads);
+        Class<?> cpuBackendClass = litertLmClass("Backend$CPU");
+        try {
+            // LiteRT-LM 0.20.x exposes CPU(threadCount, deprecatedNumOfThreads).
+            return cpuBackendClass.getConstructor(Integer.class, Integer.class).newInstance(threads, null);
+        } catch (NoSuchMethodException legacyApi) {
+            // Older versions exposed a single-argument CPU constructor.
+            return cpuBackendClass.getConstructor(Integer.class).newInstance(threads);
+        }
     }
 
     private Object createConversation(InferenceRequest request) throws ReflectiveOperationException {
@@ -379,9 +386,17 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
             return;
         }
 
-        conversation.getClass()
-                .getMethod("sendMessageAsync", String.class, callbackClass, Map.class)
-                .invoke(conversation, promptForModel(prompt), callback, Map.of());
+        Method streamingMethod;
+        try {
+            // Current LiteRT-LM API: sendMessageAsync is deprecated in favor of sendMessageStream.
+            streamingMethod = conversation.getClass()
+                    .getMethod("sendMessageStream", String.class, callbackClass, Map.class);
+        } catch (NoSuchMethodException legacyApi) {
+            // Keep compatibility with older JVM artifacts while preferring the current API.
+            streamingMethod = conversation.getClass()
+                    .getMethod("sendMessageAsync", String.class, callbackClass, Map.class);
+        }
+        streamingMethod.invoke(conversation, promptForModel(prompt), callback, Map.of());
 
         try {
             long deadline = System.nanoTime() + timeout().toNanos();
