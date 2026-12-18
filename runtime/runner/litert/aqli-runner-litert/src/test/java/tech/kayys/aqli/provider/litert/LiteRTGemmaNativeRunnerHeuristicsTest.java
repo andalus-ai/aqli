@@ -111,6 +111,21 @@ class LiteRTGemmaNativeRunnerHeuristicsTest {
     }
 
     @Test
+    void officialLiteRtLmJvmBridgeMatchesCurrentStreamingApi() throws Exception {
+        Class<?> callbackClass = Class.forName("com.google.ai.edge.litertlm.MessageCallback");
+        Class<?> conversationClass = Class.forName("com.google.ai.edge.litertlm.Conversation");
+
+        conversationClass.getMethod("sendMessageStream", String.class, callbackClass, java.util.Map.class);
+    }
+
+    @Test
+    void officialLiteRtLmJvmBridgeMatchesCurrentCpuBackendConstructor() throws Exception {
+        Class<?> cpuBackendClass = Class.forName("com.google.ai.edge.litertlm.Backend$CPU");
+
+        cpuBackendClass.getConstructor(Integer.class, Integer.class);
+    }
+
+    @Test
     void officialLiteRtLmJvmBridgeNormalizesBareQuestionsForChatQuality() {
         assertEquals(
                 "Answer directly and concisely in one or two sentences. Do not ask a clarification question. "
