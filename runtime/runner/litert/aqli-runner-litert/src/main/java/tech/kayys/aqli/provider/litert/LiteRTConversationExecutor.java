@@ -84,15 +84,17 @@ public final class LiteRTConversationExecutor {
                             output.accept(delta);
                         }
                         if (limiter.atLimit() && cancellationRequested.compareAndSet(false, true)) {
-                            cancelConversation(conversation, error);
-                            done.countDown();
+                            // Keep the callback strongly reachable until LiteRT-LM reports the
+                            // cancellation terminal event; do not close the conversation early.
+                            cancelConversation(conversation, error, done);
                         }
                     } catch (Throwable callbackFailure) {
                         error.compareAndSet(null, callbackFailure);
                         if (cancellationRequested.compareAndSet(false, true)) {
-                            cancelConversation(conversation, error);
+                            cancelConversation(conversation, error, done);
+                        } else {
+                            done.countDown();
                         }
-                        done.countDown();
                     }
                 }
 
@@ -134,11 +136,24 @@ public final class LiteRTConversationExecutor {
                                     ? "LiteRT-LM conversation timed out"
                                     : timeoutMessage);
                     cancelConversation(conversation, timeoutFailure);
+                    // Cancellation is asynchronous. Give the native callback a bounded window
+                    // to drain before try-with-resources closes the conversation.
+                    try {
+                        done.await(2, TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        timeoutFailure.addSuppressed(interrupted);
+                    }
                     throw timeoutFailure;
                 }
             } catch (InterruptedException interrupted) {
                 cancellationRequested.set(true);
                 cancelConversation(conversation, interrupted);
+                try {
+                    done.await(2, TimeUnit.SECONDS);
+                } catch (InterruptedException cancellationInterrupted) {
+                    interrupted.addSuppressed(cancellationInterrupted);
+                }
                 Thread.currentThread().interrupt();
                 throw interrupted;
             }
@@ -163,11 +178,13 @@ public final class LiteRTConversationExecutor {
 
     private static void cancelConversation(
             Conversation conversation,
-            AtomicReference<Throwable> error) {
+            AtomicReference<Throwable> error,
+            CountDownLatch done) {
         try {
             conversation.cancelProcess();
         } catch (Throwable cancellationFailure) {
             error.compareAndSet(null, cancellationFailure);
+            done.countDown();
         }
     }
 
