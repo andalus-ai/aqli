@@ -248,6 +248,7 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                         .model(request.getModel())
                         .messages(request.getMessages())
                         .parameters(request.getParameters())
+                        .timeout(request.getTimeout().orElse(config.defaultTimeout()))
                         .streaming(request.isStreaming())
                         .build();
 
@@ -447,6 +448,7 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                         .model(request.getModel())
                         .messages(request.getMessages())
                         .parameters(request.getParameters())
+                        .timeout(request.getTimeout().orElse(config.defaultTimeout()))
                         .streaming(true)
                         .build();
 
@@ -577,11 +579,18 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
     }
 
     private void ensureInitialized() {
-        if (!initialized) {
+        if (initialized) {
+            return;
+        }
+        synchronized (this) {
+            if (initialized) {
+                return;
+            }
             try {
                 initialize();
             } catch (Exception e) {
                 LOG.error("Lazy initialization failed", e);
+                throw new IllegalStateException("LiteRT provider initialization failed", e);
             }
         }
     }
