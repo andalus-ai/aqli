@@ -143,7 +143,7 @@ public final class LiteRTConversationExecutor {
                 throw interrupted;
             }
 
-            if (error.get() != null && !cancellationRequested.get()) {
+            if (error.get() != null) {
                 throw new IllegalStateException("LiteRT-LM conversation failed", error.get());
             }
             return new Result(streamUpdates.get(), limiter.emittedTokenCount(),
