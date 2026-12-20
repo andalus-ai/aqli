@@ -20,7 +20,7 @@ final class ModelFormatResolver {
         }
         return switch (requestedFormat.trim().toLowerCase(Locale.ROOT)) {
             case "onnx" -> "onnx";
-            case "safetensor", "safetensors" -> "safetensors";
+            case "safetensor", "safetensors", "safe-tensor", "safe-tensors" -> "safetensors";
             case "litert", "tflite", "task", "litertlm" -> "litert";
             case "gguf" -> "gguf";
             case "torchscript", "pytorch", "pt", "pth", "pts" -> "torchscript";
@@ -51,6 +51,27 @@ final class ModelFormatResolver {
         return null;
     }
 
+    /**
+     * Infers a provider from an unambiguous file extension or the historical
+     * Safetensors model-store path convention.
+     */
+    static String providerForPathOrReference(String pathOrReference) {
+        if (pathOrReference == null || pathOrReference.isBlank()) {
+            return null;
+        }
+        String normalized = pathOrReference.replace('\\\\', '/');
+        String format;
+        try {
+            format = formatForPath(Path.of(normalized));
+        } catch (RuntimeException invalidPath) {
+            format = null;
+        }
+        if (format == null && normalized.toLowerCase(Locale.ROOT).contains("/safetensors/")) {
+            format = "safetensors";
+        }
+        return providerForFormat(format);
+    }
+
     static boolean looksLikeOnnxModelReference(String requestedModel) {
         if (requestedModel == null) {
             return false;
@@ -69,7 +90,6 @@ final class ModelFormatResolver {
                 || normalized.contains("-onnx-")
                 || normalized.contains("_onnx_");
     }
-
 
     static boolean shouldPreferOnnxResolution(String requestedModel, String requestedFormat, String requestedProvider) {
         if (isOnnxFormat(requestedFormat) || isOnnxProvider(requestedProvider)) {
@@ -98,15 +118,16 @@ final class ModelFormatResolver {
     }
 
     static String providerForFormat(String format) {
-        if (format == null) {
+        String canonical = canonicalFormat(format);
+        if (canonical == null) {
             return null;
         }
-        return switch (format.trim().toLowerCase(Locale.ROOT)) {
+        return switch (canonical) {
             case "gguf" -> "gguf";
-            case "safetensors", "safetensor" -> "safetensor";
-            case "litert", "task", "tflite" -> "litert";
+            case "safetensors" -> "safetensor";
+            case "litert" -> "litert";
             case "onnx" -> "onnx";
-            case "torchscript", "pytorch" -> "libtorch";
+            case "torchscript" -> "libtorch";
             default -> null;
         };
     }
