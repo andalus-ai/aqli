@@ -11,7 +11,9 @@ class ModelFormatResolverTest {
     @Test
     void canonicalizesFormatAliases() {
         assertEquals("safetensors", ModelFormatResolver.canonicalFormat(" SafeTensor "));
+        assertEquals("safetensors", ModelFormatResolver.canonicalFormat("safe-tensors"));
         assertEquals("litert", ModelFormatResolver.canonicalFormat("tflite"));
+        assertEquals("litert", ModelFormatResolver.canonicalFormat("litertlm"));
         assertEquals("torchscript", ModelFormatResolver.canonicalFormat("PTH"));
         assertEquals("onnx", ModelFormatResolver.canonicalFormat("ONNX"));
         assertNull(ModelFormatResolver.canonicalFormat(" "));
@@ -29,6 +31,18 @@ class ModelFormatResolverTest {
     }
 
     @Test
+    void infersProvidersFromPathsAndReferences() {
+        assertEquals("gguf", ModelFormatResolver.providerForPathOrReference("hf:org/model.gguf"));
+        assertEquals("litert", ModelFormatResolver.providerForPathOrReference("/models/model.TFLITE"));
+        assertEquals("litert", ModelFormatResolver.providerForPathOrReference("/models/model.task"));
+        assertEquals("safetensor", ModelFormatResolver.providerForPathOrReference("/models/model.safetensor"));
+        assertEquals("safetensor", ModelFormatResolver.providerForPathOrReference(
+                "/Users/example/.aqli/models/safetensors/org/model"));
+        assertNull(ModelFormatResolver.providerForPathOrReference("org/unknown-model"));
+        assertNull(ModelFormatResolver.providerForPathOrReference(" "));
+    }
+
+    @Test
     void recognizesOnnxRepositoryHintsIncludingHfPrefix() {
         assertTrue(ModelFormatResolver.looksLikeOnnxModelReference("hf:onnx-community/model"));
         assertTrue(ModelFormatResolver.looksLikeOnnxModelReference("huggingface:onnx-community/model"));
@@ -36,7 +50,6 @@ class ModelFormatResolverTest {
         assertFalse(ModelFormatResolver.looksLikeOnnxModelReference("org/model"));
         assertFalse(ModelFormatResolver.looksLikeOnnxModelReference(null));
     }
-
 
     @Test
     void appliesOnnxResolutionPrecedenceWithoutOverridingExplicitChoices() {
@@ -55,8 +68,10 @@ class ModelFormatResolverTest {
     @Test
     void mapsFormatsToDefaultProvidersAndNormalizesProviderAliases() {
         assertEquals("safetensor", ModelFormatResolver.providerForFormat("safetensors"));
+        assertEquals("safetensor", ModelFormatResolver.providerForFormat("safe-tensor"));
         assertEquals("libtorch", ModelFormatResolver.providerForFormat("torchscript"));
         assertEquals("litert", ModelFormatResolver.providerForFormat("tflite"));
+        assertEquals("litert", ModelFormatResolver.providerForFormat("litertlm"));
         assertNull(ModelFormatResolver.providerForFormat("unknown"));
         assertEquals("libtorch", ModelFormatResolver.normalizeProvider(" PyTorch "));
         assertEquals("cuda", ModelFormatResolver.normalizeProvider("CUDA"));
