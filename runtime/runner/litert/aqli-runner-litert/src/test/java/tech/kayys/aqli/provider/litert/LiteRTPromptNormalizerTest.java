@@ -11,7 +11,7 @@ class LiteRTPromptNormalizerTest {
     void normalizesBareQuestionAndPreservesOriginalWhitespacePolicy() {
         assertEquals(
                 "Answer directly and concisely in one or two sentences. Do not ask a clarification question. "
-                        + "If a term is ambiguous, answer the most common meaning first and mention common alternatives briefly.\\n"
+                        + "If a term is ambiguous, answer the most common meaning first and mention common alternatives briefly.\n"
                         + "Question: What is LiteRT?",
                 LiteRTPromptNormalizer.normalize("what is LiteRT", true));
     }
