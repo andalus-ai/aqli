@@ -79,28 +79,6 @@ public final class LiteRTConversationExecutor {
         }
     }
 
-    private static void cancelConversation(Conversation conversation, Throwable primaryFailure) {
-        try {
-            conversation.cancelProcess();
-        } catch (Throwable cancellationFailure) {
-            if (primaryFailure != null && cancellationFailure != primaryFailure) {
-                primaryFailure.addSuppressed(cancellationFailure);
-            }
-        }
-    }
-
-    private static void cancelConversation(
-            Conversation conversation,
-            AtomicReference<Throwable> error,
-            CountDownLatch done) {
-        try {
-            conversation.cancelProcess();
-        } catch (Throwable cancellationFailure) {
-            error.compareAndSet(null, cancellationFailure);
-            done.countDown();
-        }
-    }
-
     public record Result(int streamUpdates, int outputTokens, long conversationReadyNanos, long firstChunkNanos) {
     }
 }
