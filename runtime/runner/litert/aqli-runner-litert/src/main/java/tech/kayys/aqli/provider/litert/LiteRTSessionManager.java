@@ -294,16 +294,18 @@ public class LiteRTSessionManager {
         }
 
         void release(SessionContext sessionContext) {
-            if (!active.remove(sessionContext, Boolean.TRUE)) {
-                return;
+            synchronized (capacityLock) {
+                if (!active.remove(sessionContext, Boolean.TRUE)) {
+                    return;
+                }
+                sessionContext.markReleased();
+                if (shuttingDown || closed) {
+                    closeContext(sessionContext);
+                } else {
+                    idle.addLast(sessionContext);
+                }
+                permits.release();
             }
-            sessionContext.markReleased();
-            if (shuttingDown || closed) {
-                closeContext(sessionContext);
-            } else {
-                idle.addLast(sessionContext);
-            }
-            permits.release();
         }
 
         int evictIdle(long idleThreshold) {
