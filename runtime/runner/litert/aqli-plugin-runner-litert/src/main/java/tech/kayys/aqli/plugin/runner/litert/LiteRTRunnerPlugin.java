@@ -54,6 +54,7 @@ public class LiteRTRunnerPlugin implements RunnerPlugin {
     private RunnerConfig config;
     private volatile boolean initialized = false;
     private volatile boolean healthy = false;
+    private volatile LiteRTEngine provider;
 
     @Override
     public String id() {
@@ -113,6 +114,17 @@ public class LiteRTRunnerPlugin implements RunnerPlugin {
             LiteRTRuntimeDiagnostics.Snapshot diagnostics = LiteRTRuntimeDiagnostics.snapshot();
             if (!diagnostics.providerAvailable()) {
                 throw new RunnerInitializationException("litert", "LiteRT provider classes are not available");
+            }
+
+            // One provider/session manager per plugin lifecycle. Creating it per request
+            // discarded the native runner pool after every inference.
+            LiteRTEngine candidate = new LiteRTEngine(providerConfig(effectiveContext));
+            try {
+                candidate.initialize();
+                this.provider = candidate;
+            } catch (Exception initializationFailure) {
+                candidate.shutdown();
+                throw initializationFailure;
             }
             initialized = true;
             healthy = true;
@@ -201,13 +213,18 @@ public class LiteRTRunnerPlugin implements RunnerPlugin {
     public void shutdown() {
         if (!initialized)
             return;
-        try {
-            initialized = false;
-            healthy = false;
-            LOG.info("LiteRT runner shutdown complete");
-        } catch (Exception e) {
-            LOG.error("Error shutting down LiteRT runner", e);
+        initialized = false;
+        healthy = false;
+        LiteRTEngine current = provider;
+        provider = null;
+        if (current != null) {
+            try {
+                current.shutdown();
+            } catch (Exception e) {
+                LOG.error("Error shutting down LiteRT provider", e);
+            }
         }
+        LOG.info("LiteRT runner shutdown complete");
     }
 
     @SuppressWarnings("unchecked")
@@ -233,10 +250,12 @@ public class LiteRTRunnerPlugin implements RunnerPlugin {
                 .orElse(defaultTimeout(effectiveContext));
 
         InferenceRequest providerRequest = toProviderRequest(inferenceRequest, parameters, timeout, request);
-        LiteRTEngine provider = new LiteRTEngine(providerConfig(request, effectiveContext, timeout));
+        LiteRTEngine current = provider;
+        if (current == null) {
+            return failed("LiteRT provider is not initialized");
+        }
         try {
-            provider.initialize();
-            InferenceResponse response = provider.infer(providerRequest).await().atMost(timeout);
+            InferenceResponse response = current.infer(providerRequest).await().atMost(timeout);
             Map<String, Object> resultMetadata = new LinkedHashMap<>(metadata());
             resultMetadata.put("request_id", response.getRequestId());
             resultMetadata.put("model", response.getModel());
@@ -244,8 +263,6 @@ public class LiteRTRunnerPlugin implements RunnerPlugin {
             return (RunnerResult<T>) RunnerResult.success(response, resultMetadata);
         } catch (Exception e) {
             return failed("LiteRT inference failed: " + rootMessage(e));
-        } finally {
-            provider.shutdown();
         }
     }
 
@@ -298,88 +315,77 @@ public class LiteRTRunnerPlugin implements RunnerPlugin {
         return builder.build();
     }
 
-    private LiteRTProviderConfig providerConfig(RunnerRequest request, RunnerContext context, Duration timeout) {
-        RunnerConfig runnerConfig = context.getConfig() != null ? context.getConfig()
-                : (config != null ? config : RunnerConfig.defaultConfig());
-        String modelBasePath = firstString(request, context, "model_base_path", "modelBasePath")
+    private LiteRTProviderConfig providerConfig(RunnerContext context) {
+        RunnerContext effectiveContext = context != null ? context : RunnerContext.empty();
+        RunnerConfig runnerConfig = effectiveContext.getConfig() != null
+                ? effectiveContext.getConfig()
+                : RunnerConfig.defaultConfig();
+        Map<String, Object> values = effectiveContext.getParameters() != null
+                ? effectiveContext.getParameters()
+                : Map.of();
+
+        String modelBasePath = contextString(values, "model_base_path", "modelBasePath")
                 .orElse(Path.of(System.getProperty("user.home"), ".aqli", "models", "litert").toString());
-        int threads = intParam(request, context, "threads")
-                .orElse(Math.max(1, runnerConfig.threads()));
-        boolean gpuEnabled = boolParam(request, context, "gpu_enabled", "use_gpu", "gpu")
-                .orElse(false);
-        boolean autoMetalEnabled = boolParam(request, context, "auto_metal", "gpu_auto_metal")
-                .orElse(true);
-        boolean npuEnabled = boolParam(request, context, "npu_enabled", "use_npu", "npu")
-                .orElse(false);
-        String gpuBackend = firstString(request, context, "gpu_backend", "gpuBackend").orElse("auto");
-        String npuType = firstString(request, context, "npu_type", "npuType").orElse("auto");
+        int threads = contextInteger(values, "threads").orElse(Math.max(1, runnerConfig.threads()));
+        boolean gpuEnabled = contextBoolean(values, "gpu_enabled", "use_gpu", "gpu").orElse(false);
+        boolean autoMetalEnabled = contextBoolean(values, "auto_metal", "gpu_auto_metal").orElse(true);
+        boolean npuEnabled = contextBoolean(values, "npu_enabled", "use_npu", "npu").orElse(false);
+        String gpuBackend = contextString(values, "gpu_backend", "gpuBackend").orElse("auto");
+        String npuType = contextString(values, "npu_type", "npuType").orElse("auto");
+        Duration defaultTimeout = contextDuration(values, "timeout", "timeout_seconds")
+                .orElse(Duration.ofSeconds(30));
 
         return new LiteRTProviderConfig() {
-            @Override
-            public boolean enabled() {
-                return true;
-            }
-
-            @Override
-            public String modelBasePath() {
-                return modelBasePath;
-            }
-
-            @Override
-            public int threads() {
-                return threads;
-            }
-
-            @Override
-            public boolean gpuEnabled() {
-                return gpuEnabled;
-            }
-
-            @Override
-            public boolean autoMetalEnabled() {
-                return autoMetalEnabled;
-            }
-
-            @Override
-            public boolean npuEnabled() {
-                return npuEnabled;
-            }
-
-            @Override
-            public String gpuBackend() {
-                return gpuBackend;
-            }
-
-            @Override
-            public String npuType() {
-                return npuType;
-            }
-
-            @Override
-            public Duration defaultTimeout() {
-                return timeout;
-            }
-
+            @Override public boolean enabled() { return true; }
+            @Override public String modelBasePath() { return modelBasePath; }
+            @Override public int threads() { return threads; }
+            @Override public boolean gpuEnabled() { return gpuEnabled; }
+            @Override public boolean autoMetalEnabled() { return autoMetalEnabled; }
+            @Override public boolean npuEnabled() { return npuEnabled; }
+            @Override public String gpuBackend() { return gpuBackend; }
+            @Override public String npuType() { return npuType; }
+            @Override public Duration defaultTimeout() { return defaultTimeout; }
             @Override
             public SessionConfig session() {
                 return new SessionConfig() {
-                    @Override
-                    public int maxPerTenant() {
-                        return 2;
-                    }
-
-                    @Override
-                    public int idleTimeoutSeconds() {
-                        return 300;
-                    }
-
-                    @Override
-                    public int maxTotal() {
-                        return 8;
-                    }
+                    @Override public int maxPerTenant() { return 2; }
+                    @Override public int idleTimeoutSeconds() { return 300; }
+                    @Override public int maxTotal() { return 8; }
                 };
             }
         };
+    }
+
+    private Optional<String> contextString(Map<String, Object> values, String... keys) {
+        for (String key : keys) {
+            Optional<String> value = valueAsString(values.get(key));
+            if (value.isPresent()) return value;
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Integer> contextInteger(Map<String, Object> values, String... keys) {
+        for (String key : keys) {
+            Optional<Integer> value = valueAsInteger(values.get(key));
+            if (value.isPresent()) return value;
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Boolean> contextBoolean(Map<String, Object> values, String... keys) {
+        for (String key : keys) {
+            Optional<Boolean> value = valueAsBoolean(values.get(key));
+            if (value.isPresent()) return value;
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Duration> contextDuration(Map<String, Object> values, String... keys) {
+        for (String key : keys) {
+            Optional<Duration> value = valueAsDuration(values.get(key));
+            if (value.isPresent()) return value;
+        }
+        return Optional.empty();
     }
 
     private Optional<String> firstString(RunnerRequest request, RunnerContext context, String... keys) {
