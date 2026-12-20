@@ -216,15 +216,18 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                     0);
 
             Path modelPath = resolveModelPath(request.getModel(), request);
-            boolean gpuEnabled = config != null && LiteRTDeviceSupport.effectiveGpuEnabled(config);
-            String gpuBackend = config != null ? LiteRTDeviceSupport.resolveGpuBackend(config) : "auto";
+            boolean gpuEnabled = requestBoolean(request, config != null && LiteRTDeviceSupport.effectiveGpuEnabled(config),
+                    "gpu_enabled", "use_gpu", "gpu");
+            String gpuBackend = requestString(request,
+                    config != null ? LiteRTDeviceSupport.resolveGpuBackend(config) : "auto",
+                    "gpu_backend", "gpuBackend");
 
             LiteRTRunnerConfig runnerConfig = new LiteRTRunnerConfig(
-                    config != null ? config.threads() : 4,
+                    requestInteger(request, config != null ? config.threads() : 4, "threads"),
                     gpuEnabled,
-                    config != null && config.npuEnabled(),
+                    requestBoolean(request, config != null && config.npuEnabled(), "npu_enabled", "use_npu", "npu"),
                     gpuBackend,
-                    config != null ? config.npuType() : "auto");
+                    requestString(request, config != null ? config.npuType() : "auto", "npu_type", "npuType"));
 
             LiteRTSessionManager.SessionContext sessionContext = null;
             Instant sessionAcquireStart = Instant.now();
@@ -278,6 +281,42 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                 }
             }
         });
+    }
+
+    private static Map<String, Object> requestParameters(InferenceRequest request) {
+        return request == null || request.getParameters() == null ? Map.of() : request.getParameters();
+    }
+
+    private static boolean requestBoolean(InferenceRequest request, boolean fallback, String... keys) {
+        Map<String, Object> parameters = requestParameters(request);
+        for (String key : keys) {
+            Object value = parameters.get(key);
+            if (value instanceof Boolean bool) return bool;
+            if (value instanceof String text && !text.isBlank()) return Boolean.parseBoolean(text.trim());
+        }
+        return fallback;
+    }
+
+    private static int requestInteger(InferenceRequest request, int fallback, String... keys) {
+        Map<String, Object> parameters = requestParameters(request);
+        for (String key : keys) {
+            Object value = parameters.get(key);
+            if (value instanceof Number number) return Math.max(1, number.intValue());
+            if (value instanceof String text) {
+                try { return Math.max(1, Integer.parseInt(text.trim())); }
+                catch (NumberFormatException ignored) { /* use the configured default */ }
+            }
+        }
+        return fallback;
+    }
+
+    private static String requestString(InferenceRequest request, String fallback, String... keys) {
+        Map<String, Object> parameters = requestParameters(request);
+        for (String key : keys) {
+            Object value = parameters.get(key);
+            if (value != null && !value.toString().isBlank()) return value.toString().trim();
+        }
+        return fallback;
     }
 
     private String resolveTenantId(InferenceRequest request) {
@@ -423,15 +462,18 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
 
             String tenantId = resolveTenantId(request);
             Path modelPath = resolveModelPath(request.getModel(), request);
-            boolean gpuEnabled = config != null && LiteRTDeviceSupport.effectiveGpuEnabled(config);
-            String gpuBackend = config != null ? LiteRTDeviceSupport.resolveGpuBackend(config) : "auto";
+            boolean gpuEnabled = requestBoolean(request, config != null && LiteRTDeviceSupport.effectiveGpuEnabled(config),
+                    "gpu_enabled", "use_gpu", "gpu");
+            String gpuBackend = requestString(request,
+                    config != null ? LiteRTDeviceSupport.resolveGpuBackend(config) : "auto",
+                    "gpu_backend", "gpuBackend");
 
             LiteRTRunnerConfig runnerConfig = new LiteRTRunnerConfig(
-                    config != null ? config.threads() : 4,
+                    requestInteger(request, config != null ? config.threads() : 4, "threads"),
                     gpuEnabled,
-                    config != null && config.npuEnabled(),
+                    requestBoolean(request, config != null && config.npuEnabled(), "npu_enabled", "use_npu", "npu"),
                     gpuBackend,
-                    config != null ? config.npuType() : "auto");
+                    requestString(request, config != null ? config.npuType() : "auto", "npu_type", "npuType"));
 
             LiteRTSessionManager.SessionContext sessionContext = null;
             Instant started = Instant.now();
