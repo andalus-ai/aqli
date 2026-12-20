@@ -59,7 +59,7 @@ final class ModelFormatResolver {
         if (pathOrReference == null || pathOrReference.isBlank()) {
             return null;
         }
-        String normalized = pathOrReference.replace('\\\\', '/');
+        String normalized = pathOrReference.replace((char) 92, '/');
         String format;
         try {
             format = formatForPath(Path.of(normalized));
