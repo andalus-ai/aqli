@@ -8,7 +8,6 @@ import com.google.ai.edge.litertlm.Engine;
 import com.google.ai.edge.litertlm.EngineConfig;
 import com.google.ai.edge.litertlm.ExperimentalFlags;
 import com.google.ai.edge.litertlm.LogSeverity;
-import com.google.ai.edge.litertlm.MessageCallback;
 import com.google.ai.edge.litertlm.SamplerConfig;
 import tech.kayys.aqli.spi.Message;
 import tech.kayys.aqli.spi.inference.InferenceRequest;
@@ -21,10 +20,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -266,103 +262,35 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
             int maxTokens,
             Consumer<String> tokenCallback,
             BooleanSupplier cancelled) throws InterruptedException {
-        CountDownLatch done = new CountDownLatch(1);
-        AtomicReference<Throwable> error = new AtomicReference<>();
-        AtomicBoolean cancellationRequested = new AtomicBoolean();
         AtomicBoolean cancelledForLimit = new AtomicBoolean();
         StringBuilder accumulated = new StringBuilder();
         StringBuilder emitted = new StringBuilder();
         ApproximateTokenStreamLimiter approximateLimiter = tokenizer == null
                 ? new ApproximateTokenStreamLimiter(maxTokens) : null;
 
-        // A strong local reference is retained until the terminal callback or bounded cancellation drain.
-        MessageCallback callback = new MessageCallback() {
-            @Override
-            public void onMessage(com.google.ai.edge.litertlm.Message message) {
-                if (cancellationRequested.get() || cancelled.getAsBoolean()) {
-                    requestCancellation(conversation, cancellationRequested, error, done);
-                    return;
-                }
-                try {
-                    String chunk = message == null ? "" : message.toString();
-                    emitLimitedChunk(conversation, chunk, maxTokens, accumulated, emitted,
-                            approximateLimiter, cancelledForLimit, cancellationRequested, error, done, tokenCallback);
-                } catch (Throwable callbackFailure) {
-                    error.compareAndSet(null, callbackFailure);
-                    requestCancellation(conversation, cancellationRequested, error, done);
-                }
-            }
-
-            @Override
-            public void onDone() {
-                done.countDown();
-            }
-
-            @Override
-            public void onError(Throwable throwable) {
-                if (!cancellationRequested.get() && throwable != null) {
-                    error.compareAndSet(null, throwable);
-                }
-                done.countDown();
-            }
-        };
-
-        if (cancelled.getAsBoolean()) {
-            return;
-        }
-        conversation.sendMessageStream(
+        LiteRTStreamLifecycle.execute(
+                conversation,
                 Contents.Companion.of(promptForModel(prompt)),
-                callback,
-                Map.of(),
-                null,
-                null,
-                null,
-                maxTokens);
-
-        long deadline = System.nanoTime() + timeout().toNanos();
-        try {
-            while (!done.await(50, TimeUnit.MILLISECONDS)) {
-                if (cancelled.getAsBoolean()) {
-                    requestCancellation(conversation, cancellationRequested, error, done);
-                }
-                if (System.nanoTime() >= deadline) {
-                    IllegalStateException timeoutFailure = new IllegalStateException(
-                            "official LiteRT-LM JVM bridge timed out after " + timeout().toSeconds() + "s");
-                    requestCancellation(conversation, cancellationRequested, error, done);
-                    awaitCancellationDrain(done, timeoutFailure);
-                    throw timeoutFailure;
-                }
-            }
-        } catch (InterruptedException interrupted) {
-            requestCancellation(conversation, cancellationRequested, error, done);
-            try {
-                done.await(2, TimeUnit.SECONDS);
-            } catch (InterruptedException drainInterrupted) {
-                interrupted.addSuppressed(drainInterrupted);
-            }
-            Thread.currentThread().interrupt();
-            throw interrupted;
-        }
-
-        Throwable failure = error.get();
-        if (failure != null && !cancelledForLimit.get() && !cancelled.getAsBoolean()) {
-            throw new IllegalStateException(rootMessage(failure), failure);
-        }
+                maxTokens,
+                timeout(),
+                "official LiteRT-LM JVM bridge timed out after " + timeout().toSeconds() + "s",
+                () -> cancelled.getAsBoolean() || cancelledForLimit.get(),
+                message -> {
+                    String chunk = message == null ? "" : message.toString();
+                    emitLimitedChunk(chunk, maxTokens, accumulated, emitted,
+                            approximateLimiter, cancelledForLimit, tokenCallback);
+                });
     }
 
     private void emitLimitedChunk(
-            Conversation conversation,
             String chunk,
             int maxTokens,
             StringBuilder accumulated,
             StringBuilder emitted,
             ApproximateTokenStreamLimiter approximateLimiter,
             AtomicBoolean cancelledForLimit,
-            AtomicBoolean cancellationRequested,
-            AtomicReference<Throwable> error,
-            CountDownLatch done,
             Consumer<String> tokenCallback) {
-        if (chunk == null || chunk.isEmpty() || cancelledForLimit.get() || cancellationRequested.get()) {
+        if (chunk == null || chunk.isEmpty() || cancelledForLimit.get()) {
             return;
         }
         if (approximateLimiter != null) {
@@ -372,7 +300,6 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
             }
             if (approximateLimiter.atLimit()) {
                 cancelledForLimit.set(true);
-                requestCancellation(conversation, cancellationRequested, error, done);
             }
             return;
         }
@@ -388,37 +315,6 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
         }
         if (atMaxTokens(accumulated.toString(), maxTokens)) {
             cancelledForLimit.set(true);
-            requestCancellation(conversation, cancellationRequested, error, done);
-        }
-    }
-
-    private static void requestCancellation(
-            Conversation conversation,
-            AtomicBoolean cancellationRequested,
-            AtomicReference<Throwable> error,
-            CountDownLatch done) {
-        if (!cancellationRequested.compareAndSet(false, true)) {
-            return;
-        }
-        try {
-            conversation.cancelProcess();
-        } catch (Throwable cancellationFailure) {
-            error.compareAndSet(null, cancellationFailure);
-            done.countDown();
-        }
-    }
-
-    private static void awaitCancellationDrain(CountDownLatch done, Throwable primaryFailure)
-            throws InterruptedException {
-        try {
-            if (!done.await(2, TimeUnit.SECONDS)) {
-                primaryFailure.addSuppressed(new IllegalStateException(
-                        "LiteRT-LM did not report a terminal callback within the cancellation drain window"));
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            primaryFailure.addSuppressed(interrupted);
-            throw interrupted;
         }
     }
 
