@@ -90,6 +90,9 @@ public class LiteRTInferenceRunner implements AutoCloseable {
     private boolean preferCompanionSafetensorFallback;
     private String strictLiteRtFailureReason;
 
+    private volatile LiteRTExecutionStatus executionStatus = LiteRTExecutionStatus.notInitialized(
+            useGpu ? "GPU" : "CPU");
+
     // Session-pool runners are created on one worker and may be reused on another.
     // A shared arena is required for cross-thread access and deterministic shutdown.
     private final Arena arena = Arena.ofShared();
@@ -231,6 +234,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
         log.info("Detected LiteRT-LM container. Initializing native LiteRT-LM signature fallback.");
         this.gemmaNativeRunner = new LiteRTGemmaNativeRunner(bindings, runtimeModelPath, tokenizer(), useGpu);
         this.gemmaNativeRunner.initialize();
+        executionStatus = LiteRTExecutionStatus.initialized(
+                useGpu ? "GPU" : "CPU", "native-litertlm-signature", null);
     }
 
     private boolean tryInitializeOfficialJvmBridge(Path runtimeModelPath) {
@@ -246,6 +251,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
         try {
             this.officialJvmLmBridge = new LiteRTLmJvmBridge(runtimeModelPath, tokenizer, useGpu, numThreads);
             this.officialJvmLmBridge.initialize();
+            executionStatus = LiteRTExecutionStatus.initialized(
+                    useGpu ? "GPU" : "CPU", "official-litertlm-jvm", null);
             return true;
         } catch (Exception gpuFailure) {
             closeOfficialJvmBridge();
@@ -255,6 +262,10 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 try {
                     this.officialJvmLmBridge = new LiteRTLmJvmBridge(runtimeModelPath, tokenizer, false, numThreads);
                     this.officialJvmLmBridge.initialize();
+                    executionStatus = LiteRTExecutionStatus.initialized(
+                            "CPU", "official-litertlm-jvm",
+                            "Requested GPU backend failed initialization; CPU retry succeeded: "
+                                    + gpuFailure.getMessage());
                     return true;
                 } catch (Exception cpuFailure) {
                     closeOfficialJvmBridge();
@@ -267,6 +278,15 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                     gpuFailure.getMessage());
             return false;
         }
+    }
+
+    /**
+     * Returns the last initialization outcome. The selected backend is the backend
+     * whose engine initialization succeeded; it is not proof of the accelerator
+     * actually used by native kernels, which LiteRT-LM does not expose here.
+     */
+    public LiteRTExecutionStatus executionStatus() {
+        return executionStatus;
     }
 
     private LiteRTTokenizer tokenizer() {
