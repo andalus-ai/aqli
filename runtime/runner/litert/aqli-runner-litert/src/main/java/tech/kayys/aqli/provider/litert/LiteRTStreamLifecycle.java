@@ -116,11 +116,14 @@ public final class LiteRTStreamLifecycle {
         }
 
         Throwable cancellationProblem = cancellationFailure.get();
+        Throwable failure = callbackFailure.get();
         if (cancellationProblem != null) {
+            if (failure != null && failure != cancellationProblem) {
+                cancellationProblem.addSuppressed(failure);
+            }
             throw new IllegalStateException("LiteRT-LM cancellation failed", cancellationProblem);
         }
-        Throwable failure = callbackFailure.get();
-        if (failure != null && !isStopRequested(stopRequested)) {
+        if (failure != null) {
             throw new IllegalStateException("LiteRT-LM stream callback failed", failure);
         }
     }
