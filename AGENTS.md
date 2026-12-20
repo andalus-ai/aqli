@@ -187,8 +187,6 @@ Apply SOLID as practical design guidance, not as a requirement to create an inte
 - Avoid god classes, god packages, generic dumping grounds, and deeply nested implementation types that make ownership hard to discover.
 - Organize packages primarily around capability and domain responsibility. Use subpackages for meaningful internal boundaries; do not create a new package or Gradle module for every class.
 
-<<<<<<< HEAD
-=======
 ### God-class and god-file prevention
 
 - Do not add new responsibilities to an existing class or file that already coordinates unrelated workflows. If a change touches a known oversized or mixed-responsibility area identified in `docs/architecture/CODEBASE_QUALITY_AUDIT.md`, prefer extracting the specific cohesive behavior behind an owner-defined boundary rather than extending the hotspot.
@@ -198,8 +196,6 @@ Apply SOLID as practical design guidance, not as a requirement to create an inte
 - Before adding substantial behavior to a class, identify its existing reasons to change and the new reason being introduced. If those responsibilities vary independently, extract or delegate the new behavior instead of making the class a broader coordinator.
 - Treat an unresolved god class/file as an architectural risk, not permission to create another one nearby. New work must not increase its responsibility count or deepen its coupling; unrelated refactoring of the hotspot should remain a separate, reviewable change.
 - In code review, request a decomposition plan when a change materially expands a class/file that already has multiple independent responsibilities. The plan must identify the target owner, dependency direction, compatibility path, and focused tests; do not require a broad rewrite as a prerequisite for an unrelated fix.
-
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 ### SOLID, abstraction, and dependency direction
 
 - **SRP:** separate policies and lifecycle responsibilities that change for different reasons.
@@ -259,8 +255,6 @@ Before completing a structural refactor, verify:
 
 Before cross-cutting cleanup, consult [the codebase quality audit](docs/architecture/CODEBASE_QUALITY_AUDIT.md) and the existing ownership/migration plans in `docs/architecture/`. Extend the owning plan instead of creating competing inventories or parallel migration roadmaps.
 
-<<<<<<< HEAD
-=======
 
 
 ## Andalus model-orchestration boundary
@@ -277,4 +271,3 @@ The approved cross-project boundary is documented in `docs/architecture/ANDALUS_
 - Reuse Aljabr's canonical engine-neutral inference and compute contracts. AQLI owns serving lifecycle/policy; Aljabr owns reusable tensor, numerical, model and compute primitives. Do not duplicate Aljabr contracts.
 - Keep the Andalus-facing adapter thin and outside AQLI implementation internals. Preserve authenticated tenant/security context; never trust caller-provided tenant identity.
 - Add contract tests for exact-model execution, capability mismatch, unavailable/unloaded models, admission rejection, cancellation, streaming, usage reporting, and no-silent-substitution behavior.
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
