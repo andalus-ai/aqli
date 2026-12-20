@@ -14,7 +14,7 @@ public final class LiteRTPromptNormalizer {
             "(?i)^(who|what|where|when|why|how|which|whom|whose|is|are|was|were|do|does|did|can|could|should|would|will|may|might)\\b.*[^.?!]$");
     public static final String SHORT_QUESTION_INSTRUCTION =
             "Answer directly and concisely in one or two sentences. Do not ask a clarification question. "
-                    + "If a term is ambiguous, answer the most common meaning first and mention common alternatives briefly.\\n"
+                    + "If a term is ambiguous, answer the most common meaning first and mention common alternatives briefly.\n"
                     + "Question: ";
 
     private LiteRTPromptNormalizer() {
