@@ -15,7 +15,7 @@ AQLI targets the callback-based `Conversation.sendMessageStream` API from LiteRT
 - On output-limit cancellation, call `cancelProcess()` and wait for the terminal callback before closing the conversation.
 - On timeout or interruption, request cancellation and allow a bounded callback-drain period before closing the conversation.
 - Restore the thread interrupt flag when interrupted.
-- Ignore cancellation errors after an intentional cancellation, but propagate callback/output failures.
+- Ignore native `onError` notifications caused by an intentional cancellation, but propagate callback/output and cancellation-operation failures.
 - Treat callback and cancellation completion as idempotent; never emit output after cancellation has been requested.
 
 ## Reflective runtime bridge
