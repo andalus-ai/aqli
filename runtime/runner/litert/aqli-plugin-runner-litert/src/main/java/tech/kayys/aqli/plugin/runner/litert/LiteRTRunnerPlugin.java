@@ -103,7 +103,7 @@ public class LiteRTRunnerPlugin implements RunnerPlugin {
     }
 
     @Override
-    public void initialize(RunnerContext context) throws RunnerException {
+    public synchronized void initialize(RunnerContext context) throws RunnerException {
         if (initialized) {
             throw new RunnerInitializationException("litert", "Already initialized");
         }
@@ -210,13 +210,15 @@ public class LiteRTRunnerPlugin implements RunnerPlugin {
     }
 
     @Override
-    public void shutdown() {
-        if (!initialized)
-            return;
-        initialized = false;
-        healthy = false;
+    public synchronized void shutdown() {
         LiteRTEngine current = provider;
         provider = null;
+        boolean wasInitialized = initialized;
+        initialized = false;
+        healthy = false;
+        if (current == null && !wasInitialized) {
+            return;
+        }
         if (current != null) {
             try {
                 current.shutdown();
