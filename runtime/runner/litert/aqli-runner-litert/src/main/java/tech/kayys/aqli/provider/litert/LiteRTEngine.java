@@ -374,7 +374,8 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                 if (asPath.isAbsolute() && Files.exists(asPath)) {
                     targetPath = asPath;
                 } else if (config != null) {
-                    Path basePath = Paths.get(config.modelBasePath());
+                    Path basePath = Paths.get(requestString(
+                            request, config.modelBasePath(), "model_base_path", "modelBasePath"));
                     Path modelDir = basePath.resolve(modelId);
 
                     if (Files.exists(modelDir)) {
@@ -398,7 +399,10 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
             return targetPath;
         } catch (Exception e) {
             LOG.warn("Error resolving model path for " + modelId, e);
-            return config != null ? Paths.get(config.modelBasePath()).resolve(modelId) : Paths.get(modelId);
+            return config != null
+                    ? Paths.get(requestString(request, config.modelBasePath(), "model_base_path", "modelBasePath"))
+                            .resolve(modelId)
+                    : Paths.get(modelId);
         }
     }
 
