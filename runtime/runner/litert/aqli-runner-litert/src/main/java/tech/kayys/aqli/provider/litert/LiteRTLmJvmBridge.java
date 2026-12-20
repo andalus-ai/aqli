@@ -235,7 +235,7 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
         try {
             candidate.initialize();
             engine = candidate;
-        } catch (Throwable failure) {
+        } catch (Exception | LinkageError failure) {
             try {
                 candidate.close();
             } catch (Throwable closeFailure) {
@@ -333,19 +333,29 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
                 null,
                 maxTokens);
 
-        long timeoutNanos = timeout().toNanos();
-        long deadline = System.nanoTime() + timeoutNanos;
-        while (!done.await(50, TimeUnit.MILLISECONDS)) {
-            if (cancelled.getAsBoolean()) {
-                requestCancellation(conversation, cancellationRequested, error, done);
+        long deadline = System.nanoTime() + timeout().toNanos();
+        try {
+            while (!done.await(50, TimeUnit.MILLISECONDS)) {
+                if (cancelled.getAsBoolean()) {
+                    requestCancellation(conversation, cancellationRequested, error, done);
+                }
+                if (System.nanoTime() >= deadline) {
+                    IllegalStateException timeoutFailure = new IllegalStateException(
+                            "official LiteRT-LM JVM bridge timed out after " + timeout().toSeconds() + "s");
+                    requestCancellation(conversation, cancellationRequested, error, done);
+                    awaitCancellationDrain(done, timeoutFailure);
+                    throw timeoutFailure;
+                }
             }
-            if (System.nanoTime() >= deadline) {
-                IllegalStateException timeoutFailure = new IllegalStateException(
-                        "official LiteRT-LM JVM bridge timed out after " + timeout().toSeconds() + "s");
-                requestCancellation(conversation, cancellationRequested, error, done);
-                awaitCancellationDrain(done, timeoutFailure);
-                throw timeoutFailure;
+        } catch (InterruptedException interrupted) {
+            requestCancellation(conversation, cancellationRequested, error, done);
+            try {
+                done.await(2, TimeUnit.SECONDS);
+            } catch (InterruptedException drainInterrupted) {
+                interrupted.addSuppressed(drainInterrupted);
             }
+            Thread.currentThread().interrupt();
+            throw interrupted;
         }
 
         Throwable failure = error.get();
