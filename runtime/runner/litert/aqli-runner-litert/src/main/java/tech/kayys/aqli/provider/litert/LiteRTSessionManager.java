@@ -117,16 +117,18 @@ public class LiteRTSessionManager {
     }
 
     private void evictIdleSessions() {
-        if (closed) {
-            return;
-        }
-        long threshold = System.currentTimeMillis() - (adaptiveIdleTimeoutSeconds() * 1000L);
-        synchronized (capacityLock) {
-            for (var entry : pools.entrySet()) {
-                SessionPool pool = entry.getValue();
-                pool.evictIdle(threshold);
-                if (pool.isDrained()) {
-                    pools.remove(entry.getKey(), pool);
+        synchronized (lifecycleLock) {
+            if (closed) {
+                return;
+            }
+            long threshold = System.currentTimeMillis() - (adaptiveIdleTimeoutSeconds() * 1000L);
+            synchronized (capacityLock) {
+                for (var entry : pools.entrySet()) {
+                    SessionPool pool = entry.getValue();
+                    pool.evictIdle(threshold);
+                    if (pool.isDrained()) {
+                        pools.remove(entry.getKey(), pool);
+                    }
                 }
             }
         }
