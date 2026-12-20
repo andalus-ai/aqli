@@ -23,16 +23,16 @@ The raw TFLite/FFM `CompiledModel` path remains separate for non-LiteRT-LM artif
 
 ## CLI path
 
-`LiteRTConversationExecutor` currently owns the CLI's typed conversation callback lifecycle. The runner bridge and CLI executor share the upstream API and lifecycle invariants, but retain separate request/config adapters until prompt normalization, sampler defaults, token accounting, timeout source, and backend diagnostics are represented by a common execution contract.
+`LiteRTStreamLifecycle` is the shared callback/drain coordinator used by both `LiteRTLmJvmBridge` and `LiteRTConversationExecutor`. It owns callback retention, terminal completion, cancellation, timeout, bounded draining, and callback/cancellation failure propagation. The two callers retain separate request/config adapters, prompt policy, sampler defaults, and token accounting.
 
 ## Remaining consolidation
 
-The next consolidation should extract the shared callback/drain state machine without coupling CLI output formatting to the runner. Keep these concerns separate:
+The shared callback/drain state machine is now extracted. Keep these concerns separate:
 - request-to-prompt normalization and message conversion,
 - sampler and conversation configuration,
 - provider selection and actual fallback reporting,
 - output token accounting,
-- callback lifecycle, cancellation, and timeout,
+- callback lifecycle, cancellation, and timeout (`LiteRTStreamLifecycle`),
 - CLI presentation and metrics.
 
 ## Validation gates
