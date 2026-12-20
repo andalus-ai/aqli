@@ -5,14 +5,13 @@ import org.jboss.logging.Logger;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Session Manager for LiteRT 2.0.
+ * Owns reusable LiteRT runner sessions.
  *
- * <p>Manages pools of LiteRT runners for efficient reuse.
- * This class has been decoupled from Micrometer and Jakarta CDI to support
- * standalone use cases (JBang/FFI).
+ * <p>Pool identity includes the normalized model path and execution configuration:
+ * a model ID alone is not sufficient to safely identify a native runner.</p>
  */
 @jakarta.enterprise.context.ApplicationScoped
 public class LiteRTSessionManager {
@@ -20,133 +19,151 @@ public class LiteRTSessionManager {
     private static final Logger LOG = Logger.getLogger(LiteRTSessionManager.class);
 
     private final Map<String, SessionPool> pools = new ConcurrentHashMap<>();
-        private final AtomicLong adaptiveIdleTimeoutSeconds = new AtomicLong(300);
-    
-        private ScheduledExecutorService evictor;
+    private final Object lifecycleLock = new Object();
+    private final Object capacityLock = new Object();
+
+    private volatile boolean closed;
+    private volatile ScheduledExecutorService evictor;
 
     @jakarta.inject.Inject
     LiteRTProviderConfig config;
-    
-    
-    /**
-     * Default constructor for CDI.
-     */
-    public LiteRTSessionManager() {}
 
-    /**
-     * Constructor for manual instantiation (Standalone/JBang).
-     */
-    public LiteRTSessionManager(LiteRTProviderConfig config) { this.config = config; }
+    public LiteRTSessionManager() {
+    }
 
-    
+    public LiteRTSessionManager(LiteRTProviderConfig config) {
+        this.config = config;
+    }
 
-    public SessionContext getSession(String tenantId, String modelId, Path modelPath, LiteRTRunnerConfig runnerConfig) {
+    public SessionContext getSession(
+            String tenantId, String modelId, Path modelPath, LiteRTRunnerConfig runnerConfig) {
         return getSession(tenantId, modelId, modelPath, runnerConfig, this::createRunner);
     }
 
-    SessionContext getSession(String tenantId, String modelId, Path modelPath, LiteRTRunnerConfig runnerConfig,
+    SessionContext getSession(
+            String tenantId,
+            String modelId,
+            Path modelPath,
+            LiteRTRunnerConfig runnerConfig,
             RunnerFactory runnerFactory) {
-        String key = poolKey(tenantId, modelId);
-        SessionPool pool = pools.computeIfAbsent(key, __ -> new SessionPool(key, tenantId, modelPath, runnerConfig));
-        return pool.acquire(runnerFactory);
+        synchronized (lifecycleLock) {
+            ensureOpen();
+            Path normalizedPath = modelPath == null ? null : modelPath.toAbsolutePath().normalize();
+            String key = poolKey(tenantId, modelId, normalizedPath, runnerConfig);
+            SessionPool pool = pools.computeIfAbsent(
+                    key, ignored -> new SessionPool(key, tenantId, normalizedPath, runnerConfig));
+            return pool.acquire(runnerFactory);
+        }
     }
 
     public void releaseSession(String tenantId, String modelId, SessionContext sessionContext) {
         if (sessionContext == null) {
             return;
         }
-        String key = poolKey(tenantId, modelId);
-        SessionPool pool = pools.get(key);
-        if (pool != null) {
-            pool.release(sessionContext);
-        } else {
-            closeRunner(sessionContext.runner());
+        SessionPool pool = pools.get(sessionContext.poolKey());
+        if (pool == null) {
+            closeContext(sessionContext);
+            return;
         }
+        pool.release(sessionContext);
     }
 
     public void startEvictor() {
-        if (evictor != null) {
-            return;
+        synchronized (lifecycleLock) {
+            ensureOpen();
+            if (evictor != null) {
+                return;
+            }
+            int idleTimeout = Math.max(1, config.session().idleTimeoutSeconds());
+            long intervalSeconds = Math.max(10, idleTimeout / 2L);
+            ScheduledExecutorService created = Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread thread = new Thread(r, "aqli-litert-session-evictor");
+                thread.setDaemon(true);
+                return thread;
+            });
+            created.scheduleAtFixedRate(
+                    this::evictIdleSessions, intervalSeconds, intervalSeconds, TimeUnit.SECONDS);
+            evictor = created;
+            LOG.info("LiteRT session evictor started");
         }
-        int idleTimeout = Math.max(1, config.session().idleTimeoutSeconds());
-        long intervalSeconds = Math.max(10, idleTimeout / 2L);
-        evictor = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "aqli-litert-session-evictor");
-            t.setDaemon(true);
-            return t;
-        });
-        evictor.scheduleAtFixedRate(this::evictIdleSessions, intervalSeconds, intervalSeconds, TimeUnit.SECONDS);
-        LOG.info("LiteRT session evictor started");
     }
 
+    /**
+     * Stops new acquisitions immediately. Idle runners are closed now; active
+     * leases are closed when their owners release them, avoiding native-resource
+     * destruction while inference is still executing.
+     */
     public void shutdown() {
-        if (evictor != null) {
-            evictor.shutdownNow();
+        synchronized (lifecycleLock) {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            ScheduledExecutorService currentEvictor = evictor;
             evictor = null;
+            if (currentEvictor != null) {
+                currentEvictor.shutdownNow();
+            }
+            synchronized (capacityLock) {
+                pools.values().forEach(SessionPool::shutdown);
+                pools.clear();
+            }
         }
-        pools.values().forEach(SessionPool::shutdown);
-        pools.clear();
         LOG.info("LiteRT session manager shutdown complete");
     }
 
-    int adaptiveIdleTimeoutSeconds() { return Math.max(1, config.session().idleTimeoutSeconds()); }
-
-    private void evictIdleSessions() {
-        long threshold = System.currentTimeMillis() - (adaptiveIdleTimeoutSeconds() * 1000L);
-        int evictedTotal = 0;
-        double utilization = (double) totalSessionCount() / Math.max(1, config.session().maxTotal());
-
-        for (var entry : pools.entrySet()) {
-            SessionPool pool = entry.getValue();
-            int evicted = pool.evictIdle(threshold);
-            evictedTotal += evicted;
-            if (pool.isDrained() && pools.remove(entry.getKey(), pool)) {
-                LOG.debugf("Removed drained LiteRT pool %s", entry.getKey());
-            }
-        }
-            }
-
-    private int evictIdleSessionsUnderPressure() {
-        long threshold = System.currentTimeMillis() - (Math.max(5, config.session().idleTimeoutSeconds() / 4) * 1000L);
-        int evictedTotal = 0;
-        for (var entry : pools.entrySet()) {
-            SessionPool pool = entry.getValue();
-            int evicted = pool.evictIdle(threshold);
-            evictedTotal += evicted;
-            if (pool.isDrained() && pools.remove(entry.getKey(), pool)) {
-                LOG.debugf("Removed drained LiteRT pool %s under pressure", entry.getKey());
-            }
-        }
-                return evictedTotal;
+    int adaptiveIdleTimeoutSeconds() {
+        return Math.max(1, config.session().idleTimeoutSeconds());
     }
 
-    
+    private void evictIdleSessions() {
+        if (closed) {
+            return;
+        }
+        long threshold = System.currentTimeMillis() - (adaptiveIdleTimeoutSeconds() * 1000L);
+        synchronized (capacityLock) {
+            for (var entry : pools.entrySet()) {
+                SessionPool pool = entry.getValue();
+                pool.evictIdle(threshold);
+                if (pool.isDrained()) {
+                    pools.remove(entry.getKey(), pool);
+                }
+            }
+        }
+    }
 
-    
-
-    
-
-    // ====================================================================
-    // TEST HELPERS (Package-Private)
-    // ====================================================================
-
-    
-
-    
+    private void evictIdleSessionsUnderPressure() {
+        long threshold = System.currentTimeMillis()
+                - (Math.max(5, config.session().idleTimeoutSeconds() / 4) * 1000L);
+        for (SessionPool pool : pools.values()) {
+            pool.evictIdle(threshold);
+        }
+    }
 
     private int totalSessionCount() {
         return pools.values().stream().mapToInt(SessionPool::totalCount).sum();
     }
 
-    private String poolKey(String tenantId, String modelId) {
-        String normalizedTenant = (tenantId == null || tenantId.isBlank()) ? "community" : tenantId;
-        return normalizedTenant + ":" + modelId;
+    private String poolKey(
+            String tenantId, String modelId, Path modelPath, LiteRTRunnerConfig runnerConfig) {
+        String normalizedTenant = tenantId == null || tenantId.isBlank() ? "community" : tenantId;
+        String normalizedModel = modelId == null || modelId.isBlank() ? "<unknown>" : modelId;
+        return normalizedTenant + "|" + normalizedModel + "|"
+                + (modelPath == null ? "" : modelPath) + "|"
+                + (runnerConfig == null ? LiteRTRunnerConfig.defaults() : runnerConfig);
     }
 
     private LiteRTCpuRunner createRunner(Path modelPath, LiteRTRunnerConfig runnerConfig) {
         LiteRTCpuRunner runner = new LiteRTCpuRunner();
         runner.initialize(modelPath, runnerConfig);
         return runner;
+    }
+
+    private void closeContext(SessionContext context) {
+        if (context == null || !context.markClosed()) {
+            return;
+        }
+        closeRunner(context.runner());
     }
 
     private void closeRunner(LiteRTCpuRunner runner) {
@@ -160,9 +177,14 @@ public class LiteRTSessionManager {
         }
     }
 
+    private void ensureOpen() {
+        if (closed) {
+            throw new IllegalStateException("LiteRT session manager has been shut down");
+        }
+    }
+
     public void registerAdaptiveMetrics(Object meterRegistry) {
-        // No-op: Decoupled from Micrometer to support standalone mode.
-        // If metrics are needed, use a wrapper/SPI bridge.
+        // Metrics are exposed through the provider's observability SPI.
     }
 
     interface RunnerFactory {
@@ -171,12 +193,13 @@ public class LiteRTSessionManager {
 
     public static final class SessionContext {
         private final LiteRTCpuRunner runner;
-        private final long acquiredAt;
+        private final String poolKey;
+        private final AtomicBoolean closed = new AtomicBoolean();
         private volatile long releasedAt;
 
-        SessionContext(LiteRTCpuRunner runner) {
+        SessionContext(LiteRTCpuRunner runner, String poolKey) {
             this.runner = runner;
-            this.acquiredAt = System.currentTimeMillis();
+            this.poolKey = poolKey;
         }
 
         public LiteRTCpuRunner runner() {
@@ -185,6 +208,14 @@ public class LiteRTSessionManager {
 
         public long releasedAt() {
             return releasedAt;
+        }
+
+        String poolKey() {
+            return poolKey;
+        }
+
+        boolean markClosed() {
+            return closed.compareAndSet(false, true);
         }
 
         void markReleased() {
@@ -200,12 +231,14 @@ public class LiteRTSessionManager {
         private final ConcurrentHashMap<SessionContext, Boolean> active = new ConcurrentHashMap<>();
         private final ConcurrentLinkedDeque<SessionContext> idle = new ConcurrentLinkedDeque<>();
         private final Semaphore permits;
+        private volatile boolean shuttingDown;
 
-        private SessionPool(String poolKey, String tenantId, Path modelPath, LiteRTRunnerConfig runnerConfig) {
+        private SessionPool(
+                String poolKey, String tenantId, Path modelPath, LiteRTRunnerConfig runnerConfig) {
             this.poolKey = poolKey;
             this.tenantId = tenantId;
             this.modelPath = modelPath;
-            this.runnerConfig = runnerConfig;
+            this.runnerConfig = runnerConfig == null ? LiteRTRunnerConfig.defaults() : runnerConfig;
             this.permits = new Semaphore(Math.max(1, config.session().maxPerTenant()), true);
         }
 
@@ -213,53 +246,73 @@ public class LiteRTSessionManager {
             long timeoutSeconds = Math.max(1L, config.defaultTimeout().toSeconds());
             try {
                 if (!permits.tryAcquire(timeoutSeconds, TimeUnit.SECONDS)) {
-                    throw new RuntimeException("LiteRT session pool exhausted for tenant '" + tenantId + "'");
+                    throw new IllegalStateException(
+                            "LiteRT session pool exhausted for tenant '" + tenantId + "'");
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new RuntimeException("Interrupted acquiring LiteRT session", e);
+                throw new IllegalStateException("Interrupted acquiring LiteRT session", e);
             }
 
+            boolean handedOff = false;
             try {
-                SessionContext reused = pollIdle();
-                if (reused != null) {
-                    active.put(reused, Boolean.TRUE);
-                    return reused;
-                }
-                if (totalSessionCount() >= Math.max(1, config.session().maxTotal())) {
-                    int reclaimed = evictIdleSessionsUnderPressure();
-                    if (totalSessionCount() >= Math.max(1, config.session().maxTotal())) {
-                        permits.release();
-                        throw new RuntimeException(
-                                "LiteRT global session pool exhausted (reclaimed=" + reclaimed + ")");
+                synchronized (capacityLock) {
+                    ensureOpen();
+                    if (shuttingDown) {
+                        throw new IllegalStateException("LiteRT session pool is shutting down");
                     }
+
+                    SessionContext reused = pollIdle();
+                    if (reused != null) {
+                        active.put(reused, Boolean.TRUE);
+                        handedOff = true;
+                        return reused;
+                    }
+
+                    int maxTotal = Math.max(1, config.session().maxTotal());
+                    if (totalSessionCount() >= maxTotal) {
+                        evictIdleSessionsUnderPressure();
+                    }
+                    if (totalSessionCount() >= maxTotal) {
+                        throw new IllegalStateException("LiteRT global session pool exhausted");
+                    }
+
+                    LiteRTCpuRunner runner = factory.create(modelPath, runnerConfig);
+                    if (runner == null) {
+                        throw new IllegalStateException("LiteRT runner factory returned null");
+                    }
+                    SessionContext created = new SessionContext(runner, poolKey);
+                    active.put(created, Boolean.TRUE);
+                    handedOff = true;
+                    return created;
                 }
-                SessionContext created = new SessionContext(factory.create(modelPath, runnerConfig));
-                active.put(created, Boolean.TRUE);
-                return created;
-            } catch (RuntimeException e) {
-                if (!(e.getMessage() != null && e.getMessage().startsWith("LiteRT global session pool"))) {
+            } finally {
+                if (!handedOff) {
                     permits.release();
                 }
-                throw e;
             }
         }
 
         void release(SessionContext sessionContext) {
-            active.remove(sessionContext);
+            if (!active.remove(sessionContext, Boolean.TRUE)) {
+                return;
+            }
             sessionContext.markReleased();
-            idle.addLast(sessionContext);
+            if (shuttingDown || closed) {
+                closeContext(sessionContext);
+            } else {
+                idle.addLast(sessionContext);
+            }
             permits.release();
         }
 
         int evictIdle(long idleThreshold) {
             int evicted = 0;
-            var iter = idle.iterator();
-            while (iter.hasNext()) {
-                SessionContext ctx = iter.next();
-                if (ctx.releasedAt() > 0 && ctx.releasedAt() < idleThreshold) {
-                    iter.remove();
-                    closeRunner(ctx.runner());
+            for (SessionContext context : idle) {
+                if (context.releasedAt() > 0
+                        && context.releasedAt() < idleThreshold
+                        && idle.remove(context)) {
+                    closeContext(context);
                     evicted++;
                 }
             }
@@ -267,12 +320,15 @@ public class LiteRTSessionManager {
         }
 
         SessionContext pollIdle() {
-            SessionContext ctx = idle.pollFirst();
-            if (ctx != null && !ctx.runner().health()) {
-                closeRunner(ctx.runner());
-                return pollIdle();
+            SessionContext context;
+            while ((context = idle.pollFirst()) != null) {
+                if (!context.runner().health()) {
+                    closeContext(context);
+                    continue;
+                }
+                return context;
             }
-            return ctx;
+            return null;
         }
 
         int totalCount() {
@@ -284,12 +340,12 @@ public class LiteRTSessionManager {
         }
 
         void shutdown() {
-            active.keySet().forEach(context -> closeRunner(context.runner()));
-            active.clear();
-            SessionContext ctx;
-            while ((ctx = idle.pollFirst()) != null) {
-                closeRunner(ctx.runner());
+            shuttingDown = true;
+            SessionContext context;
+            while ((context = idle.pollFirst()) != null) {
+                closeContext(context);
             }
+            // Active sessions are intentionally closed by release(), not here.
         }
     }
 }
