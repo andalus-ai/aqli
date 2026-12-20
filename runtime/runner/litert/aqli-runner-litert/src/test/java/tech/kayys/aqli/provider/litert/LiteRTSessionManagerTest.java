@@ -8,12 +8,85 @@ import java.nio.file.Path;
 import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LiteRTSessionManagerTest {
 
     @TempDir
     Path tempDir;
+
+    @Test
+    void separatesPoolsForDifferentModelPathsAndExecutionConfigurations() throws Exception {
+        LiteRTSessionManager manager = new LiteRTSessionManager(config(tempDir));
+        Path firstPath = tempDir.resolve("first.litertlm");
+        Path secondPath = tempDir.resolve("second.litertlm");
+        Files.writeString(firstPath, "first");
+        Files.writeString(secondPath, "second");
+
+        DummyRunner firstRunner = new DummyRunner();
+        DummyRunner secondRunner = new DummyRunner();
+        LiteRTSessionManager.SessionContext first = manager.getSession(
+                "tenant-a", "same-model-id", firstPath,
+                new LiteRTRunnerConfig(1, false, false, "auto", "auto"),
+                (ignoredPath, ignoredConfig) -> firstRunner);
+        LiteRTSessionManager.SessionContext second = manager.getSession(
+                "tenant-a", "same-model-id", secondPath,
+                new LiteRTRunnerConfig(2, true, false, "metal", "auto"),
+                (ignoredPath, ignoredConfig) -> secondRunner);
+
+        assertNotSame(first.runner(), second.runner());
+        manager.releaseSession("tenant-a", "same-model-id", first);
+        manager.releaseSession("tenant-a", "same-model-id", second);
+        manager.shutdown();
+    }
+
+    @Test
+    void duplicateReleaseDoesNotMakeOneNativeRunnerAvailableTwice() throws Exception {
+        LiteRTSessionManager manager = new LiteRTSessionManager(config(tempDir));
+        Path modelPath = tempDir.resolve("duplicate-release.litertlm");
+        Files.writeString(modelPath, "dummy");
+        LiteRTRunnerConfig runnerConfig = new LiteRTRunnerConfig(1, false, false, "auto", "auto");
+        DummyRunner firstRunner = new DummyRunner();
+
+        LiteRTSessionManager.SessionContext first = manager.getSession(
+                "tenant-a", "demo", modelPath, runnerConfig, (ignoredPath, ignoredConfig) -> firstRunner);
+        manager.releaseSession("tenant-a", "demo", first);
+        manager.releaseSession("tenant-a", "demo", first);
+
+        LiteRTSessionManager.SessionContext reused = manager.getSession(
+                "tenant-a", "demo", modelPath, runnerConfig, (ignoredPath, ignoredConfig) -> new DummyRunner());
+        LiteRTSessionManager.SessionContext distinct = manager.getSession(
+                "tenant-a", "demo", modelPath, runnerConfig, (ignoredPath, ignoredConfig) -> new DummyRunner());
+
+        assertNotSame(reused, distinct);
+        assertNotSame(reused.runner(), distinct.runner());
+
+        manager.releaseSession("tenant-a", "demo", reused);
+        manager.releaseSession("tenant-a", "demo", distinct);
+        manager.shutdown();
+    }
+
+    @Test
+    void shutdownDefersClosingActiveNativeRunnerUntilLeaseRelease() throws Exception {
+        LiteRTSessionManager manager = new LiteRTSessionManager(config(tempDir));
+        Path modelPath = tempDir.resolve("active-shutdown.litertlm");
+        Files.writeString(modelPath, "dummy");
+        DummyRunner runner = new DummyRunner();
+        LiteRTRunnerConfig runnerConfig = new LiteRTRunnerConfig(1, false, false, "auto", "auto");
+
+        LiteRTSessionManager.SessionContext active = manager.getSession(
+                "tenant-a", "demo", modelPath, runnerConfig, (ignoredPath, ignoredConfig) -> runner);
+
+        manager.shutdown();
+        assertTrue(runner.closed == 0, "active inference runner must not be closed by concurrent shutdown");
+        manager.releaseSession("tenant-a", "demo", active);
+        assertTrue(runner.closed == 1, "active runner must close after its lease is released");
+        assertThrows(IllegalStateException.class,
+                () -> manager.getSession("tenant-a", "demo", modelPath, runnerConfig,
+                        (ignoredPath, ignoredConfig) -> new DummyRunner()));
+    }
 
     @Test
     void acquiresAndReleasesSessionUsingPool() throws Exception {

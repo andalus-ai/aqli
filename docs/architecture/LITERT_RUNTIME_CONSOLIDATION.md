@@ -1,0 +1,57 @@
+# LiteRT runtime ownership and lifecycle
+
+This document records the current consolidation boundary for LiteRT in AQLI.
+
+## Module responsibilities
+
+### `:runner:litert:aqli-runner-litert` — canonical runtime implementation
+
+Owns:
+
+- LiteRT-LM JVM integration for `.litertlm` language-model artifacts.
+- Java FFM / native LiteRT execution for supported non-LLM `.tflite` and task artifacts.
+- Model-specific execution paths only where the generic runtime cannot provide equivalent behavior.
+- Runner/session lifecycle, pooling, timeout propagation, cancellation, diagnostics, and backend reporting.
+
+This is the source of truth for execution behavior. Do not add another LiteRT engine implementation in the facade or plugin-registration modules.
+
+### `:runner:litert:aqli-plugin-runner-litert` — runner SPI adapter
+
+Owns only the `RunnerPlugin` lifecycle and request/response adaptation.
+
+- Create one provider for the plugin lifecycle, not one provider per request.
+- Reuse the provider's session manager across requests.
+- Keep backend selection in plugin initialization configuration; request parameters may still carry request-specific model path, generation options, and timeout.
+- Shutdown the provider once when the plugin is shut down.
+
+### `:runner:litert:aqli-litert-core` — compatibility SDK facade
+
+This module currently exposes the older `LiteRTSdk` and `LiteRTInferenceEngine` API. Keep it as a compatibility facade while consumers are migrated. It must delegate to the canonical runtime and must not own a parallel native execution policy, session pool, or backend selector.
+
+Do not remove this module until downstream consumers and published API compatibility have been audited.
+
+## Runtime lifecycle invariants
+
+1. A session pool key identifies the tenant, model ID, normalized model path, and complete runner configuration. Reusing a model ID with a different artifact or backend configuration must not reuse an old native runner.
+2. A session context is an exclusive lease. A runner may be active for at most one inference at a time.
+3. Releasing a lease more than once is a no-op after the first release. It must not duplicate an idle entry or over-release a semaphore.
+4. Pool shutdown rejects new leases, closes idle runners immediately, and defers closing active runners until their leases are released.
+5. Pooled FFM resources must be accessible from worker threads other than the thread that created the runner. Use a shared arena for that lifecycle.
+6. Provider initialization failures are fatal for that operation. Do not log and continue with an uninitialized provider.
+7. Per-request timeouts must be preserved when adapting requests into the native runner.
+8. Backend metadata must distinguish requested, selected, and actually executed providers. A requested GPU/NPU backend is not proof that inference ran there.
+
+## Execution paths
+
+- `.litertlm` LLM artifacts: prefer Google's official LiteRT-LM JVM runtime when present and successfully initialized.
+- `.tflite`, `.task`, and other supported non-LLM artifacts: use the Java FFM / CompiledModel path.
+- Gemma-specific paths remain only when correctness or measured performance demonstrates a necessary capability gap. They must not become a second general-purpose LiteRT-LM runtime.
+- Python is not an AQLI inference fallback.
+
+## Remaining consolidation work
+
+- Replace the reflective LiteRT-LM bridge with the typed JVM API where Java interop and supported artifact packaging are verified.
+- Unify the callback/streaming implementation; avoid parallel implementations with different cancellation semantics.
+- Expose actual provider selection and fallback reason from the runtime.
+- Audit `aqli-litert-core` consumers and reduce it to a compatibility facade.
+- Add integration coverage using a real `.litertlm` artifact on CPU and Apple Metal before declaring Gemma 4 support production-ready.

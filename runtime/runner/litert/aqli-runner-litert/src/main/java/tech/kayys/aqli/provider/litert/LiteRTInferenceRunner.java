@@ -90,7 +90,9 @@ public class LiteRTInferenceRunner implements AutoCloseable {
     private boolean preferCompanionSafetensorFallback;
     private String strictLiteRtFailureReason;
 
-    private final Arena arena = Arena.ofConfined();
+    // Session-pool runners are created on one worker and may be reused on another.
+    // A shared arena is required for cross-thread access and deterministic shutdown.
+    private final Arena arena = Arena.ofShared();
 
     private int maxSeqLen = 2048;
 
