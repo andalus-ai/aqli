@@ -17,8 +17,8 @@ import java.util.function.Consumer;
  * Owns the lifecycle of one official LiteRT-LM conversation.
  *
  * <p>Callers supply prompt policy, sampling parameters, timeout, token limit,
- * and output handling. This class owns conversation creation, asynchronous
- * message completion, cancellation, error propagation, and cleanup.</p>
+ * and output handling. This class owns conversation creation and output accounting;
+ * {@link LiteRTStreamLifecycle} owns callback completion, cancellation, and cleanup.</p>
  */
 public final class LiteRTConversationExecutor {
     private LiteRTConversationExecutor() {
