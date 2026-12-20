@@ -27,7 +27,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 
 /**
  * Typed adapter for Google's official LiteRT-LM JVM engine.
@@ -48,13 +47,6 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
     static final String ENABLE_SPECULATIVE_DECODING_PROPERTY =
             "aqli.litert.lm_jvm_bridge.enable_speculative_decoding";
     private static final int DEFAULT_GEMMA4_MAX_NUM_TOKENS = 2048;
-    private static final Pattern BARE_QUESTION_PATTERN = Pattern.compile(
-            "(?i)^(who|what|where|when|why|how|which|whom|whose|is|are|was|were|do|does|did|can|could|should|would|will|may|might)\\b.*[^.?!]$");
-    private static final String SHORT_QUESTION_INSTRUCTION =
-            "Answer directly and concisely in one or two sentences. Do not ask a clarification question. "
-                    + "If a term is ambiguous, answer the most common meaning first and mention common alternatives briefly.\\n"
-                    + "Question: ";
-
     private static final org.slf4j.Logger log =
             org.slf4j.LoggerFactory.getLogger(LiteRTLmJvmBridge.class);
 
@@ -99,15 +91,9 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
     }
 
     static String promptForModel(String prompt) {
-        if (prompt == null || !shortQuestionNormalizationEnabled()) {
-            return prompt == null ? "" : prompt;
-        }
-        String stripped = prompt.strip();
-        if (stripped.isEmpty() || !BARE_QUESTION_PATTERN.matcher(stripped).matches()) {
-            return prompt;
-        }
-        return SHORT_QUESTION_INSTRUCTION + Character.toUpperCase(stripped.charAt(0))
-                + stripped.substring(1) + "?";
+        return LiteRTPromptNormalizer.normalize(
+                prompt == null ? "" : prompt,
+                shortQuestionNormalizationEnabled());
     }
 
     static boolean shortQuestionNormalizationEnabled() {
