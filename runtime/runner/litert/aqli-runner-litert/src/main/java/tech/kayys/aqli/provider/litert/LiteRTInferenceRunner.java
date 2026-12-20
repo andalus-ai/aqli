@@ -240,7 +240,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
         if (!LiteRTLmJvmBridge.available()) {
             log.warn("Official LiteRT-LM JVM engine is not on the runtime classpath; "
                     + "falling back to other LiteRT-LM paths. The installed Gradle build should include "
-                    + "com.google.ai.edge.litertlm:litertlm-jvm:0.20.2 from Google Maven.");
+                    + "com.google.ai.edge.litertlm:litertlm-jvm:0.21.0 from Google Maven.");
             return false;
         }
         try {

@@ -1,42 +1,44 @@
 # LiteRT-LM streaming contract
 
-This document defines the callback lifecycle for AQLI's official LiteRT-LM JVM integration.
+This document defines the runtime and CLI callback lifecycle for AQLI's official LiteRT-LM JVM integration.
 
 ## API baseline
 
-AQLI targets the callback-based `Conversation.sendMessageStream` API from LiteRT-LM 0.21.0. Do not add new calls to the deprecated `sendMessageAsync` method.
+AQLI targets the callback-based `Conversation.sendMessageStream` API from LiteRT-LM 0.21.0. New execution code must use the typed JVM API; do not add reflection-based invocation or calls to deprecated `sendMessageAsync`.
 
-## Typed JVM executor
+## Runtime bridge
 
-`LiteRTConversationExecutor` is the typed JVM path used by the CLI.
+`LiteRTLmJvmBridge` is the canonical official LiteRT-LM execution adapter used by the AQLI runner.
 
-- Keep a strong reference to the callback until `onDone` or `onError` reports terminal completion.
-- Use the native `maxOutputToken` parameter and retain AQLI's output limiter as an emission guard.
+- Use typed `Engine`, `EngineConfig`, `Backend`, `Conversation`, and `MessageCallback` APIs.
+- Keep a strong callback reference through terminal completion.
+- Use LiteRT-LM's native `maxOutputToken` parameter and retain AQLI's tokenizer-aware or approximate output limiter as an emission guard.
 - On output-limit cancellation, call `cancelProcess()` and wait for the terminal callback before closing the conversation.
-- On timeout or interruption, request cancellation and allow a bounded callback-drain period before closing the conversation.
+- On request cancellation, timeout, or interruption, request cancellation and allow a bounded callback-drain period before conversation cleanup.
 - Restore the thread interrupt flag when interrupted.
-- Ignore native `onError` notifications caused by an intentional cancellation, but propagate callback/output and cancellation-operation failures.
-- Treat callback and cancellation completion as idempotent; never emit output after cancellation has been requested.
+- Propagate callback/output failures; do not treat intentional cancellation as a generation failure.
+- Keep the Gemma 4 max-context and speculative-decoding policies at the engine configuration boundary.
 
-## Reflective runtime bridge
+The raw TFLite/FFM `CompiledModel` path remains separate for non-LiteRT-LM artifacts. It must not be used as an implicit fallback for an initialized `.litertlm` engine unless the runtime policy explicitly permits that behavior.
 
-`LiteRTLmJvmBridge` remains the runtime fallback path for now. It already prefers `sendMessageStream` and retains a legacy reflective fallback for older runtimes.
+## CLI path
 
-Do not remove the reflective bridge or route it through the CLI executor until the runtime and CLI have a single shared generation contract for:
-- prompt normalization,
-- sampler configuration,
-- backend and cache configuration,
-- exact output-limit behavior,
-- timeout source,
-- cancellation semantics, and
-- provider/fallback diagnostics.
+`LiteRTConversationExecutor` currently owns the CLI's typed conversation callback lifecycle. The runner bridge and CLI executor share the upstream API and lifecycle invariants, but retain separate request/config adapters until prompt normalization, sampler defaults, token accounting, timeout source, and backend diagnostics are represented by a common execution contract.
 
-The next consolidation should make the runtime bridge use the typed API directly once the dependency and packaging baseline is merged and the remaining behavior differences have been reconciled.
+## Remaining consolidation
+
+The next consolidation should extract the shared callback/drain state machine without coupling CLI output formatting to the runner. Keep these concerns separate:
+- request-to-prompt normalization and message conversion,
+- sampler and conversation configuration,
+- provider selection and actual fallback reporting,
+- output token accounting,
+- callback lifecycle, cancellation, and timeout,
+- CLI presentation and metrics.
 
 ## Validation gates
 
-Before promoting this change beyond draft:
+Before promoting beyond draft:
 - Resolve `com.google.ai.edge.litertlm:litertlm-jvm:0.21.0` in the AQLI Gradle build.
-- Compile the runner and CLI against the actual published JVM artifact.
+- Compile runner and CLI against the published JVM artifact.
 - Run callback completion, output-limit, timeout, interruption, and callback-failure tests.
 - Run real `.litertlm` inference on CPU and Apple Metal, including cancellation.
