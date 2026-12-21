@@ -23,7 +23,7 @@ ANDROID_BUILD_DIR="$NATIVE_DIR/build/android"
 ANDROID_JNILIBS_DIR="$MOBILE_PLUGIN_DIR_VALUE/android/src/main/jniLibs"
 PROFILE_JSON="${MOBILE_PROFILE_FILE:-$MOBILE_PLUGIN_DIR_VALUE/assets/aqli_edge_profile.json}"
 BUILD_INFO_JSON="$MOBILE_PLUGIN_DIR_VALUE/assets/aqli_edge_build.json"
-FORMAT_TARGETS_VALUE="${MOBILE_FORMAT_TARGETS:-${FORMAT_TARGETS:-litert}}"
+FORMAT_TARGETS_VALUE="${MOBILE_FORMAT_TARGETS:-${FORMAT_TARGETS:-litert,onnx}}"
 MOBILE_FEATURES_VALUE="${MOBILE_FEATURES:-text,speech-to-text,vision}"
 MODEL_SIDECAR_FILES_VALUE="${AQLI_EDGE_MODEL_SIDECAR_FILES:-${MODEL_SIDECAR_FILES:-tokenizer.json,tokenizer_config.json,special_tokens_map.json,generation_config.json,config.json}}"
 BUILD_PROFILE_VALUE="${AQLI_EDGE_BUILD_PROFILE:-${MOBILE_BUILD_PROFILE:-${BUILD_PROFILE:-snapshot}}}"
@@ -849,8 +849,8 @@ fi
   printf '  "host": "%s-%s",\n' "$HOST_OS" "$HOST_ARCH"
   printf '  "buildProfile": "%s",\n' "$BUILD_PROFILE_VALUE"
   printf '  "macosDeploymentTarget": "%s",\n' "$MACOS_DEPLOYMENT_TARGET_VALUE"
-  printf '  "libraryPath": "%s",\n' "$LIB_PATH"
-  printf '  "headerPath": "%s",\n' "$DIST_DIR/include/aqli_edge_runtime.h"
+  printf '  "libraryPath": "native/dist/lib/%s",\n' "$LIB_NAME"
+  printf '  "headerPath": "native/dist/include/aqli_edge_runtime.h",\n'
   printf '  "compiled": true,\n'
   printf '  "runtimeExportsVerified": %s,\n' "$RUNTIME_EXPORTS_VERIFIED"
   printf '  "runtimeExportSymbolCount": %s,\n' "$RUNTIME_EXPORT_SYMBOL_COUNT"
@@ -863,7 +863,8 @@ fi
   printf '  "androidRuntimeExportLibraryCount": %s,\n' "$ANDROID_RUNTIME_EXPORT_LIBRARY_COUNT"
   printf '  "androidAbis": %s,\n' "$(json_array_from_csv "$ANDROID_ABIS_CSV")"
   printf '  "androidPlatform": "%s",\n' "$ANDROID_PLATFORM_VALUE"
-  printf '  "androidNdkToolchainFile": "%s",\n' "$(json_string_literal "$ANDROID_NDK_TOOLCHAIN_FILE")"
+  printf '  "androidNdkToolchainFile": "%s",\n' "$(basename "$ANDROID_NDK_TOOLCHAIN_FILE" 2>/dev/null || true)"
+  printf '  "androidNdkToolchainFilePresent": %s,\n' "$([[ -n "$ANDROID_NDK_TOOLCHAIN_FILE" ]] && echo true || echo false)"
   printf '  "androidLiteRtRuntimePackaged": %s,\n' "$ANDROID_LITERT_RUNTIME_AVAILABLE"
   printf '  "androidOnnxRuntimePackaged": %s,\n' "$ANDROID_ONNX_RUNTIME_AVAILABLE"
   printf '  "androidBridgeRuntimeError": "%s",\n' "$(json_string_literal "$ANDROID_BRIDGE_RUNTIME_ERROR")"
@@ -881,3 +882,32 @@ echo ":) ONNX runtime: linked=$ONNX_RUNTIME_AVAILABLE runnable=$ONNX_TEXT_GENERA
 echo ":) Android bridge: packaged=$ANDROID_BRIDGE_RUNTIME_AVAILABLE abis=$ANDROID_ABIS_CSV exportsVerified=$ANDROID_RUNTIME_EXPORTS_VERIFIED"
 echo ":) Android native libs: litert=$ANDROID_LITERT_RUNTIME_AVAILABLE onnx=$ANDROID_ONNX_RUNTIME_AVAILABLE libs=${#ANDROID_PACKAGED_LIBS[@]}"
 echo ":) Wrote Flutter build metadata: $BUILD_INFO_JSON"
+
+CAPABILITY_MANIFEST="$MOBILE_PLUGIN_DIR_VALUE/assets/aqli_edge_capability.json"
+TEXT_GENERATION_BACKEND=""
+if [[ "$LITERT_TEXT_GENERATION_AVAILABLE" == true ]]; then
+  TEXT_GENERATION_BACKEND="litert"
+elif [[ "$ONNX_TEXT_GENERATION_AVAILABLE" == true ]]; then
+  TEXT_GENERATION_BACKEND="onnx-runtime"
+fi
+python3 "$ROOT_DIR/scripts/generate-mobile-capability-manifest.py" \
+  --output "$CAPABILITY_MANIFEST" \
+  --runtime-version "0.1.0" \
+  --runtime-origin "aqli-builder-native-c" \
+  --platform "host" \
+  --abis "$HOST_ARCH" \
+  --formats "litert,onnx,safetensors,gguf" \
+  --features "$MOBILE_FEATURES_VALUE" \
+  --litert-linked "$LITERT_RUNTIME_AVAILABLE" \
+  --litert-packaged "$LITERT_RUNTIME_AVAILABLE" \
+  --litert-verified false \
+  --litert-lm-linked false \
+  --litert-lm-packaged false \
+  --litert-lm-verified false \
+  --onnx-linked "$ONNX_RUNTIME_AVAILABLE" \
+  --onnx-packaged "$ONNX_RUNTIME_AVAILABLE" \
+  --onnx-verified false \
+  --text-generation-runnable "$([[ -n "$TEXT_GENERATION_BACKEND" ]] && echo true || echo false)" \
+  --text-generation-backend "$TEXT_GENERATION_BACKEND"
+
+echo ":) Wrote versioned capability manifest: $CAPABILITY_MANIFEST"
