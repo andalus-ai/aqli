@@ -152,6 +152,11 @@ public class LiteRTRunnerPlugin implements RunnerPlugin {
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("initialized", initialized);
         details.putAll(LiteRTRuntimeDiagnostics.snapshot().asMap());
+        LiteRTEngine current = provider;
+        if (current != null) {
+            details.put("execution_statuses", current.executionStatuses().stream()
+                    .map(LiteRTExecutionStatus::asMap).toList());
+        }
         return RunnerHealth.healthy(details);
     }
 
@@ -206,6 +211,11 @@ public class LiteRTRunnerPlugin implements RunnerPlugin {
         metadata.put("runner_healthy", healthy);
         metadata.put("provider", LiteRTEngine.class.getName());
         metadata.putAll(diagnostics.asMap());
+        LiteRTEngine current = provider;
+        if (current != null) {
+            metadata.put("execution_statuses", current.executionStatuses().stream()
+                    .map(LiteRTExecutionStatus::asMap).toList());
+        }
         return metadata;
     }
 
