@@ -157,12 +157,15 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 }
                 try {
                     initializeNativeLiteRtLmFallback(runtimeModelPath);
+                    String priorFailure = this.executionStatus.fallbackReason();
                     this.executionStatus = new LiteRTExecutionStatus(
                             "NATIVE_LITERTLM_SIGNATURES",
                             LiteRTLmJvmBridge.backendName(useGpu),
                             "DELEGATE_SELECTION_UNVERIFIED",
-                            false,
-                            "Native LiteRT delegate utilization is not exposed by the current runner API");
+                            true,
+                            priorFailure.isBlank()
+                                    ? "Official LiteRT-LM JVM path was not selected; native signature path initialized"
+                                    : priorFailure + "; native signature path initialized, delegate utilization is unverified");
                     return;
                 } catch (Exception e) {
                     if (isStrictLiteRtOnlyMode(runtimeModelPath)) {
@@ -274,9 +277,13 @@ public class LiteRTInferenceRunner implements AutoCloseable {
     private boolean tryInitializeOfficialJvmBridge(Path runtimeModelPath) {
         String requestedBackend = LiteRTLmJvmBridge.backendName(useGpu);
         if (!LiteRTLmJvmBridge.enabled()) {
+            this.executionStatus = LiteRTExecutionStatus.unavailable(
+                    requestedBackend, "Official LiteRT-LM JVM bridge is disabled");
             return false;
         }
         if (!LiteRTLmJvmBridge.available()) {
+            this.executionStatus = LiteRTExecutionStatus.unavailable(
+                    requestedBackend, "Official LiteRT-LM JVM runtime is unavailable");
             log.warn("Official LiteRT-LM JVM engine is not on the runtime classpath; "
                     + "falling back to other LiteRT-LM paths. The installed Gradle build should include "
                     + "com.google.ai.edge.litertlm:litertlm-jvm:0.21.0 from Google Maven.");
