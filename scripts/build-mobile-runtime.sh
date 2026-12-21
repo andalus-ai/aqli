@@ -80,6 +80,42 @@ csv_has() {
   [[ "$csv" == *",$needle,"* ]]
 }
 
+FORMAT_TARGETS_VALUE="$(normalize_mobile_format_targets "$FORMAT_TARGETS_VALUE")"
+
+normalize_mobile_format_targets() {
+  local raw="$1"
+  local item
+  local normalized=""
+  raw="${raw//;/,}"
+  IFS=',' read -r -a requested_formats <<< "$raw"
+  for item in "${requested_formats[@]}"; do
+    item="$(trim_value "$item")"
+    [[ -n "$item" ]] || continue
+    case "$item" in
+      litert|onnx)
+        if [[ ",$normalized," != *",$item,"* ]]; then
+          normalized="${normalized:+$normalized,}$item"
+        fi
+        ;;
+      safetensors)
+        echo ":) Safetensors is import-only and will not be enabled as an inference backend" >&2
+        ;;
+      gguf)
+        echo ":) GGUF is deferred from the initial mobile execution profile" >&2
+        ;;
+      *)
+        echo ":| Unsupported mobile execution format: $item" >&2
+        return 1
+        ;;
+    esac
+  done
+  if [[ -z "$normalized" ]]; then
+    echo ":| At least one mobile execution backend (litert or onnx) must be selected" >&2
+    return 1
+  fi
+  printf '%s' "$normalized"
+}
+
 truthy() {
   case "${1:-}" in
     1|true|TRUE|yes|YES|on|ON) return 0 ;;
