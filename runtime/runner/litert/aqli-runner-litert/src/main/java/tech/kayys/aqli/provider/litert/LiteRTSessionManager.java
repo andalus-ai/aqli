@@ -4,6 +4,8 @@ import org.jboss.logging.Logger;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -54,6 +56,14 @@ public class LiteRTSessionManager {
                     key, ignored -> new SessionPool(key, tenantId, normalizedPath, runnerConfig));
             return pool.acquire(runnerFactory);
         }
+    }
+
+    /** Snapshot of execution paths for currently pooled sessions; no tenant or model identifiers are exposed. */
+    public List<LiteRTExecutionStatus> executionStatuses() {
+        return pools.values().stream()
+                .flatMap(pool -> pool.executionStatuses().stream())
+                .distinct()
+                .toList();
     }
 
     public void releaseSession(String tenantId, String modelId, SessionContext sessionContext) {
@@ -208,6 +218,10 @@ public class LiteRTSessionManager {
             return runner;
         }
 
+        public LiteRTExecutionStatus executionStatus() {
+            return runner.executionStatus();
+        }
+
         public long releasedAt() {
             return releasedAt;
         }
@@ -333,6 +347,13 @@ public class LiteRTSessionManager {
                 return context;
             }
             return null;
+        }
+
+        List<LiteRTExecutionStatus> executionStatuses() {
+            List<LiteRTExecutionStatus> statuses = new ArrayList<>();
+            active.keySet().forEach(context -> statuses.add(context.executionStatus()));
+            idle.forEach(context -> statuses.add(context.executionStatus()));
+            return List.copyOf(statuses);
         }
 
         int totalCount() {
