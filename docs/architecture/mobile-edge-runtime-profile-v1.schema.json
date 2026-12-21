@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://andalus.ai/schemas/aqli/mobile-edge-runtime-profile-v1.schema.json",
+  "title": "AQLI Mobile Edge Runtime Profile",
+  "description": "Generated declaration of model artifact formats, execution backends, tasks, and platform packaging. Declarations do not by themselves prove that a model is runnable.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "runtimeTarget",
+    "pluginPath",
+    "artifactFormats",
+    "executionBackends",
+    "capabilities",
+    "platforms"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "runtimeTarget": {
+      "type": "string",
+      "minLength": 1
+    },
+    "pluginPath": {
+      "type": "string",
+      "minLength": 1
+    },
+    "artifactFormats": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": ["litert", "litertlm", "tflite", "task", "onnx", "safetensors"]
+      }
+    },
+    "executionBackends": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": ["litert", "litert-lm", "onnxruntime"]
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/capability"
+      }
+    },
+    "platforms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/platform"
+      }
+    },
+    "modelSidecarFiles": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "$defs": {
+    "capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "status"],
+      "properties": {
+        "task": {
+          "enum": [
+            "text-generation",
+            "function-calling",
+            "speech-to-text",
+            "text-to-speech",
+            "voice-activity-detection",
+            "vision",
+            "embeddings",
+            "multimodal"
+          ]
+        },
+        "status": {
+          "enum": ["declared", "available", "compatible", "runnable", "verified"]
+        },
+        "artifactFormats": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["litert", "litertlm", "tflite", "task", "onnx", "safetensors"]
+          }
+        },
+        "executionBackends": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["litert", "litert-lm", "onnxruntime"]
+          }
+        },
+        "streaming": {
+          "type": "boolean"
+        },
+        "offline": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "abis", "packagedBackends"],
+      "properties": {
+        "name": {
+          "enum": ["android", "ios", "macos", "linux", "windows"]
+        },
+        "abis": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "packagedBackends": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["litert", "litert-lm", "onnxruntime"]
+          }
+        },
+        "minimumOsVersion": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
