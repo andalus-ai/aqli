@@ -199,7 +199,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 this.executionStatus = new LiteRTExecutionStatus(
                         "GEMMA_JAVA_RUNNER",
                         LiteRTLmJvmBridge.backendName(useGpu),
-                        "METAL_OR_CPU",
+                        "METAL_OR_CPU_UNVERIFIED",
                         false,
                         "The Gemma runner may use its Metal native bridge or checked CPU kernels; actual utilization is not exposed");
                 return;
