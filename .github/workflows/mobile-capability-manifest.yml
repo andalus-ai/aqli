@@ -1,0 +1,31 @@
+name: Mobile capability manifest
+
+on:
+  pull_request:
+    paths:
+      - "scripts/build-mobile-runtime.sh"
+      - "scripts/generate-mobile-capability-manifest.py"
+      - "scripts/tests/test_mobile_capability_manifest.py"
+      - ".github/workflows/mobile-capability-manifest.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/build-mobile-runtime.sh"
+      - "scripts/generate-mobile-capability-manifest.py"
+      - "scripts/tests/test_mobile_capability_manifest.py"
+      - ".github/workflows/mobile-capability-manifest.yml"
+
+jobs:
+  generator-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check generator syntax
+        run: python -m py_compile scripts/generate-mobile-capability-manifest.py
+      - name: Run capability manifest tests
+        run: python -m unittest discover -s scripts/tests -p "test_mobile_capability_manifest.py" -v
+      - name: Check builder shell syntax
+        run: bash -n scripts/build-mobile-runtime.sh
