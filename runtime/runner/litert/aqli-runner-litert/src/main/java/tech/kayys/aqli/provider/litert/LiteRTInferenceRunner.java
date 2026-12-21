@@ -89,6 +89,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
     private Path litertLmRuntimeModelPath;
     private boolean preferCompanionSafetensorFallback;
     private String strictLiteRtFailureReason;
+    private LiteRTExecutionStatus executionStatus = LiteRTExecutionStatus.unavailable(
+            LiteRTLmJvmBridge.backendName(useGpu), "Runner has not initialized");
 
     // Session-pool runners are created on one worker and may be reused on another.
     // A shared arena is required for cross-thread access and deterministic shutdown.
@@ -103,6 +105,15 @@ public class LiteRTInferenceRunner implements AutoCloseable {
         this.tokenizer = tokenizer;
         this.useGpu = useGpu;
         this.numThreads = numThreads;
+    }
+
+    /**
+     * Reports the selected execution path after initialization. Accelerator
+     * utilization is reported as unknown unless the underlying runtime exposes
+     * an authoritative execution-provider result.
+     */
+    public LiteRTExecutionStatus executionStatus() {
+        return executionStatus;
     }
 
     public void initialize() {
@@ -133,6 +144,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                                 ALLOW_NON_LITERT_FALLBACKS_PROPERTY);
                     } else {
                         this.strictLiteRtFailureReason = unsupportedLiteRtRuntimeMessage(runtimeModelPath, null);
+                        this.executionStatus = LiteRTExecutionStatus.unavailable(
+                                LiteRTLmJvmBridge.backendName(useGpu), this.strictLiteRtFailureReason);
                         log.error(this.strictLiteRtFailureReason);
                     }
                     return;
@@ -142,10 +155,18 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 }
                 try {
                     initializeNativeLiteRtLmFallback(runtimeModelPath);
+                    this.executionStatus = new LiteRTExecutionStatus(
+                            "NATIVE_LITERTLM_SIGNATURES",
+                            LiteRTLmJvmBridge.backendName(useGpu),
+                            "DELEGATE_SELECTION_UNVERIFIED",
+                            false,
+                            "Native LiteRT delegate utilization is not exposed by the current runner API");
                     return;
                 } catch (Exception e) {
                     if (isStrictLiteRtOnlyMode(runtimeModelPath)) {
                         this.strictLiteRtFailureReason = unsupportedLiteRtRuntimeMessage(runtimeModelPath, e);
+                        this.executionStatus = LiteRTExecutionStatus.unavailable(
+                                LiteRTLmJvmBridge.backendName(useGpu), this.strictLiteRtFailureReason);
                         log.error(this.strictLiteRtFailureReason);
                         return;
                     }
@@ -170,6 +191,12 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 log.info("Detected Gemma LiteRT artifact. Initializing Gemma inference engine.");
                 this.gemmaMetalRunner = new LiteRTGemmaMetalRunner(runtimeModelPath, tokenizer());
                 this.gemmaMetalRunner.initialize();
+                this.executionStatus = new LiteRTExecutionStatus(
+                        "GEMMA_JAVA_RUNNER",
+                        LiteRTLmJvmBridge.backendName(useGpu),
+                        "METAL_OR_CPU",
+                        false,
+                        "The Gemma runner may use its Metal native bridge or checked CPU kernels; actual utilization is not exposed");
                 return;
             }
 
