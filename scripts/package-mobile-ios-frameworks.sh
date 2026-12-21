@@ -34,6 +34,7 @@ validate_xcframework() {
   local plist="$source/Info.plist"
   [[ -d "$source" ]] || fail "$name XCFramework directory not found: $source"
   [[ -f "$plist" ]] || fail "$name XCFramework is missing Info.plist: $plist"
+  plutil -lint "$plist" >/dev/null || fail "$name XCFramework Info.plist is invalid: $plist"
 
   python3 - "$plist" "$name" <<'PY'
 import plistlib, sys
@@ -50,20 +51,19 @@ if not device or not simulator:
 for entry in libraries:
     if entry.get("SupportedPlatform") != "ios":
         continue
-    if entry.get("LibraryIdentifier") is None or entry.get("LibraryPath") is None:
+    if not entry.get("LibraryIdentifier") or not entry.get("LibraryPath"):
         raise SystemExit(f"{name}: malformed AvailableLibraries entry: {entry}")
+    if not entry.get("SupportedArchitectures"):
+        raise SystemExit(f"{name}: missing SupportedArchitectures: {entry}")
 PY
 
-  while IFS='|' read -r identifier library_path; do
-    local binary
-    local kind
+  while IFS='|' read -r identifier library_path declared_architectures; do
+    local binary kind actual_architectures arch
     binary="$source/$identifier/$library_path"
     if [[ "$library_path" == *.framework ]]; then
-      local framework_name
-      framework_name="$(basename "$library_path" .framework)"
-      local framework_plist="$binary/Info.plist"
+      local framework_plist executable
+      framework_plist="$binary/Info.plist"
       [[ -f "$framework_plist" ]] || fail "$name framework is missing Info.plist: $binary"
-      local executable
       executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$framework_plist")"
       binary="$binary/$executable"
     fi
@@ -71,13 +71,21 @@ PY
     kind="$(file -Lb "$binary")"
     [[ "$kind" == *"dynamically linked shared library"* ]] || fail "$name must be a dynamic framework/library for the current dlopen bridge; got: $kind"
     otool -hv "$binary" | grep -q 'DYLIB' || fail "$name binary is not MH_DYLIB: $binary"
+
+    actual_architectures="$(lipo -archs "$binary" 2>/dev/null)" || fail "$name binary is not a valid Mach-O universal/single-architecture file: $binary"
+    for arch in $declared_architectures; do
+      case " $actual_architectures " in
+        *" $arch "*) ;;
+        *) fail "$name slice $identifier declares architecture $arch but binary contains: $actual_architectures" ;;
+      esac
+    done
   done < <(python3 - "$plist" <<'PY'
 import plistlib, sys
 with open(sys.argv[1], "rb") as stream:
     info = plistlib.load(stream)
 for item in info.get("AvailableLibraries", []):
     if item.get("SupportedPlatform") == "ios":
-        print(item["LibraryIdentifier"] + "|" + item["LibraryPath"])
+        print(item["LibraryIdentifier"] + "|" + item["LibraryPath"] + "|" + " ".join(item["SupportedArchitectures"]))
 PY
 )
 }
