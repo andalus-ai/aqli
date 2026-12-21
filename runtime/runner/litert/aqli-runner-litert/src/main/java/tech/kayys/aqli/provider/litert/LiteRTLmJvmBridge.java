@@ -50,15 +50,27 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
     private final LiteRTTokenizer tokenizer;
     private final boolean useGpu;
     private final int numThreads;
+    private final boolean forceCpu;
 
     private Engine engine;
+    private String selectedBackend = "UNKNOWN";
     private boolean initialized;
 
     LiteRTLmJvmBridge(Path modelPath, LiteRTTokenizer tokenizer, boolean useGpu, int numThreads) {
+        this(modelPath, tokenizer, useGpu, numThreads, false);
+    }
+
+    LiteRTLmJvmBridge(
+            Path modelPath, LiteRTTokenizer tokenizer, boolean useGpu, int numThreads, boolean forceCpu) {
         this.modelPath = modelPath;
         this.tokenizer = tokenizer;
         this.useGpu = useGpu;
         this.numThreads = numThreads;
+        this.forceCpu = forceCpu;
+    }
+
+    String selectedBackend() {
+        return selectedBackend;
     }
 
     static boolean enabled() {
@@ -225,23 +237,25 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
             }
             throw failure;
         }
-        log.info("Using official LiteRT-LM JVM engine for {} (backend={}, speculativeDecoding={}, maxNumTokens={}).",
-                modelPath.getFileName(), backendName(useGpu),
+        selectedBackend = forceCpu ? "CPU" : backendName(useGpu);
+        log.info("Using official LiteRT-LM JVM engine for {} (requestedBackend={}, selectedBackend={}, speculativeDecoding={}, maxNumTokens={}).",
+                modelPath.getFileName(), backendName(useGpu), selectedBackend,
                 speculativeDecoding == null ? "model-default" : speculativeDecoding,
                 maxTokens == null ? "model-default" : maxTokens);
     }
 
     private Backend createBackend() {
+        if (forceCpu) {
+            return new Backend.CPU(numThreads > 0 ? numThreads : null, null);
+        }
         String backend = backendName(useGpu);
         return switch (backend) {
             case "GPU" -> new Backend.GPU();
             case "NPU" -> new Backend.NPU("");
             case "CPU" -> new Backend.CPU(numThreads > 0 ? numThreads : null, null);
-            default -> {
-                log.warn("Unsupported {} value '{}'; using {}", BACKEND_PROPERTY, backend, useGpu ? "GPU" : "CPU");
-                yield useGpu ? new Backend.GPU()
-                        : new Backend.CPU(numThreads > 0 ? numThreads : null, null);
-            }
+            default -> throw new IllegalArgumentException(
+                    "Unsupported " + BACKEND_PROPERTY + " value '" + backend
+                            + "'; supported values are CPU, GPU, NPU (or METAL as GPU alias)");
         };
     }
 
