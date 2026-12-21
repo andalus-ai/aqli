@@ -17,6 +17,12 @@ FORMAT_POLICY = {
 OPERATION_IDS = {
     "text": "text-generation",
     "text-generation": "text-generation",
+    "audio-capture": "audio-capture",
+    "audio-playback": "audio-playback",
+    "audio": "audio-capture",
+    "whispering": "speech-to-text",
+    "stt": "speech-to-text",
+    "tts": "text-to-speech",
     "function-calling": "function-calling",
     "speech-to-text": "speech-to-text",
     "text-to-speech": "text-to-speech",
@@ -102,16 +108,20 @@ def main() -> int:
     ]
 
     operations = []
+    seen_operations = set()
     for feature, operation_id in OPERATION_IDS.items():
         if feature not in features and operation_id not in features:
             continue
+        if operation_id in seen_operations:
+            continue
+        seen_operations.add(operation_id)
         backend = args.text_generation_backend if operation_id == "text-generation" else ""
         runnable = operation_id == "text-generation" and boolean(args.text_generation_runnable)
         operations.append({
             "id": operation_id,
             "declared": True,
-            "available": False,
-            "compatible": False,
+            "available": runnable,
+            "compatible": runnable,
             "runnable": runnable,
             "verified": False,
             "offline": False,
