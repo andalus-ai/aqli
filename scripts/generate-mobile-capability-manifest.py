@@ -17,9 +17,7 @@ FORMAT_POLICY = {
 OPERATION_IDS = {
     "text": "text-generation",
     "text-generation": "text-generation",
-    "audio-capture": "audio-capture",
-    "audio-playback": "audio-playback",
-    "audio": "audio-capture",
+    "audio": None,
     "whispering": "speech-to-text",
     "stt": "speech-to-text",
     "tts": "text-to-speech",
@@ -110,7 +108,7 @@ def main() -> int:
     operations = []
     seen_operations = set()
     for feature, operation_id in OPERATION_IDS.items():
-        if feature not in features and operation_id not in features:
+        if operation_id is None or (feature not in features and operation_id not in features):
             continue
         if operation_id in seen_operations:
             continue
