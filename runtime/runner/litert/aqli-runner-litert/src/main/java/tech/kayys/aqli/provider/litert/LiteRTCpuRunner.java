@@ -68,6 +68,8 @@ public class LiteRTCpuRunner implements AutoCloseable {
     private int numThreads = 4;
     private boolean useGpu = false;
     private boolean useNpu = false;
+    private LiteRTExecutionStatus executionStatus =
+            LiteRTExecutionStatus.unavailable("unknown", "Runner has not initialized");
 
     private final AtomicLong totalInferences = new AtomicLong(0);
     private final AtomicLong failedInferences = new AtomicLong(0);
@@ -136,6 +138,16 @@ public class LiteRTCpuRunner implements AutoCloseable {
 
             boolean fullyAccelerated = bindings.isFullyAccelerated(compiledModel, arena);
             log.info("✓ CompiledModel created in {}ms (fully accelerated: {})", compilationMs, fullyAccelerated);
+            String requestedBackend = requestedBackend();
+            String selectedBackend = !useGpu && !useNpu ? "CPU"
+                    : fullyAccelerated ? "ACCELERATOR" : "PARTIAL_OR_CPU";
+            this.executionStatus = new LiteRTExecutionStatus(
+                    "LITERT_COMPILED_MODEL",
+                    requestedBackend,
+                    selectedBackend,
+                    false,
+                    fullyAccelerated || (!useGpu && !useNpu) ? ""
+                            : "LiteRT reports the compiled model is not fully accelerated; partial accelerator or CPU execution is possible");
 
             // Step 5: Introspect I/O via model signatures
             if (numSigs > 0) {
@@ -183,9 +195,10 @@ public class LiteRTCpuRunner implements AutoCloseable {
             totalLatencyMs.addAndGet(latencyMs);
 
             String content = serializeOutputs(outputs);
-            Map<String, Object> metadata = Map.of(
-                    "runner", "litert-2.0-cpu",
-                    "outputs", serializeOutputsForMetadata(outputs));
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("runner", "litert-2.0-cpu");
+            metadata.put("outputs", serializeOutputsForMetadata(outputs));
+            metadata.putAll(executionStatus().asMap());
 
             return InferenceResponse.builder()
                     .requestId(request.getRequestId())
@@ -213,6 +226,11 @@ public class LiteRTCpuRunner implements AutoCloseable {
             return true;
         }
         return compiledModel != null && compiledModel.address() != 0;
+    }
+
+    /** Reports the initialized execution path without claiming per-operation hardware utilization. */
+    public LiteRTExecutionStatus executionStatus() {
+        return llmRunner != null ? llmRunner.executionStatus() : executionStatus;
     }
 
     @Override
@@ -376,6 +394,13 @@ public class LiteRTCpuRunner implements AutoCloseable {
         this.initialized = true;
     }
 
+    private Map<String, Object> llmResponseMetadata() {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("runner", "litert-llm");
+        metadata.putAll(executionStatus().asMap());
+        return metadata;
+    }
+
     private InferenceResponse runLlmInference(InferenceRequest request, long start) {
         StringBuilder result = new StringBuilder();
         llmRunner.generate(request, result::append);
@@ -389,7 +414,7 @@ public class LiteRTCpuRunner implements AutoCloseable {
                 .model(request.getModel())
                 .durationMs(latencyMs)
                 .content(result.toString())
-                .metadata(Map.of("runner", "litert-llm"))
+                .metadata(llmResponseMetadata())
                 .build();
     }
 
@@ -420,6 +445,13 @@ public class LiteRTCpuRunner implements AutoCloseable {
     }
 
     // ===== Internal: Accelerator Resolution =====
+
+    private String requestedBackend() {
+        if (useGpu && useNpu) return "GPU+NPU";
+        if (useGpu) return "GPU";
+        if (useNpu) return "NPU";
+        return "CPU";
+    }
 
     private int resolveAccelerators() {
         int accel = LiteRTNativeBindings.kLiteRtHwAcceleratorCpu;
