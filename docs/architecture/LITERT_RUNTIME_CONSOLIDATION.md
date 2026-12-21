@@ -39,7 +39,7 @@ Do not remove this module until downstream consumers and published API compatibi
 5. Pooled FFM resources must be accessible from worker threads other than the thread that created the runner. Use a shared arena for that lifecycle.
 6. Provider initialization failures are fatal for that operation. Do not log and continue with an uninitialized provider.
 7. Per-request timeouts must be preserved when adapting requests into the native runner.
-8. Backend metadata must distinguish requested, selected, and actually executed providers. A requested GPU/NPU backend is not proof that inference ran there.
+8. Backend metadata must distinguish requested and selected providers. `LiteRTExecutionStatus` reports the initialized execution path and fallback reason; it deliberately labels native delegate utilization as unverified when the underlying API cannot prove actual hardware execution. A requested GPU/NPU backend is never proof that inference ran there.
 
 ## Execution paths
 
@@ -52,6 +52,6 @@ Do not remove this module until downstream consumers and published API compatibi
 
 - Replace the reflective LiteRT-LM bridge with the typed JVM API where Java interop and supported artifact packaging are verified.
 - Unify the callback/streaming implementation; avoid parallel implementations with different cancellation semantics.
-- Expose actual provider selection and fallback reason from the runtime.
+- Expose requested versus selected JVM backend and retain accelerator-to-CPU fallback reasons through `LiteRTExecutionStatus`. For native signature and Gemma-specific paths, report delegate utilization as unverified unless the underlying API supplies authoritative evidence.
 - Audit `aqli-litert-core` consumers and reduce it to a compatibility facade.
 - Add integration coverage using a real `.litertlm` artifact on CPU and Apple Metal before declaring Gemma 4 support production-ready.
