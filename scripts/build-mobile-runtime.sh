@@ -80,7 +80,6 @@ csv_has() {
   [[ "$csv" == *",$needle,"* ]]
 }
 
-FORMAT_TARGETS_VALUE="$(normalize_mobile_format_targets "$FORMAT_TARGETS_VALUE")"
 
 normalize_mobile_format_targets() {
   local raw="$1"
@@ -160,6 +159,8 @@ trim_value() {
   value="${value%"${value##*[![:space:]]}"}"
   printf '%s' "$value"
 }
+
+FORMAT_TARGETS_VALUE="$(normalize_mobile_format_targets "$FORMAT_TARGETS_VALUE")"
 
 normalize_android_abis_csv() {
   local raw="$1"
