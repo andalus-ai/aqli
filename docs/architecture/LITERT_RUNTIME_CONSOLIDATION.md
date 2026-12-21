@@ -57,8 +57,6 @@ Do not remove this module until downstream consumers and published API compatibi
 
 ## Remaining consolidation work
 
-- Replace the reflective LiteRT-LM bridge with the typed JVM API where Java interop and supported artifact packaging are verified.
-- Unify the callback/streaming implementation; avoid parallel implementations with different cancellation semantics.
-- Expose requested versus selected JVM backend and retain accelerator-to-CPU fallback reasons through `LiteRTExecutionStatus`. For native signature and Gemma-specific paths, report delegate utilization as unverified unless the underlying API supplies authoritative evidence.
-- Audit `aqli-litert-core` consumers and reduce it to a compatibility facade.
+- Audit `aqli-litert-core` consumers and reduce it to a compatibility facade without breaking published API compatibility.
 - Add integration coverage using a real `.litertlm` artifact on CPU and Apple Metal before declaring Gemma 4 support production-ready.
+- Validate accelerator selection and fallback on supported hardware. Keep delegate utilization explicitly unverified wherever the runtime API does not expose authoritative evidence.
