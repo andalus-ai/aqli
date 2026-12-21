@@ -89,8 +89,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
     private Path litertLmRuntimeModelPath;
     private boolean preferCompanionSafetensorFallback;
     private String strictLiteRtFailureReason;
-    private LiteRTExecutionStatus executionStatus = LiteRTExecutionStatus.unavailable(
-            LiteRTLmJvmBridge.backendName(useGpu), "Runner has not initialized");
+    private LiteRTExecutionStatus executionStatus =
+            LiteRTExecutionStatus.unavailable("unknown", "Runner has not initialized");
 
     // Session-pool runners are created on one worker and may be reused on another.
     // A shared arena is required for cross-thread access and deterministic shutdown.
@@ -105,6 +105,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
         this.tokenizer = tokenizer;
         this.useGpu = useGpu;
         this.numThreads = numThreads;
+        this.executionStatus = LiteRTExecutionStatus.unavailable(
+                LiteRTLmJvmBridge.backendName(useGpu), "Runner has not initialized");
     }
 
     /**
@@ -243,7 +245,16 @@ public class LiteRTInferenceRunner implements AutoCloseable {
             log.info("✓ CompiledModel created in {}ms", System.currentTimeMillis() - t0);
 
             boolean fullyAccelerated = bindings.isFullyAccelerated(compiledModel, arena);
-            log.info("Fully accelerated: {}", fullyAccelerated);
+            String requestedBackend = useGpu ? "GPU" : "CPU";
+            String selectedBackend = !useGpu ? "CPU" : fullyAccelerated ? "GPU" : "PARTIAL_OR_CPU";
+            this.executionStatus = new LiteRTExecutionStatus(
+                    "LITERT_COMPILED_MODEL",
+                    requestedBackend,
+                    selectedBackend,
+                    false,
+                    fullyAccelerated || !useGpu ? ""
+                            : "LiteRT reports the compiled model is not fully accelerated; partial GPU use is possible");
+            log.info("Fully accelerated: {}; execution status: {}", fullyAccelerated, executionStatus);
 
             log.info("LiteRT 2.0 InferenceRunner initialized successfully");
 
