@@ -31,6 +31,19 @@ class LiteRTExecutionStatusTest {
     }
 
     @Test
+    void exportsStableStructuredMetadataWithoutImplyingHardwareUtilization() {
+        LiteRTExecutionStatus status = new LiteRTExecutionStatus(
+                "official_litertlm_jvm", "GPU", "CPU", true, "GPU initialization failed");
+
+        assertEquals("OFFICIAL_LITERTLM_JVM", status.asMap().get("execution_provider"));
+        assertEquals("GPU", status.asMap().get("requested_backend"));
+        assertEquals("CPU", status.asMap().get("selected_backend"));
+        assertEquals(true, status.asMap().get("fallback_applied"));
+        assertEquals(true, status.asMap().get("backend_fallback_applied"));
+        assertEquals("GPU initialization failed", status.asMap().get("fallback_reason"));
+    }
+
+    @Test
     void unavailableStatusDoesNotPretendThatAProviderWasSelected() {
         LiteRTExecutionStatus status =
                 LiteRTExecutionStatus.unavailable("NPU", "NPU initialization failed");

@@ -41,6 +41,13 @@ Do not remove this module until downstream consumers and published API compatibi
 7. Per-request timeouts must be preserved when adapting requests into the native runner.
 8. Backend metadata must distinguish requested and selected providers. `LiteRTExecutionStatus` reports the initialized execution path and fallback reason; it deliberately labels native delegate utilization as unverified when the underlying API cannot prove actual hardware execution. A requested GPU/NPU backend is never proof that inference ran there.
 
+## Execution status propagation
+
+- `LiteRTInferenceRunner` reports the initialized LiteRT-LM execution path; `LiteRTCpuRunner` exposes the same status for LLM artifacts and a conservative CompiledModel status for non-LLM artifacts.
+- `LiteRTSessionManager` exposes statuses for active and idle pooled sessions without exposing tenant IDs, model IDs, or filesystem paths.
+- Inference responses and streaming chunks carry `execution_provider`, `requested_backend`, `selected_backend`, `fallback_applied`, `backend_fallback_applied`, and `fallback_reason` metadata. The plugin health/metadata views include the current pooled-session status snapshot.
+- `selected_backend=ACCELERATOR` on the generic CompiledModel path means LiteRT reports full model acceleration; it does not identify a specific accelerator or prove that every operation ran on it. Partial acceleration is reported as `PARTIAL_OR_CPU`.
+
 ## Execution paths
 
 - `.litertlm` LLM artifacts: prefer Google's official LiteRT-LM JVM runtime when present and successfully initialized.
@@ -50,8 +57,6 @@ Do not remove this module until downstream consumers and published API compatibi
 
 ## Remaining consolidation work
 
-- Replace the reflective LiteRT-LM bridge with the typed JVM API where Java interop and supported artifact packaging are verified.
-- Unify the callback/streaming implementation; avoid parallel implementations with different cancellation semantics.
-- Expose requested versus selected JVM backend and retain accelerator-to-CPU fallback reasons through `LiteRTExecutionStatus`. For native signature and Gemma-specific paths, report delegate utilization as unverified unless the underlying API supplies authoritative evidence.
-- Audit `aqli-litert-core` consumers and reduce it to a compatibility facade.
+- Audit `aqli-litert-core` consumers and reduce it to a compatibility facade without breaking published API compatibility.
 - Add integration coverage using a real `.litertlm` artifact on CPU and Apple Metal before declaring Gemma 4 support production-ready.
+- Validate accelerator selection and fallback on supported hardware. Keep delegate utilization explicitly unverified wherever the runtime API does not expose authoritative evidence.

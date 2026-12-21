@@ -25,6 +25,17 @@ public record LiteRTExecutionStatus(
         return fallbackApplied && !requestedBackend.equalsIgnoreCase(selectedBackend);
     }
 
+    /** Stable, JSON-friendly fields shared by inference responses and diagnostics. */
+    public java.util.Map<String, Object> asMap() {
+        return java.util.Map.of(
+                "execution_provider", executionProvider,
+                "requested_backend", requestedBackend,
+                "selected_backend", selectedBackend,
+                "fallback_applied", fallbackApplied,
+                "backend_fallback_applied", backendFallbackApplied(),
+                "fallback_reason", fallbackReason);
+    }
+
     private static String normalize(String value, String fallback) {
         return value == null || value.isBlank() ? fallback : value.trim().toUpperCase(java.util.Locale.ROOT);
     }
