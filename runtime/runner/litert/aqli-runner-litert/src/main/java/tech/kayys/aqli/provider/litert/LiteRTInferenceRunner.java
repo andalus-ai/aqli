@@ -261,6 +261,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
     }
 
     private boolean tryInitializeOfficialJvmBridge(Path runtimeModelPath) {
+        String requestedBackend = LiteRTLmJvmBridge.backendName(useGpu);
         if (!LiteRTLmJvmBridge.enabled()) {
             return false;
         }
@@ -273,25 +274,48 @@ public class LiteRTInferenceRunner implements AutoCloseable {
         try {
             this.officialJvmLmBridge = new LiteRTLmJvmBridge(runtimeModelPath, tokenizer, useGpu, numThreads);
             this.officialJvmLmBridge.initialize();
+            this.executionStatus = new LiteRTExecutionStatus(
+                    "OFFICIAL_LITERTLM_JVM",
+                    requestedBackend,
+                    this.officialJvmLmBridge.selectedBackend(),
+                    false,
+                    "");
+            log.info("LiteRT execution status: {}", this.executionStatus);
             return true;
-        } catch (Exception gpuFailure) {
+        } catch (Exception acceleratorFailure) {
             closeOfficialJvmBridge();
-            if (useGpu) {
-                log.warn("Official LiteRT-LM JVM GPU engine failed; retrying official CPU backend: {}",
-                        gpuFailure.getMessage());
+            if (!"CPU".equalsIgnoreCase(requestedBackend)) {
+                log.warn("Official LiteRT-LM JVM {} engine failed; retrying with an explicitly forced CPU backend: {}",
+                        requestedBackend, acceleratorFailure.getMessage());
                 try {
-                    this.officialJvmLmBridge = new LiteRTLmJvmBridge(runtimeModelPath, tokenizer, false, numThreads);
+                    this.officialJvmLmBridge =
+                            new LiteRTLmJvmBridge(runtimeModelPath, tokenizer, useGpu, numThreads, true);
                     this.officialJvmLmBridge.initialize();
+                    this.executionStatus = new LiteRTExecutionStatus(
+                            "OFFICIAL_LITERTLM_JVM",
+                            requestedBackend,
+                            this.officialJvmLmBridge.selectedBackend(),
+                            true,
+                            acceleratorFailure.getClass().getSimpleName() + ": "
+                                    + String.valueOf(acceleratorFailure.getMessage()));
+                    log.warn("LiteRT accelerator fallback applied: {}", this.executionStatus);
                     return true;
                 } catch (Exception cpuFailure) {
                     closeOfficialJvmBridge();
+                    cpuFailure.addSuppressed(acceleratorFailure);
+                    this.executionStatus = LiteRTExecutionStatus.unavailable(
+                            requestedBackend,
+                            "Accelerator initialization and forced CPU retry both failed: "
+                                    + String.valueOf(cpuFailure.getMessage()));
                     log.warn("Official LiteRT-LM JVM CPU retry failed; falling back to other paths: {}",
                             cpuFailure.getMessage());
                     return false;
                 }
             }
-            log.warn("Official LiteRT-LM JVM engine failed; falling back to other paths: {}",
-                    gpuFailure.getMessage());
+            this.executionStatus = LiteRTExecutionStatus.unavailable(
+                    requestedBackend, "CPU initialization failed: " + String.valueOf(acceleratorFailure.getMessage()));
+            log.warn("Official LiteRT-LM JVM CPU engine failed; falling back to other paths: {}",
+                    acceleratorFailure.getMessage());
             return false;
         }
     }
