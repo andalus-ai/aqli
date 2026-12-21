@@ -153,6 +153,8 @@ def main() -> int:
         if operation["runnable"]:
             backend = backend_by_id.get(operation["backend"])
             if not backend or not backend["linked"] or not backend["packaged"]:
+                operation["available"] = False
+                operation["compatible"] = False
                 operation["runnable"] = False
                 operation["reason"] = "Requested backend is not both linked and packaged."
 
