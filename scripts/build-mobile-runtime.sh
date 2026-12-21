@@ -410,7 +410,7 @@ json_native_libraries_array() {
     if [[ "$out" != "[" ]]; then
       out+=", "
     fi
-    out+="{\"label\":\"$(json_string_literal "$label")\",\"path\":\"$(json_string_literal "$path")\",\"kind\":\"$(json_string_literal "$kind")\"}"
+    out+="{\"label\":\"$(json_string_literal "$label")\",\"path\":\"$(json_string_literal "$(basename "$path")")\",\"kind\":\"$(json_string_literal "$kind")\"}"
   done
   out+="]"
   printf '%s' "$out"
@@ -936,13 +936,13 @@ python3 "$ROOT_DIR/scripts/generate-mobile-capability-manifest.py" \
   --formats "litert,onnx,safetensors,gguf" \
   --features "$MOBILE_FEATURES_VALUE" \
   --litert-linked "$LITERT_RUNTIME_AVAILABLE" \
-  --litert-packaged "$LITERT_RUNTIME_AVAILABLE" \
+  --litert-packaged "$([[ -n "${LITERT_PACKAGED_LIBS[*]}" ]] && echo true || echo false)" \
   --litert-verified false \
   --litert-lm-linked false \
   --litert-lm-packaged false \
   --litert-lm-verified false \
   --onnx-linked "$ONNX_RUNTIME_AVAILABLE" \
-  --onnx-packaged "$ONNX_RUNTIME_AVAILABLE" \
+  --onnx-packaged "$([[ -n "${ONNX_PACKAGED_LIBS[*]}" ]] && echo true || echo false)" \
   --onnx-verified false \
   --text-generation-runnable "$([[ -n "$TEXT_GENERATION_BACKEND" ]] && echo true || echo false)" \
   --text-generation-backend "$TEXT_GENERATION_BACKEND"
