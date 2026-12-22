@@ -156,6 +156,16 @@ jobs:
             :runner:gguf:aqli-plugin-runner-gguf-llamacpp:build \
             :runner:gguf:aqli-gguf-feature-text-llamacpp:build
 
+      - name: Validate LiteRT runner lifecycle and status
+        shell: bash
+        env:
+          GRADLE_OPTS: -Xmx3G
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace \\
+            :runner:litert:aqli-runner-litert:test \\
+            :runner:litert:aqli-plugin-runner-litert:test
+
       - name: Verify ONNX runner audio dependency
         run: ./gradlew --no-daemon --stacktrace :runner:onnx:aqli-runner-onnx:compileJava
 
