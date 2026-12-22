@@ -55,6 +55,12 @@ Do not remove this module until downstream consumers and published API compatibi
 - Gemma-specific paths remain only when correctness or measured performance demonstrates a necessary capability gap. They must not become a second general-purpose LiteRT-LM runtime.
 - Python is not an AQLI inference fallback.
 
+## Verification contract
+
+- Pull-request CI runs the LiteRT runner and plugin module test suites on the JVM. This covers deterministic status, session-pool, and plugin request/metadata behavior without requiring a native LiteRT installation or model download.
+- `LiteRTNativeBindingsIntegrationTest` is an opt-in native model-load smoke test. Set `LITERT_LIBRARY_PATH` and `AQLI_TFLITE_MODEL_PATH` (or `AQLI_TFLITE_MODEL_URL`) to run it. It currently validates environment/model creation, CompiledModel creation, and buffer requirements; it does **not** execute a model inference and is not evidence of CPU/GPU/NPU delegate utilization.
+- Real `.litertlm` generation and accelerator fallback verification remain separate hardware-gated integration work. Keep those results distinct from JVM unit tests and the native model-load smoke test.
+
 ## Remaining consolidation work
 
 - Audit `aqli-litert-core` consumers and reduce it to a compatibility facade without breaking published API compatibility.
