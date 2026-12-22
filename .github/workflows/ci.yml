@@ -162,8 +162,8 @@ jobs:
           GRADLE_OPTS: -Xmx3G
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon --stacktrace \\
-            :runner:litert:aqli-runner-litert:test \\
+          ./gradlew --no-daemon --stacktrace \
+            :runner:litert:aqli-runner-litert:test \
             :runner:litert:aqli-plugin-runner-litert:test
 
       - name: Verify ONNX runner audio dependency
