@@ -495,6 +495,7 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                 }
 
                 sessionContext = sessionManager.getSession(tenantId, request.getModel(), modelPath, runnerConfig);
+                final LiteRTSessionManager.SessionContext activeSessionContext = sessionContext;
                 InferenceRequest inferenceRequest = InferenceRequest.builder()
                         .requestId(request.getRequestId())
                         .model(request.getModel())
@@ -504,14 +505,14 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                         .streaming(true)
                         .build();
 
-                sessionContext.runner().stream(inferenceRequest, delta -> {
+                activeSessionContext.runner().stream(inferenceRequest, delta -> {
                     if (cancelled.get()) {
                         return;
                     }
                     Map<String, Object> metadata = new LinkedHashMap<>();
                     metadata.put("provider", PROVIDER_ID);
                     metadata.put("litert_version", "2.0");
-                    metadata.putAll(sessionContext.executionStatus().asMap());
+                    metadata.putAll(activeSessionContext.executionStatus().asMap());
                     emitter.emit(new StreamingInferenceChunk(
                             request.getRequestId(),
                             chunkIndex.getAndIncrement(),
@@ -537,7 +538,7 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                 finalMetadata.put("litert_version", "2.0");
                 finalMetadata.put("duration_ms", Duration.between(started, Instant.now()).toMillis());
                 finalMetadata.put("tokens.output", chunkIndex.get());
-                finalMetadata.putAll(sessionContext.executionStatus().asMap());
+                finalMetadata.putAll(activeSessionContext.executionStatus().asMap());
                 emitter.emit(new StreamingInferenceChunk(
                         request.getRequestId(),
                         chunkIndex.getAndIncrement(),
