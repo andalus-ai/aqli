@@ -59,7 +59,8 @@ Do not remove this module until downstream consumers and published API compatibi
 
 - Pull-request CI runs the LiteRT runner and plugin module test suites on the JVM. This covers deterministic status, session-pool, and plugin request/metadata behavior without requiring a native LiteRT installation or model download.
 - `LiteRTNativeBindingsIntegrationTest` is an opt-in native model-load smoke test. Set `LITERT_LIBRARY_PATH` and `AQLI_TFLITE_MODEL_PATH` (or `AQLI_TFLITE_MODEL_URL`) to run it. It currently validates environment/model creation, CompiledModel creation, and buffer requirements; it does **not** execute a model inference and is not evidence of CPU/GPU/NPU delegate utilization.
-- Real `.litertlm` generation and accelerator fallback verification remain separate hardware-gated integration work. Keep those results distinct from JVM unit tests and the native model-load smoke test.
+- `LiteRTLmMacGpuIntegrationTest` is an opt-in generation smoke test for macOS on Apple silicon. Set `AQLI_LITERTLM_MAC_GPU_MODEL_PATH` to a locally provisioned `.litertlm` artifact and run `./gradlew :runner:litert:aqli-runner-litert:test --tests '*LiteRTLmMacGpuIntegrationTest'`. It requires the official JVM provider, GPU selection without fallback, and non-empty output. It skips without a configured model or on non-Apple-silicon platforms.
+- GPU selection is not proof of Metal delegate utilization. Confirm actual hardware execution with runtime diagnostics or profiling before claiming Metal acceleration. CPU generation and accelerator fallback verification remain separate integration work; keep these results distinct from JVM unit tests and the native model-load smoke test.
 
 ## Remaining consolidation work
 
