@@ -45,8 +45,6 @@ class RunModelPreparationResolverTest {
                         null, null, null, false, true, false, true, List.of()),
                 runtime,
                 reference -> entry,
-                ignored -> "safetensor",
-                ignored -> "safetensor",
                 path -> null,
                 (reference, provider) -> false,
                 progress -> { });
@@ -54,6 +52,8 @@ class RunModelPreparationResolverTest {
         assertTrue(result.successful());
         assertTrue(result.customModelPathUsed());
         assertEquals(model.toString(), result.localPath());
+        assertEquals("safetensor", result.providerId());
+        assertEquals("safetensors", result.format());
         assertTrue(!runtimePreparationCalled.get());
     }
 
@@ -76,8 +76,6 @@ class RunModelPreparationResolverTest {
                         null, null, null, false, false, true, true, List.of()),
                 runtime,
                 reference -> null,
-                entry -> null,
-                entry -> null,
                 path -> null,
                 (reference, provider) -> false,
                 progress -> { });

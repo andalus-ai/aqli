@@ -25,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -216,15 +217,18 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                     0);
 
             Path modelPath = resolveModelPath(request.getModel(), request);
-            boolean gpuEnabled = config != null && LiteRTDeviceSupport.effectiveGpuEnabled(config);
-            String gpuBackend = config != null ? LiteRTDeviceSupport.resolveGpuBackend(config) : "auto";
+            boolean gpuEnabled = requestBoolean(request, config != null && LiteRTDeviceSupport.effectiveGpuEnabled(config),
+                    "gpu_enabled", "use_gpu", "gpu");
+            String gpuBackend = requestString(request,
+                    config != null ? LiteRTDeviceSupport.resolveGpuBackend(config) : "auto",
+                    "gpu_backend", "gpuBackend");
 
             LiteRTRunnerConfig runnerConfig = new LiteRTRunnerConfig(
-                    config != null ? config.threads() : 4,
+                    requestInteger(request, config != null ? config.threads() : 4, "threads"),
                     gpuEnabled,
-                    config != null && config.npuEnabled(),
+                    requestBoolean(request, config != null && config.npuEnabled(), "npu_enabled", "use_npu", "npu"),
                     gpuBackend,
-                    config != null ? config.npuType() : "auto");
+                    requestString(request, config != null ? config.npuType() : "auto", "npu_type", "npuType"));
 
             LiteRTSessionManager.SessionContext sessionContext = null;
             Instant sessionAcquireStart = Instant.now();
@@ -248,6 +252,7 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                         .model(request.getModel())
                         .messages(request.getMessages())
                         .parameters(request.getParameters())
+                        .timeout(request.getTimeout().orElse(config.defaultTimeout()))
                         .streaming(request.isStreaming())
                         .build();
 
@@ -277,6 +282,42 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                 }
             }
         });
+    }
+
+    private static Map<String, Object> requestParameters(InferenceRequest request) {
+        return request == null || request.getParameters() == null ? Map.of() : request.getParameters();
+    }
+
+    private static boolean requestBoolean(InferenceRequest request, boolean fallback, String... keys) {
+        Map<String, Object> parameters = requestParameters(request);
+        for (String key : keys) {
+            Object value = parameters.get(key);
+            if (value instanceof Boolean bool) return bool;
+            if (value instanceof String text && !text.isBlank()) return Boolean.parseBoolean(text.trim());
+        }
+        return fallback;
+    }
+
+    private static int requestInteger(InferenceRequest request, int fallback, String... keys) {
+        Map<String, Object> parameters = requestParameters(request);
+        for (String key : keys) {
+            Object value = parameters.get(key);
+            if (value instanceof Number number) return Math.max(1, number.intValue());
+            if (value instanceof String text) {
+                try { return Math.max(1, Integer.parseInt(text.trim())); }
+                catch (NumberFormatException ignored) { /* use the configured default */ }
+            }
+        }
+        return fallback;
+    }
+
+    private static String requestString(InferenceRequest request, String fallback, String... keys) {
+        Map<String, Object> parameters = requestParameters(request);
+        for (String key : keys) {
+            Object value = parameters.get(key);
+            if (value != null && !value.toString().isBlank()) return value.toString().trim();
+        }
+        return fallback;
     }
 
     private String resolveTenantId(InferenceRequest request) {
@@ -334,7 +375,8 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                 if (asPath.isAbsolute() && Files.exists(asPath)) {
                     targetPath = asPath;
                 } else if (config != null) {
-                    Path basePath = Paths.get(config.modelBasePath());
+                    Path basePath = Paths.get(requestString(
+                            request, config.modelBasePath(), "model_base_path", "modelBasePath"));
                     Path modelDir = basePath.resolve(modelId);
 
                     if (Files.exists(modelDir)) {
@@ -358,7 +400,10 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
             return targetPath;
         } catch (Exception e) {
             LOG.warn("Error resolving model path for " + modelId, e);
-            return config != null ? Paths.get(config.modelBasePath()).resolve(modelId) : Paths.get(modelId);
+            return config != null
+                    ? Paths.get(requestString(request, config.modelBasePath(), "model_base_path", "modelBasePath"))
+                            .resolve(modelId)
+                    : Paths.get(modelId);
         }
     }
 
@@ -404,6 +449,11 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
         return tech.kayys.aljabr.spi.model.HealthStatus.healthy("LiteRT Provider Operating Normally");
     }
 
+    /** Execution selections for loaded sessions, not a claim of per-operation hardware utilization. */
+    public List<LiteRTExecutionStatus> executionStatuses() {
+        return sessionManager == null ? List.of() : sessionManager.executionStatuses();
+    }
+
     @Override
     public void shutdown() {
         if (sessionManager != null) {
@@ -422,15 +472,18 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
 
             String tenantId = resolveTenantId(request);
             Path modelPath = resolveModelPath(request.getModel(), request);
-            boolean gpuEnabled = config != null && LiteRTDeviceSupport.effectiveGpuEnabled(config);
-            String gpuBackend = config != null ? LiteRTDeviceSupport.resolveGpuBackend(config) : "auto";
+            boolean gpuEnabled = requestBoolean(request, config != null && LiteRTDeviceSupport.effectiveGpuEnabled(config),
+                    "gpu_enabled", "use_gpu", "gpu");
+            String gpuBackend = requestString(request,
+                    config != null ? LiteRTDeviceSupport.resolveGpuBackend(config) : "auto",
+                    "gpu_backend", "gpuBackend");
 
             LiteRTRunnerConfig runnerConfig = new LiteRTRunnerConfig(
-                    config != null ? config.threads() : 4,
+                    requestInteger(request, config != null ? config.threads() : 4, "threads"),
                     gpuEnabled,
-                    config != null && config.npuEnabled(),
+                    requestBoolean(request, config != null && config.npuEnabled(), "npu_enabled", "use_npu", "npu"),
                     gpuBackend,
-                    config != null ? config.npuType() : "auto");
+                    requestString(request, config != null ? config.npuType() : "auto", "npu_type", "npuType"));
 
             LiteRTSessionManager.SessionContext sessionContext = null;
             Instant started = Instant.now();
@@ -442,21 +495,24 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                 }
 
                 sessionContext = sessionManager.getSession(tenantId, request.getModel(), modelPath, runnerConfig);
+                final LiteRTSessionManager.SessionContext activeSessionContext = sessionContext;
                 InferenceRequest inferenceRequest = InferenceRequest.builder()
                         .requestId(request.getRequestId())
                         .model(request.getModel())
                         .messages(request.getMessages())
                         .parameters(request.getParameters())
+                        .timeout(request.getTimeout().orElse(config.defaultTimeout()))
                         .streaming(true)
                         .build();
 
-                sessionContext.runner().stream(inferenceRequest, delta -> {
+                activeSessionContext.runner().stream(inferenceRequest, delta -> {
                     if (cancelled.get()) {
                         return;
                     }
-                    Map<String, Object> metadata = Map.of(
-                            "provider", PROVIDER_ID,
-                            "litert_version", "2.0");
+                    Map<String, Object> metadata = new LinkedHashMap<>();
+                    metadata.put("provider", PROVIDER_ID);
+                    metadata.put("litert_version", "2.0");
+                    metadata.putAll(activeSessionContext.executionStatus().asMap());
                     emitter.emit(new StreamingInferenceChunk(
                             request.getRequestId(),
                             chunkIndex.getAndIncrement(),
@@ -482,6 +538,7 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                 finalMetadata.put("litert_version", "2.0");
                 finalMetadata.put("duration_ms", Duration.between(started, Instant.now()).toMillis());
                 finalMetadata.put("tokens.output", chunkIndex.get());
+                finalMetadata.putAll(activeSessionContext.executionStatus().asMap());
                 emitter.emit(new StreamingInferenceChunk(
                         request.getRequestId(),
                         chunkIndex.getAndIncrement(),
@@ -577,11 +634,18 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
     }
 
     private void ensureInitialized() {
-        if (!initialized) {
+        if (initialized) {
+            return;
+        }
+        synchronized (this) {
+            if (initialized) {
+                return;
+            }
             try {
                 initialize();
             } catch (Exception e) {
                 LOG.error("Lazy initialization failed", e);
+                throw new IllegalStateException("LiteRT provider initialization failed", e);
             }
         }
     }

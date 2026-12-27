@@ -64,8 +64,6 @@ final class RunModelPreparationResolver {
             Options options,
             AqliRuntime runtime,
             Function<ModelReference, LocalModelIndex.Entry> repositoryFallback,
-            Function<LocalModelIndex.Entry, String> providerInference,
-            Function<LocalModelIndex.Entry, String> formatInference,
             Function<String, String> compatibilityIssueDetector,
             BiPredicate<String, String> localRepositoryRequired,
             Consumer<PullProgress> progressCallback) {
@@ -113,15 +111,10 @@ final class RunModelPreparationResolver {
                     localPath = Path.of(downloaded.path).toAbsolutePath().toString();
                     modelId = localPath;
                     localModelResolved = true;
-                    if (!options.providerExplicit()) {
-                        String inferred = providerInference.apply(downloaded);
-                        if (inferred != null && !inferred.isBlank()) {
-                            providerId = inferred;
-                        }
-                    }
-                    if (format == null || format.isBlank()) {
-                        format = formatInference.apply(downloaded);
-                    }
+                    LocalModelIndexMetadataInference.Result metadata = LocalModelIndexMetadataInference.resolve(
+                            downloaded, providerId, format, options.providerExplicit());
+                    providerId = metadata.providerId();
+                    format = metadata.format();
                     notices.add("Model ready at: " + displayPath(localPath));
                 } else if (localRepositoryRequired.test(options.requestedModelRef(), providerId)) {
                     return result(modelId, localPath, false, providerId, format, true, null, notices);
@@ -149,15 +142,10 @@ final class RunModelPreparationResolver {
                     localPath = Path.of(downloaded.path).toAbsolutePath().toString();
                     modelId = localPath;
                     localModelResolved = true;
-                    if (!options.providerExplicit()) {
-                        String inferred = providerInference.apply(downloaded);
-                        if (inferred != null && !inferred.isBlank()) {
-                            providerId = inferred;
-                        }
-                    }
-                    if (format == null || format.isBlank()) {
-                        format = formatInference.apply(downloaded);
-                    }
+                    LocalModelIndexMetadataInference.Result metadata = LocalModelIndexMetadataInference.resolve(
+                            downloaded, providerId, format, options.providerExplicit());
+                    providerId = metadata.providerId();
+                    format = metadata.format();
                     notices.add("Model ready at: " + displayPath(localPath));
                 }
             } catch (Exception fallbackFailure) {
