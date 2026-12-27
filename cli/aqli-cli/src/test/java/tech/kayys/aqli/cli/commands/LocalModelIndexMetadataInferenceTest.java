@@ -8,16 +8,18 @@ import org.junit.jupiter.api.Test;
 class LocalModelIndexMetadataInferenceTest {
 
     @Test
-    void returnsNullWhenEntryOrFormatIsMissing() {
-        assertNull(LocalModelIndexMetadataInference.providerFor(null));
-        assertNull(LocalModelIndexMetadataInference.formatFor(null));
+    void returnsCurrentValuesWhenEntryOrFormatIsMissing() {
+        assertEquals(new LocalModelIndexMetadataInference.Result("current", "current-format"),
+                LocalModelIndexMetadataInference.resolve(null, "current", "current-format", false));
 
         LocalModelIndex.Entry entry = new LocalModelIndex.Entry();
-        assertNull(LocalModelIndexMetadataInference.providerFor(entry));
-        assertNull(LocalModelIndexMetadataInference.formatFor(entry));
+        assertEquals(new LocalModelIndexMetadataInference.Result("current", "current-format"),
+                LocalModelIndexMetadataInference.resolve(entry, "current", "current-format", false));
 
         entry.format = "  ";
-        assertEquals(null, LocalModelIndexMetadataInference.formatFor(entry));
+        assertEquals(new LocalModelIndexMetadataInference.Result("current", "current-format"),
+                LocalModelIndexMetadataInference.resolve(entry, "current", "current-format", false));
+        assertNull(LocalModelIndexMetadataInference.formatFor(entry));
     }
 
     @Test
@@ -25,9 +27,18 @@ class LocalModelIndexMetadataInferenceTest {
         LocalModelIndex.Entry entry = new LocalModelIndex.Entry();
         entry.format = "GGUF";
 
-        assertEquals(ModelFormatResolver.providerForFormat("GGUF"),
-                LocalModelIndexMetadataInference.providerFor(entry));
-        assertEquals(ModelFormatResolver.canonicalFormat("GGUF"),
-                LocalModelIndexMetadataInference.formatFor(entry));
+        assertEquals(new LocalModelIndexMetadataInference.Result("gguf", "gguf"),
+                LocalModelIndexMetadataInference.resolve(entry, null, null, false));
+    }
+
+    @Test
+    void preservesExplicitProviderAndFormatButInfersMissingFormat() {
+        LocalModelIndex.Entry entry = new LocalModelIndex.Entry();
+        entry.format = "GGUF";
+
+        assertEquals(new LocalModelIndexMetadataInference.Result("chosen-provider", "GGUF"),
+                LocalModelIndexMetadataInference.resolve(entry, "chosen-provider", "GGUF", true));
+        assertEquals(new LocalModelIndexMetadataInference.Result("chosen-provider", "gguf"),
+                LocalModelIndexMetadataInference.resolve(entry, "chosen-provider", null, true));
     }
 }
