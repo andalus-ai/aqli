@@ -4,6 +4,7 @@ import tech.kayys.aqli.provider.litert.LiteRTRunArguments;
 import tech.kayys.aqli.provider.litert.LiteRTRouteResolver;
 import tech.kayys.aqli.provider.litert.LiteRTDaemonProtocol;
 import tech.kayys.aqli.provider.litert.LiteRTConversationExecutor;
+import tech.kayys.aqli.provider.litert.LiteRTPromptNormalizer;
 import tech.kayys.aqli.provider.litert.LiteRTEngineCache;
 import tech.kayys.aqli.provider.litert.LiteRTEngineLease;
 import tech.kayys.aqli.sdk.route.*;
@@ -66,12 +67,8 @@ public final class LiteRtEngineExecutionSupport {
     public static final int DEFAULT_MAX_NUM_TOKENS = 2048;
     public static final int DEFAULT_MAX_NUM_TOKENS_CEILING = 2048;
     public static final int DEFAULT_MAX_NUM_TOKENS_FLOOR = 256;
-    public static final Pattern BARE_QUESTION_PATTERN = Pattern.compile(
-            "(?i)^(who|what|where|when|why|how|which|whom|whose|is|are|was|were|do|does|did|can|could|should|would|will|may|might)\\b.*[^.?!]$");
-    public static final String SHORT_QUESTION_INSTRUCTION =
-            "Answer directly and concisely in one or two sentences. Do not ask a clarification question. "
-                    + "If a term is ambiguous, answer the most common meaning first and mention common alternatives briefly.\n"
-                    + "Question: ";
+    public static final Pattern BARE_QUESTION_PATTERN = LiteRTPromptNormalizer.BARE_QUESTION_PATTERN;
+    public static final String SHORT_QUESTION_INSTRUCTION = LiteRTPromptNormalizer.SHORT_QUESTION_INSTRUCTION;
 
     public static void generate(LiteRtRouteResolver.RouteResolution route, LiteRTRunArguments args) throws Exception {
         generate(route, args, System.out, System.err, null, "fast path");
@@ -308,14 +305,7 @@ public final class LiteRtEngineExecutionSupport {
     }
 
     public static String promptForModel(String prompt) {
-        if (prompt == null || !questionNormalizationEnabled()) {
-            return prompt;
-        }
-        String stripped = prompt.strip();
-        if (stripped.isEmpty() || !BARE_QUESTION_PATTERN.matcher(stripped).matches()) {
-            return prompt;
-        }
-        return SHORT_QUESTION_INSTRUCTION + Character.toUpperCase(stripped.charAt(0)) + stripped.substring(1) + "?";
+        return LiteRTPromptNormalizer.normalize(prompt, questionNormalizationEnabled());
     }
 
     public static boolean questionNormalizationEnabled() {
