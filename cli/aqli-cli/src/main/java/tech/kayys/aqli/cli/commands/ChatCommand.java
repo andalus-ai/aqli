@@ -10,11 +10,8 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.ParentCommand;
 import tech.kayys.aqli.cli.AqliCommand;
 import tech.kayys.aqli.cli.chat.*;
-<<<<<<< HEAD
 import tech.kayys.aqli.cli.commands.runtime.QuantizationCliRenderer;
 import tech.kayys.aqli.cli.commands.runtime.QuantizationRunOptions;
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 import tech.kayys.aqli.sdk.model.ModelResolver;
 import tech.kayys.aqli.sdk.core.AqliSdk;
 import tech.kayys.aqli.sdk.exception.SdkException;
@@ -455,31 +452,9 @@ public class ChatCommand implements Runnable {
     }
 
     private void printQuantizationInfo() {
-<<<<<<< HEAD
         QuantizationCliRenderer.print(
                 new QuantizationRunOptions(quantizeStrategy, quantizeBits, "none"),
                 false);
-=======
-        if (quantizeStrategy == null || quantizeStrategy.isBlank()) {
-            return;
-        }
-
-        String effective = effectiveQuantizationStrategy(quantizeStrategy);
-        System.out.println("Quantization: " + quantizeStrategy.toLowerCase()
-                + (effective.equalsIgnoreCase(quantizeStrategy) ? "" : " -> " + effective)
-                + " (" + quantizeBits + "-bit)");
-        System.out.println("KV cache quantization: off");
-        System.out.println("--------------------------------------------------");
-    }
-
-    private String effectiveQuantizationStrategy(String raw) {
-        String normalized = raw == null ? "" : raw.trim().toLowerCase();
-        return switch (normalized) {
-            case "turbo" -> "bnb";
-            case "gptq", "autoround" -> "int4";
-            default -> normalized;
-        };
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     }
 
     private void startChatLoop() {

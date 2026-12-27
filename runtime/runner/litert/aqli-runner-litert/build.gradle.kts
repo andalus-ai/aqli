@@ -34,8 +34,8 @@ dependencies {
     implementation("org.slf4j:slf4j-api:2.0.12")
     implementation("com.fasterxml.jackson.core:jackson-annotations:2.16.1")
     implementation("com.fasterxml.jackson.core:jackson-databind:2.16.1")
-    compileOnly("com.google.ai.edge.litertlm:litertlm-jvm:0.11.0")
-    runtimeOnly("com.google.ai.edge.litertlm:litertlm-jvm:0.11.0")
+    compileOnly("com.google.ai.edge.litertlm:litertlm-jvm:0.21.0")
+    runtimeOnly("com.google.ai.edge.litertlm:litertlm-jvm:0.21.0")
     compileOnly("jakarta.inject:jakarta.inject-api:2.0.1")
     compileOnly("io.quarkus:quarkus-arc")
     testImplementation("org.junit.jupiter:junit-jupiter-api:5.10.2")
@@ -62,10 +62,7 @@ tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     maxHeapSize = "4g"
     jvmArgs(
-<<<<<<< HEAD
         "--enable-preview",
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         "--enable-native-access=ALL-UNNAMED",
         "--add-modules=jdk.incubator.vector"
     )
@@ -79,10 +76,7 @@ tasks.register<JavaExec>("runLiteRtRegressionTests") {
     classpath = sourceSets["test"].runtimeClasspath
     jvmArgs(
         "-Xmx4g",
-<<<<<<< HEAD
         "--enable-preview",
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         "--enable-native-access=ALL-UNNAMED",
         "--add-modules=jdk.incubator.vector"
     )

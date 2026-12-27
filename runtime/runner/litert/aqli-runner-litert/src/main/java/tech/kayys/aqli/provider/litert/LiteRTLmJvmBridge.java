@@ -1,12 +1,17 @@
 package tech.kayys.aqli.provider.litert;
 
+import com.google.ai.edge.litertlm.Backend;
+import com.google.ai.edge.litertlm.Contents;
+import com.google.ai.edge.litertlm.Conversation;
+import com.google.ai.edge.litertlm.ConversationConfig;
+import com.google.ai.edge.litertlm.Engine;
+import com.google.ai.edge.litertlm.EngineConfig;
+import com.google.ai.edge.litertlm.ExperimentalFlags;
+import com.google.ai.edge.litertlm.LogSeverity;
+import com.google.ai.edge.litertlm.SamplerConfig;
 import tech.kayys.aqli.spi.Message;
 import tech.kayys.aqli.spi.inference.InferenceRequest;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -15,23 +20,16 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
-import java.util.regex.Pattern;
+import java.util.function.Consumer;
 
 /**
- * Optional bridge to Google's official LiteRT-LM JVM engine.
+ * Typed adapter for Google's official LiteRT-LM JVM engine.
  *
- * <p>This is the real macOS Metal path for {@code .litertlm}: the Google JVM
- * artifact owns the LiteRT-LM engine, KV cache, prompt templating, and backend
- * selection. The older raw-signature fallback below this bridge is kept only as
- * a no-extra-dependency fallback because driving the container's TFLite
- * signatures directly is both slower and unsafe with the current Metal
- * accelerator on this export.</p>
+ * <p>The official JVM API owns model loading, KV cache, prompt templating,
+ * backend selection, and streaming. The raw TFLite/FFM runner remains a
+ * separate path for non-LiteRT-LM artifacts.</p>
  */
 final class LiteRTLmJvmBridge implements AutoCloseable {
 
@@ -45,31 +43,34 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
     static final String ENABLE_SPECULATIVE_DECODING_PROPERTY =
             "aqli.litert.lm_jvm_bridge.enable_speculative_decoding";
     private static final int DEFAULT_GEMMA4_MAX_NUM_TOKENS = 2048;
-    private static final Pattern BARE_QUESTION_PATTERN = Pattern.compile(
-            "(?i)^(who|what|where|when|why|how|which|whom|whose|is|are|was|were|do|does|did|can|could|should|would|will|may|might)\\b.*[^.?!]$");
-    private static final String SHORT_QUESTION_INSTRUCTION =
-            "Answer directly and concisely in one or two sentences. Do not ask a clarification question. "
-                    + "If a term is ambiguous, answer the most common meaning first and mention common alternatives briefly.\n"
-                    + "Question: ";
-
     private static final org.slf4j.Logger log =
             org.slf4j.LoggerFactory.getLogger(LiteRTLmJvmBridge.class);
-    private static final String PACKAGE_NAME = "com.google.ai.edge.litertlm.";
-    private static volatile Boolean available;
 
     private final Path modelPath;
     private final LiteRTTokenizer tokenizer;
     private final boolean useGpu;
     private final int numThreads;
+    private final boolean forceCpu;
 
-    private Object engine;
+    private Engine engine;
+    private String selectedBackend = "UNKNOWN";
     private boolean initialized;
 
     LiteRTLmJvmBridge(Path modelPath, LiteRTTokenizer tokenizer, boolean useGpu, int numThreads) {
+        this(modelPath, tokenizer, useGpu, numThreads, false);
+    }
+
+    LiteRTLmJvmBridge(
+            Path modelPath, LiteRTTokenizer tokenizer, boolean useGpu, int numThreads, boolean forceCpu) {
         this.modelPath = modelPath;
         this.tokenizer = tokenizer;
         this.useGpu = useGpu;
         this.numThreads = numThreads;
+        this.forceCpu = forceCpu;
+    }
+
+    String selectedBackend() {
+        return selectedBackend;
     }
 
     static boolean enabled() {
@@ -80,21 +81,12 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
         if (!enabled()) {
             return false;
         }
-        Boolean cached = available;
-        if (cached != null) {
-            return cached;
-        }
-        boolean detected;
         try {
-            classLoader().loadClass(PACKAGE_NAME + "Engine");
-            classLoader().loadClass(PACKAGE_NAME + "EngineConfig");
-            classLoader().loadClass(PACKAGE_NAME + "Backend");
-            detected = true;
-        } catch (ClassNotFoundException | LinkageError e) {
-            detected = false;
+            // The artifact is optional at runtime but a compile-time API dependency.
+            return Engine.class != null;
+        } catch (LinkageError unavailableRuntime) {
+            return false;
         }
-        available = detected;
-        return detected;
     }
 
     static String backendName(boolean useGpu) {
@@ -107,17 +99,9 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
     }
 
     static String promptForModel(String prompt) {
-        if (prompt == null) {
-            return "";
-        }
-        if (!shortQuestionNormalizationEnabled()) {
-            return prompt;
-        }
-        String stripped = prompt.strip();
-        if (stripped.isEmpty() || !BARE_QUESTION_PATTERN.matcher(stripped).matches()) {
-            return prompt;
-        }
-        return SHORT_QUESTION_INSTRUCTION + Character.toUpperCase(stripped.charAt(0)) + stripped.substring(1) + "?";
+        return LiteRTPromptNormalizer.normalize(
+                prompt == null ? "" : prompt,
+                shortQuestionNormalizationEnabled());
     }
 
     static boolean shortQuestionNormalizationEnabled() {
@@ -131,11 +115,9 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
             return Duration.ofSeconds(180);
         }
         try {
-            long seconds = Long.parseLong(configured.trim());
-            return Duration.ofSeconds(Math.max(5, seconds));
+            return Duration.ofSeconds(Math.max(5, Long.parseLong(configured.trim())));
         } catch (NumberFormatException e) {
-            log.warn("Ignoring invalid {} value '{}'; using 180 seconds",
-                    TIMEOUT_SECONDS_PROPERTY, configured);
+            log.warn("Ignoring invalid {} value '{}'; using 180 seconds", TIMEOUT_SECONDS_PROPERTY, configured);
             return Duration.ofSeconds(180);
         }
     }
@@ -161,9 +143,7 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
             int value = Integer.parseInt(normalized);
             return value > 0 ? value : null;
         } catch (NumberFormatException e) {
-            log.warn("Ignoring invalid {} value '{}'; using {}",
-                    MAX_NUM_TOKENS_PROPERTY,
-                    configured,
+            log.warn("Ignoring invalid {} value '{}'; using {}", MAX_NUM_TOKENS_PROPERTY, configured,
                     looksLikeGemma4(modelPath) ? DEFAULT_GEMMA4_MAX_NUM_TOKENS : "model default");
             return looksLikeGemma4(modelPath) ? DEFAULT_GEMMA4_MAX_NUM_TOKENS : null;
         }
@@ -181,7 +161,7 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
         return useGpu && looksLikeGemma4(modelPath) ? Boolean.TRUE : null;
     }
 
-    void initialize() {
+    synchronized void initialize() {
         if (initialized) {
             return;
         }
@@ -194,8 +174,8 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
                 throw new IllegalStateException("official LiteRT-LM JVM engine init failed: "
                         + rootMessage(firstFailure), firstFailure);
             }
-            log.warn("Official LiteRT-LM JVM engine failed with speculative decoding enabled; "
-                    + "retrying without MTP: {}", rootMessage(firstFailure));
+            log.warn("Official LiteRT-LM JVM engine failed with speculative decoding enabled; retrying without MTP: {}",
+                    rootMessage(firstFailure));
             try {
                 initializeEngine(Boolean.FALSE);
             } catch (Exception secondFailure) {
@@ -211,224 +191,129 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
         generate(request, tokenCallback, () -> false);
     }
 
-    void generate(
-            InferenceRequest request,
-            Consumer<String> tokenCallback,
-            BooleanSupplier cancelled) {
+    void generate(InferenceRequest request, Consumer<String> tokenCallback, BooleanSupplier cancelled) {
         if (cancelled.getAsBoolean()) {
             return;
         }
         if (!initialized || engine == null) {
             throw new IllegalStateException("official LiteRT-LM JVM bridge is not initialized");
         }
-        Object conversation = null;
-        try {
-            conversation = createConversation(request);
-            streamGenerate(conversation,
-                    extractPrompt(request),
-                    Math.max(1, request.getMaxTokens()),
-                    tokenCallback,
-                    cancelled);
-        } catch (InvocationTargetException e) {
+        try (Conversation conversation = createConversation(request)) {
+            streamGenerate(conversation, extractPrompt(request), Math.max(1, request.getMaxTokens()),
+                    tokenCallback, cancelled);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("official LiteRT-LM JVM bridge interrupted", interrupted);
+        } catch (Exception failure) {
             throw new IllegalStateException("official LiteRT-LM JVM bridge failed: "
-                    + rootMessage(e.getTargetException()), e.getTargetException());
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("official LiteRT-LM JVM bridge failed: "
-                    + rootMessage(e), e);
-        } finally {
-            closeAutoCloseable(conversation);
+                    + rootMessage(failure), failure);
         }
     }
 
     private void initializeEngine(Boolean speculativeDecoding) throws Exception {
         Files.createDirectories(cacheDir());
-        setNativeMinLogSeverityToError();
-        setSpeculativeDecoding(speculativeDecoding);
+        Engine.Companion.setNativeMinLogSeverity(LogSeverity.ERROR);
+        ExperimentalFlags.INSTANCE.setEnableSpeculativeDecoding(speculativeDecoding);
 
-        Class<?> engineConfigClass = litertLmClass("EngineConfig");
-        Object backend = createBackend();
-        Integer maxNumTokens = maxNumTokens(modelPath);
-        Object config = constructorWithParameterCount(engineConfigClass, 7).newInstance(
+        Backend backend = createBackend();
+        Integer maxTokens = maxNumTokens(modelPath);
+        EngineConfig config = new EngineConfig(
                 modelPath.toAbsolutePath().toString(),
                 backend,
                 null,
                 null,
-                maxNumTokens,
+                maxTokens,
                 null,
                 cacheDir().toAbsolutePath().toString());
-        Class<?> engineClass = litertLmClass("Engine");
-        engine = constructorWithParameterCount(engineClass, 1).newInstance(config);
-        engineClass.getMethod("initialize").invoke(engine);
-        log.warn("Using official LiteRT-LM JVM engine for {} (backend={}, speculativeDecoding={}, maxNumTokens={}).",
-                modelPath.getFileName(),
-                backendName(useGpu),
+        Engine candidate = new Engine(config);
+        try {
+            candidate.initialize();
+            engine = candidate;
+        } catch (Exception | LinkageError failure) {
+            try {
+                candidate.close();
+            } catch (Throwable closeFailure) {
+                failure.addSuppressed(closeFailure);
+            }
+            throw failure;
+        }
+        selectedBackend = forceCpu ? "CPU" : backendName(useGpu);
+        log.info("Using official LiteRT-LM JVM engine for {} (requestedBackend={}, selectedBackend={}, speculativeDecoding={}, maxNumTokens={}).",
+                modelPath.getFileName(), backendName(useGpu), selectedBackend,
                 speculativeDecoding == null ? "model-default" : speculativeDecoding,
-                maxNumTokens == null ? "model-default" : maxNumTokens);
+                maxTokens == null ? "model-default" : maxTokens);
     }
 
-    private Object createBackend() throws ReflectiveOperationException {
+    private Backend createBackend() {
+        if (forceCpu) {
+            return new Backend.CPU(numThreads > 0 ? numThreads : null, null);
+        }
         String backend = backendName(useGpu);
         return switch (backend) {
-            case "GPU" -> constructorWithParameterCount(litertLmClass("Backend$GPU"), 0).newInstance();
-            case "NPU" -> constructorWithParameterCount(litertLmClass("Backend$NPU"), 1).newInstance("");
-            case "CPU" -> createCpuBackend();
-            default -> {
-                log.warn("Unsupported {} value '{}'; using {}",
-                        BACKEND_PROPERTY, backend, useGpu ? "GPU" : "CPU");
-                yield useGpu
-                        ? constructorWithParameterCount(litertLmClass("Backend$GPU"), 0).newInstance()
-                        : createCpuBackend();
-            }
+            case "GPU" -> new Backend.GPU();
+            case "NPU" -> new Backend.NPU("");
+            case "CPU" -> new Backend.CPU(numThreads > 0 ? numThreads : null, null);
+            default -> throw new IllegalArgumentException(
+                    "Unsupported " + BACKEND_PROPERTY + " value '" + backend
+                            + "'; supported values are CPU, GPU, NPU (or METAL as GPU alias)");
         };
     }
 
-    private Object createCpuBackend() throws ReflectiveOperationException {
-        Integer threads = numThreads > 0 ? numThreads : null;
-        return constructorWithParameterCount(litertLmClass("Backend$CPU"), 1).newInstance(threads);
-    }
-
-    private Object createConversation(InferenceRequest request) throws ReflectiveOperationException {
-        Class<?> conversationConfigClass = litertLmClass("ConversationConfig");
-        Object samplerConfig = createSamplerConfig(request);
-        Object conversationConfig = constructorWithParameterCount(conversationConfigClass, 7).newInstance(
-                null,
-                List.of(),
-                List.of(),
-                samplerConfig,
-                true,
-                null,
-                Map.of());
-        return engine.getClass()
-                .getMethod("createConversation", conversationConfigClass)
-                .invoke(engine, conversationConfig);
-    }
-
-    private Object createSamplerConfig(InferenceRequest request) {
-        try {
-            int topK = Math.max(1, request.getTopK());
-            double topP = Math.max(0.0d, Math.min(1.0d, request.getTopP()));
-            double temperature = Math.max(0.0d, request.getTemperature());
-            return constructorWithParameterCount(litertLmClass("SamplerConfig"), 4)
-                    .newInstance(topK, topP, temperature, 0);
-        } catch (Exception e) {
-            log.warn("Failed to create LiteRT-LM sampler config; using model defaults: {}",
-                    rootMessage(e));
-            return null;
-        }
+    private Conversation createConversation(InferenceRequest request) {
+        SamplerConfig sampler = new SamplerConfig(
+                Math.max(1, request.getTopK()),
+                Math.max(0.0d, Math.min(1.0d, request.getTopP())),
+                Math.max(0.0d, request.getTemperature()),
+                0);
+        ConversationConfig config = new ConversationConfig(
+                null, List.of(), List.of(), sampler, true, null, Map.of());
+        return engine.createConversation(config);
     }
 
     private void streamGenerate(
-            Object conversation,
+            Conversation conversation,
             String prompt,
             int maxTokens,
             Consumer<String> tokenCallback,
-            BooleanSupplier cancelled)
-            throws ReflectiveOperationException {
-        Class<?> callbackClass = litertLmClass("MessageCallback");
-        CountDownLatch done = new CountDownLatch(1);
-        AtomicReference<Throwable> error = new AtomicReference<>();
-        AtomicBoolean cancelledForLimit = new AtomicBoolean(false);
+            BooleanSupplier cancelled) throws InterruptedException {
+        AtomicBoolean cancelledForLimit = new AtomicBoolean();
         StringBuilder accumulated = new StringBuilder();
         StringBuilder emitted = new StringBuilder();
         ApproximateTokenStreamLimiter approximateLimiter = tokenizer == null
-                ? new ApproximateTokenStreamLimiter(maxTokens)
-                : null;
+                ? new ApproximateTokenStreamLimiter(maxTokens) : null;
 
-        Object callback = Proxy.newProxyInstance(
-                callbackClass.getClassLoader(),
-                new Class<?>[]{callbackClass},
-                (proxy, method, args) -> {
-                    try {
-                        if (cancelled.getAsBoolean()) {
-                            cancelConversation(conversation);
-                            done.countDown();
-                            return null;
-                        }
-                        switch (method.getName()) {
-                            case "onMessage" -> {
-                                String chunk = args != null && args.length > 0 && args[0] != null
-                                        ? args[0].toString()
-                                        : "";
-                                emitLimitedChunk(conversation, chunk, maxTokens, accumulated, emitted,
-                                        approximateLimiter, cancelledForLimit, done, tokenCallback);
-                            }
-                            case "onDone" -> done.countDown();
-                            case "onError" -> {
-                                if (!cancelledForLimit.get() && args != null && args.length > 0
-                                        && args[0] instanceof Throwable throwable) {
-                                    error.compareAndSet(null, throwable);
-                                }
-                                done.countDown();
-                            }
-                            default -> {
-                                if (method.getDeclaringClass() == Object.class) {
-                                    return method.invoke(this, args);
-                                }
-                            }
-                        }
-                    } catch (Throwable callbackFailure) {
-                        error.compareAndSet(null, callbackFailure);
-                        cancelConversation(conversation);
-                        done.countDown();
-                    }
-                    return null;
+        LiteRTStreamLifecycle.execute(
+                conversation,
+                Contents.Companion.of(promptForModel(prompt)),
+                maxTokens,
+                timeout(),
+                "official LiteRT-LM JVM bridge timed out after " + timeout().toSeconds() + "s",
+                () -> cancelled.getAsBoolean() || cancelledForLimit.get(),
+                message -> {
+                    String chunk = message == null ? "" : message.toString();
+                    emitLimitedChunk(chunk, maxTokens, accumulated, emitted,
+                            approximateLimiter, cancelledForLimit, tokenCallback);
                 });
-
-        if (cancelled.getAsBoolean()) {
-            cancelConversation(conversation);
-            return;
-        }
-
-        conversation.getClass()
-                .getMethod("sendMessageAsync", String.class, callbackClass, Map.class)
-                .invoke(conversation, promptForModel(prompt), callback, Map.of());
-
-        try {
-            long deadline = System.nanoTime() + timeout().toNanos();
-            while (!done.await(50, TimeUnit.MILLISECONDS)) {
-                if (cancelled.getAsBoolean()) {
-                    cancelConversation(conversation);
-                    done.countDown();
-                    break;
-                }
-                if (System.nanoTime() >= deadline) {
-                    cancelConversation(conversation);
-                    throw new IllegalStateException("official LiteRT-LM JVM bridge timed out after "
-                            + timeout().toSeconds() + "s");
-                }
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            cancelConversation(conversation);
-            throw new IllegalStateException("official LiteRT-LM JVM bridge interrupted", e);
-        }
-        Throwable throwable = error.get();
-        if (throwable != null && !cancelledForLimit.get()) {
-            throw new IllegalStateException(rootMessage(throwable), throwable);
-        }
     }
 
-    private void emitLimitedChunk(Object conversation,
-                                  String chunk,
-                                  int maxTokens,
-                                  StringBuilder accumulated,
-                                  StringBuilder emitted,
-                                  ApproximateTokenStreamLimiter approximateLimiter,
-                                  AtomicBoolean cancelledForLimit,
-                                  CountDownLatch done,
-                                  Consumer<String> tokenCallback) {
+    private void emitLimitedChunk(
+            String chunk,
+            int maxTokens,
+            StringBuilder accumulated,
+            StringBuilder emitted,
+            ApproximateTokenStreamLimiter approximateLimiter,
+            AtomicBoolean cancelledForLimit,
+            Consumer<String> tokenCallback) {
         if (chunk == null || chunk.isEmpty() || cancelledForLimit.get()) {
             return;
         }
         if (approximateLimiter != null) {
             String delta = approximateLimiter.offer(chunk);
-            if (!delta.isEmpty()) {
+            if (!delta.isEmpty() && tokenCallback != null) {
                 tokenCallback.accept(delta);
             }
             if (approximateLimiter.atLimit()) {
                 cancelledForLimit.set(true);
-                cancelConversation(conversation);
-                done.countDown();
             }
             return;
         }
@@ -436,7 +321,7 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
         String limited = limitToMaxTokens(accumulated.toString(), maxTokens);
         if (limited.length() > emitted.length()) {
             String delta = limited.substring(emitted.length());
-            if (!delta.isEmpty()) {
+            if (!delta.isEmpty() && tokenCallback != null) {
                 tokenCallback.accept(delta);
             }
             emitted.setLength(0);
@@ -444,8 +329,6 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
         }
         if (atMaxTokens(accumulated.toString(), maxTokens)) {
             cancelledForLimit.set(true);
-            cancelConversation(conversation);
-            done.countDown();
         }
     }
 
@@ -467,10 +350,9 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
         if (text == null || text.isEmpty() || maxTokens <= 0) {
             return false;
         }
-        if (tokenizer != null) {
-            return tokenizer.encode(text).length >= maxTokens;
-        }
-        return approximateTokenCount(text) >= maxTokens;
+        return tokenizer != null
+                ? tokenizer.encode(text).length >= maxTokens
+                : approximateTokenCount(text) >= maxTokens;
     }
 
     private static int approximateTokenCount(String text) {
@@ -532,13 +414,12 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
                     continue;
                 }
                 if (!inToken) {
-                    int nextTokenCount = emittedTokenCount + 1;
-                    if (nextTokenCount > maxTokens) {
+                    if (emittedTokenCount + 1 > maxTokens) {
                         pendingWhitespace.setLength(0);
                         atLimit = true;
                         break;
                     }
-                    emittedTokenCount = nextTokenCount;
+                    emittedTokenCount++;
                     inToken = true;
                 }
                 if (pendingWhitespace.length() > 0) {
@@ -557,62 +438,6 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
         int emittedTokenCount() {
             return emittedTokenCount;
         }
-    }
-
-    private void cancelConversation(Object conversation) {
-        if (conversation == null) {
-            return;
-        }
-        try {
-            conversation.getClass().getMethod("cancelProcess").invoke(conversation);
-        } catch (Exception ignored) {
-            // Best effort: some versions may not support cancellation.
-        }
-    }
-
-    private void setNativeMinLogSeverityToError() {
-        try {
-            Class<?> engineClass = litertLmClass("Engine");
-            Class<?> severityClass = litertLmClass("LogSeverity");
-            @SuppressWarnings({"rawtypes", "unchecked"})
-            Object error = Enum.valueOf((Class<? extends Enum>) severityClass.asSubclass(Enum.class), "ERROR");
-            Object companion = engineClass.getField("Companion").get(null);
-            companion.getClass().getMethod("setNativeMinLogSeverity", severityClass)
-                    .invoke(companion, error);
-        } catch (Exception e) {
-            log.debug("Failed to set LiteRT-LM native log severity: {}", rootMessage(e));
-        }
-    }
-
-    private void setSpeculativeDecoding(Boolean enabled) {
-        try {
-            Class<?> flagsClass = litertLmClass("ExperimentalFlags");
-            Object instance = flagsClass.getField("INSTANCE").get(null);
-            flagsClass.getMethod("setEnableSpeculativeDecoding", Boolean.class)
-                    .invoke(instance, enabled);
-        } catch (Exception e) {
-            log.debug("Failed to set LiteRT-LM speculative decoding flag: {}", rootMessage(e));
-        }
-    }
-
-    private static Constructor<?> constructorWithParameterCount(Class<?> type, int parameterCount)
-            throws NoSuchMethodException {
-        for (Constructor<?> constructor : type.getConstructors()) {
-            if (constructor.getParameterCount() == parameterCount) {
-                return constructor;
-            }
-        }
-        throw new NoSuchMethodException(type.getName() + " constructor with "
-                + parameterCount + " parameter(s)");
-    }
-
-    private static Class<?> litertLmClass(String simpleName) throws ClassNotFoundException {
-        return classLoader().loadClass(PACKAGE_NAME + simpleName);
-    }
-
-    private static ClassLoader classLoader() {
-        ClassLoader context = Thread.currentThread().getContextClassLoader();
-        return context != null ? context : LiteRTLmJvmBridge.class.getClassLoader();
     }
 
     private static boolean looksLikeGemma4(Path path) {
@@ -638,32 +463,16 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
                 parts.add(message.getRole().name().toLowerCase(Locale.ROOT) + ": " + message.getContent());
             }
         }
-        return String.join("\n", parts);
+        return String.join("\\n", parts);
     }
 
     private static String rootMessage(Throwable throwable) {
         Throwable current = throwable;
-        while (current instanceof InvocationTargetException invocationTargetException
-                && invocationTargetException.getTargetException() != null) {
-            current = invocationTargetException.getTargetException();
+        while (current.getCause() != null && current.getCause() != current) {
+            current = current.getCause();
         }
         String message = current.getMessage();
-        return message == null || message.isBlank()
-                ? current.getClass().getSimpleName()
-                : message;
-    }
-
-    private static void closeAutoCloseable(Object object) {
-        if (object == null) {
-            return;
-        }
-        try {
-            object.getClass().getMethod("close").invoke(object);
-        } catch (InvocationTargetException e) {
-            log.debug("Ignoring LiteRT-LM close failure: {}", rootMessage(e.getTargetException()));
-        } catch (Exception e) {
-            log.debug("Ignoring LiteRT-LM close failure: {}", rootMessage(e));
-        }
+        return message == null || message.isBlank() ? current.getClass().getSimpleName() : message;
     }
 
     private void closeQuietly() {
@@ -675,11 +484,16 @@ final class LiteRTLmJvmBridge implements AutoCloseable {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         if (engine != null) {
-            closeAutoCloseable(engine);
-            engine = null;
-            initialized = false;
+            try {
+                engine.close();
+            } catch (Exception closeFailure) {
+                log.debug("Ignoring LiteRT-LM engine close failure: {}", rootMessage(closeFailure));
+            } finally {
+                engine = null;
+                initialized = false;
+            }
         }
     }
 }

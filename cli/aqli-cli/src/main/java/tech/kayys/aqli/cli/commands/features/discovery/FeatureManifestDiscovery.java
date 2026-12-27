@@ -44,7 +44,7 @@ public final class FeatureManifestDiscovery {
                 continue;
             }
             String name = firstNonBlank(value(capability, "name"), featureName, id);
-            String family = firstNonBlank(value(capability, "family"), kind);
+            String family = firstNonBlank(value(capability, "family"), kind, "");
             Map<String, Object> metadata = new LinkedHashMap<>();
             metadata.put("source", "scan");
             metadata.put("validation", status);

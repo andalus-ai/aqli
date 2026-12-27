@@ -44,7 +44,6 @@ public final class AudioRunRequestParameterMapper {
             Integer flacCompression) {
     }
 
-<<<<<<< HEAD
     public static Options fromRunOptions(AudioRunOptions options, String effectiveVoice, String effectiveCodec) {
         if (options == null) {
             throw new IllegalArgumentException("audio run options are required");
@@ -86,8 +85,6 @@ public final class AudioRunRequestParameterMapper {
                 effectiveFlacCompression);
     }
 
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     public static void apply(InferenceRequest.Builder request, Options options) {
         if (request == null || options == null) {
             throw new IllegalArgumentException("request and audio options are required");

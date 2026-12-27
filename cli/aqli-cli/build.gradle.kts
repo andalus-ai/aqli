@@ -1,8 +1,3 @@
-<<<<<<< HEAD
-=======
-import io.quarkus.gradle.tasks.QuarkusDev
-
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 plugins {
     java
     id("io.quarkus")
@@ -87,7 +82,7 @@ dependencies {
     implementation("tech.kayys.aljabr:aljabr-gguf-api:0.1.0-SNAPSHOT")
     implementation("tech.kayys.aljabr:aljabr-gguf-java:0.1.0-SNAPSHOT")
     implementation("tech.kayys:suling:0.1.1")
-    implementation("com.google.ai.edge.litertlm:litertlm-jvm:0.11.0")
+    implementation("com.google.ai.edge.litertlm:litertlm-jvm:0.21.0")
     implementation(project(":runner:safetensor:aqli-safetensor-engine"))
     implementation("tech.kayys.aljabr:aljabr-safetensor-loader:0.1.0-SNAPSHOT")
     // Tafkir-backed quantization is opt-in; do not pull its Aljabr adapter into CLI runtime.
@@ -137,12 +132,3 @@ tasks.test {
 tasks.withType<JavaExec>().configureEach {
     jvmArgs("--add-modules=jdk.incubator.vector")
 }
-<<<<<<< HEAD
-=======
-
-// Quarkus dev mode forks the application JVM; keep the Vector API requirement there,
-// rather than exporting it to the Gradle daemon and all of its child processes.
-tasks.withType<QuarkusDev>().configureEach {
-    jvmArguments.add("--add-modules=jdk.incubator.vector")
-}
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732

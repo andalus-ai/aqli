@@ -1,21 +1,14 @@
 package tech.kayys.aqli.cli.commands;
 
-<<<<<<< HEAD
 import tech.kayys.aqli.cli.commands.route.LiteRtRoutePreflightValidator;
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 import tech.kayys.aqli.sdk.route.RoutePreflightReport;
 import tech.kayys.aqli.sdk.route.RouteReportPayloads;
 import tech.kayys.aqli.sdk.route.RunnerRouteReport;
 import tech.kayys.aqli.safetensor.engine.route.DirectSafetensorRoutePolicy;
 import tech.kayys.aqli.safetensor.engine.route.DirectSafetensorRoutePreflight;
-<<<<<<< HEAD
 import tech.kayys.aqli.cli.commands.route.SafetensorCompatibilityPreflightValidator;
 
 import java.util.List;
-=======
-
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 import java.util.Map;
 import java.util.function.UnaryOperator;
 
@@ -23,15 +16,9 @@ import java.util.function.UnaryOperator;
  * Coordinates selected-route validation and route-report preparation for the
  * {@code run} CLI adapter.
  *
-<<<<<<< HEAD
  * <p>This class does not select a runtime route or execute inference. It applies
  * selected-route preflight policy and prepares structured route reports; terminal
  * output and process lifecycle remain the responsibility of the CLI command.</p>
-=======
- * <p>This class does not select a runtime route or execute inference. It prepares
- * the structured route-report payload; terminal output and process lifecycle remain
- * the responsibility of the CLI command.</p>
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
  */
 public final class RunRouteValidationCoordinator {
 
@@ -46,7 +33,6 @@ public final class RunRouteValidationCoordinator {
                 providerId, modelId, localPath);
     }
 
-<<<<<<< HEAD
     public static PreparedExecutionRoute prepareExecutionRoute(ExecutionRouteOptions options) {
         String providerId = options.providerId();
         String executionProviderId = RouteExecutionProviderResolver.resolve(
@@ -110,8 +96,6 @@ public final class RunRouteValidationCoordinator {
         return new ExecutionRouteValidation(true, 0, List.of());
     }
 
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
     public static RouteReportResult prepareRouteReport(
             RunnerRouteReport routeReport,
             String requestedModelRef,
@@ -170,7 +154,6 @@ public final class RunRouteValidationCoordinator {
 
     public record RouteReportResult(Map<String, Object> payload, int exitCode) {
     }
-<<<<<<< HEAD
 
     public record ExecutionRouteOptions(
             RunnerRouteReport routeReport,
@@ -197,6 +180,4 @@ public final class RunRouteValidationCoordinator {
             messages = List.copyOf(messages);
         }
     }
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 }

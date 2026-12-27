@@ -12,10 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 import jakarta.inject.Inject;
-<<<<<<< HEAD
 import picocli.CommandLine;
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
 import tech.kayys.aqli.cli.util.PluginAvailabilityChecker;
 import tech.kayys.aqli.sdk.core.AqliSdk;
@@ -39,15 +36,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
-<<<<<<< HEAD
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-=======
-import java.lang.reflect.InvocationTargetException;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -62,12 +53,9 @@ public class RunCommandTest {
         @Inject
         RunCommand runCommand;
 
-<<<<<<< HEAD
         @Inject
         CommandLine commandLine;
 
-=======
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         @InjectMock
         AqliSdk sdk;
 
@@ -84,7 +72,6 @@ public class RunCommandTest {
         }
 
         @Test
-<<<<<<< HEAD
         void routeAvailabilityUsesRegisteredProvidersAndRunnerPlugins() {
                 Mockito.when(pluginChecker.hasProvider("litert")).thenReturn(true);
                 Mockito.when(pluginChecker.getRunnerPluginIds()).thenReturn(List.of("gguf-runner"));
@@ -105,20 +92,6 @@ public class RunCommandTest {
                                                 new HuggingFaceRunModelFallback.Options(
                                                                 null, false, false, false, "release-test", true, false),
                                                 sdk));
-=======
-        public void automaticHuggingFacePullUsesSdkCapability() throws Exception {
-                runCommand.branch = "release-test";
-                String repository = "aqli-tests/run-command-auto-pull-unique";
-
-                var method = RunCommand.class.getDeclaredMethod(
-                                "autoPullHfRepositoryForRunIfNeeded", String.class, String.class);
-                method.setAccessible(true);
-
-                InvocationTargetException failure = assertThrows(
-                                InvocationTargetException.class,
-                                () -> method.invoke(runCommand, "hf:" + repository, "safetensors"));
-                assertTrue(failure.getCause() instanceof IllegalStateException);
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
                 var request = org.mockito.ArgumentCaptor.forClass(HuggingFacePullRequest.class);
                 Mockito.verify(sdk).pullHuggingFaceModel(
@@ -269,7 +242,6 @@ public class RunCommandTest {
 
                 ModelFamilyPluginRegistry.global().unregister(EXTERNAL_RUN_FAMILY_ID);
                 try {
-<<<<<<< HEAD
                         CommandLine runCommandLine = commandLine.getSubcommands().get("run");
                         commandLine.parseArgs(
                                         "run",
@@ -278,14 +250,6 @@ public class RunCommandTest {
                                         "--stream=false",
                                         "--plugin-classpath", classesDir.toString());
                         ((RunCommand) runCommandLine.getCommand()).run();
-=======
-                        runCommand.modelId = "external-run-model";
-                        runCommand.prompt = "Use the external family.";
-                        runCommand.stream = false;
-                        runCommand.externalPluginClasspath = List.of(classesDir.toString());
-
-                        runCommand.run();
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
 
                         Mockito.verify(sdk).createCompletion(any(InferenceRequest.class));
                         assertEquals("NOT_FOUND", ModelFamilyPluginRegistry.global()
@@ -294,44 +258,10 @@ public class RunCommandTest {
                                         .name());
                 } finally {
                         ModelFamilyPluginRegistry.global().unregister(EXTERNAL_RUN_FAMILY_ID);
-<<<<<<< HEAD
                         commandLine.parseArgs("run");
                 }
         }
 
-=======
-                        runCommand.modelId = null;
-                        runCommand.prompt = null;
-                        runCommand.stream = true;
-                        runCommand.externalPluginClasspath = new ArrayList<>();
-                }
-        }
-
-        @Test
-        public void llamaCppFallbackRequestOverridesOnlyThePreferredProvider() {
-                InferenceRequest original = InferenceRequest.builder()
-                                .requestId("fallback-request")
-                                .model("model.gguf")
-                                .prompt("hello")
-                                .preferredProvider("native")
-                                .parameter("temperature", 0.4)
-                                .metadata("origin", "run-command-test")
-                                .streaming(true)
-                                .build();
-
-                InferenceRequest fallback = RunCommand.llamaCppFallbackRequest(original);
-
-                assertEquals("llamacpp", fallback.getPreferredProvider().orElseThrow());
-                assertEquals(original.getRequestId(), fallback.getRequestId());
-                assertEquals(original.getModel(), fallback.getModel());
-                assertEquals(original.getMessages(), fallback.getMessages());
-                assertEquals(original.getParameters(), fallback.getParameters());
-                assertEquals(original.getMetadata(), fallback.getMetadata());
-                assertEquals(original.isStreaming(), fallback.isStreaming());
-                assertEquals("native", original.getPreferredProvider().orElseThrow());
-        }
-
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         private static Path compileExternalRunModelFamilyFixture(Path tempDir) throws Exception {
                 JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
                 assertTrue(compiler != null, "Java compiler must be available for external run fixture compilation");

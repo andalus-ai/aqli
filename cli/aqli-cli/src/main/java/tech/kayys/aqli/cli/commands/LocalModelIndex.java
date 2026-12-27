@@ -29,15 +29,9 @@ import tech.kayys.aqli.sdk.util.AqliHome;
 import tech.kayys.aqli.cli.util.CLIUtils;
 import tech.kayys.aqli.cli.util.QuantSuggestionDetector;
 
-<<<<<<< HEAD
 public final class LocalModelIndex {
 
     public static final class Entry {
-=======
-final class LocalModelIndex {
-
-    static final class Entry {
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         public String id;
         public String shortId;
         public String name;
@@ -77,22 +71,14 @@ final class LocalModelIndex {
     private LocalModelIndex() {
     }
 
-<<<<<<< HEAD
     public static synchronized List<Entry> refreshFromDisk() {
-=======
-    static synchronized List<Entry> refreshFromDisk() {
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         List<Entry> entries = scanDiskEntries();
         normalizeShortIds(entries);
         write(entries);
         return entries;
     }
 
-<<<<<<< HEAD
     public static synchronized Optional<Entry> find(String ref) {
-=======
-    static synchronized Optional<Entry> find(String ref) {
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         if (ref == null || ref.isBlank()) {
             return Optional.empty();
         }
@@ -106,11 +92,7 @@ final class LocalModelIndex {
         return LocalModelIndexReferenceMatcher.findBestMatch(refreshed, needle);
     }
 
-<<<<<<< HEAD
     public static synchronized Optional<Entry> find(String ref, String preferredFormat) {
-=======
-    static synchronized Optional<Entry> find(String ref, String preferredFormat) {
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         if (preferredFormat == null || preferredFormat.isBlank()) {
             return find(ref);
         }
@@ -131,11 +113,7 @@ final class LocalModelIndex {
                 .toList(), needle);
     }
 
-<<<<<<< HEAD
     public static synchronized List<Entry> entries() {
-=======
-    static synchronized List<Entry> entries() {
->>>>>>> ae628d9355b8447c94c932af169c356c727d6732
         return new ArrayList<>(readOrRefresh());
     }
 

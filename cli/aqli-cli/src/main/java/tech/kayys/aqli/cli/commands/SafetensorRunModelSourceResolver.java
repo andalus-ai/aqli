@@ -5,7 +5,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-import tech.kayys.aqli.cli.commands.route.SafetensorCompatibilityPreflightValidator;
+import tech.kayys.aqli.cli.commands.route.SafetensorArtifactPathPolicy;
+import tech.kayys.aqli.cli.commands.run.routing.RunModelPathPolicy;
 
 /**
  * Resolves local Safetensors model references used by the {@code run} command.
@@ -25,9 +26,9 @@ final class SafetensorRunModelSourceResolver {
     }
 
     static boolean isSafetensorModelPath(String localPath) {
-        Path checkpoint = SafetensorCompatibilityPreflightValidator.resolveCheckpointDirectory(localPath);
+        Path checkpoint = RunModelPathPolicy.resolveSafetensorCheckpointPath(localPath);
         return checkpoint != null
-                && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(checkpoint.toString());
+                && SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(checkpoint.toString());
     }
 
     static Path localCheckpointForConversion(
@@ -37,7 +38,7 @@ final class SafetensorRunModelSourceResolver {
             String modelId,
             Predicate<String> isGgufPath) {
         for (String reference : new String[] { modelDir, modelFile, modelPath, modelId }) {
-            Path checkpoint = SafetensorCompatibilityPreflightValidator.resolveCheckpointDirectory(reference);
+            Path checkpoint = RunModelPathPolicy.resolveSafetensorCheckpointPath(reference);
             if (isSafetensorCheckpoint(checkpoint)) {
                 return checkpoint;
             }
@@ -50,7 +51,7 @@ final class SafetensorRunModelSourceResolver {
             Optional<LocalModelIndex.Entry> indexed = findIndexEntry(modelId);
             if (indexed.isPresent() && LocalModelIndex.find(modelId, "gguf").isEmpty()) {
                 Path checkpoint =
-                        SafetensorCompatibilityPreflightValidator.resolveCheckpointDirectory(indexed.get().path);
+                        RunModelPathPolicy.resolveSafetensorCheckpointPath(indexed.get().path);
                 if (isSafetensorCheckpoint(checkpoint)) {
                     return checkpoint;
                 }
@@ -81,7 +82,7 @@ final class SafetensorRunModelSourceResolver {
             String normalizedReference = reference.toLowerCase(Locale.ROOT);
             if (normalizedReference.endsWith(".safetensors")
                     || normalizedReference.endsWith(".safetensor")
-                    || SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(reference)) {
+                    || SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(reference)) {
                 return true;
             }
         }
@@ -98,6 +99,6 @@ final class SafetensorRunModelSourceResolver {
 
     private static boolean isSafetensorCheckpoint(Path checkpoint) {
         return checkpoint != null
-                && SafetensorCompatibilityPreflightValidator.isSafetensorCheckpointDir(checkpoint.toString());
+                && SafetensorArtifactPathPolicy.isSafetensorCheckpointDir(checkpoint.toString());
     }
 }

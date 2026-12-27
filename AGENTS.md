@@ -257,7 +257,7 @@ Before cross-cutting cleanup, consult [the codebase quality audit](docs/architec
 
 
 
-## Andalus model-orchestration boundary
+##  model-orchestration boundary
 
 The approved cross-project boundary is documented in `docs/architecture/ANDALUS_MODEL_ORCHESTRATION_INTEGRATION.md`.
 
