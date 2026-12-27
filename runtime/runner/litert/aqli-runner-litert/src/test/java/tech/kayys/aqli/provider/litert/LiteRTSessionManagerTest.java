@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -16,6 +17,29 @@ class LiteRTSessionManagerTest {
 
     @TempDir
     Path tempDir;
+
+    @Test
+    void exposesExecutionStatusForActiveAndPooledSessions() throws Exception {
+        LiteRTSessionManager manager = new LiteRTSessionManager(config(tempDir));
+        Path modelPath = tempDir.resolve("execution-status.litertlm");
+        Files.writeString(modelPath, "dummy");
+        LiteRTExecutionStatus expected = new LiteRTExecutionStatus(
+                "OFFICIAL_LITERTLM_JVM", "GPU", "CPU", true, "GPU initialization failed");
+        DummyRunner runner = new DummyRunner(expected);
+        LiteRTRunnerConfig runnerConfig = new LiteRTRunnerConfig(1, true, false, "metal", "auto");
+
+        LiteRTSessionManager.SessionContext active = manager.getSession(
+                "tenant-private", "model-private", modelPath, runnerConfig,
+                (ignoredPath, ignoredConfig) -> runner);
+        assertTrue(manager.executionStatuses().contains(expected));
+        assertEquals(expected, active.executionStatus());
+
+        manager.releaseSession("tenant-private", "model-private", active);
+        assertTrue(manager.executionStatuses().contains(expected),
+                "idle pooled sessions remain visible to runtime diagnostics");
+        manager.shutdown();
+        assertTrue(manager.executionStatuses().isEmpty());
+    }
 
     @Test
     void separatesPoolsForDifferentModelPathsAndExecutionConfigurations() throws Exception {
@@ -120,7 +144,21 @@ class LiteRTSessionManagerTest {
  
      static final class DummyRunner extends LiteRTCpuRunner {
          int closed;
- 
+         private final LiteRTExecutionStatus status;
+
+         DummyRunner() {
+             this(LiteRTExecutionStatus.unavailable("CPU", "test runner"));
+         }
+
+         DummyRunner(LiteRTExecutionStatus status) {
+             this.status = status;
+         }
+
+         @Override
+         public LiteRTExecutionStatus executionStatus() {
+             return status;
+         }
+
          @Override
          public boolean health() {
              return true;

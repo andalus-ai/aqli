@@ -103,9 +103,7 @@ final class RunModelSourceResolutionCoordinator {
                                     request.preparation().providerExplicit(),
                                     request.quietOutput(),
                                     request.jsonMode(),
-                                    request.ocrJsonOutput()),
-                            LocalModelIndexMetadataInference::providerFor,
-                            LocalModelIndexMetadataInference::formatFor);
+                                    request.ocrJsonOutput()));
             if (indexedModel.disabled()) {
                 standardError.addAll(indexedModel.messages());
                 return result(modelId, localPath, false, providerId, format, false, true,
@@ -137,8 +135,6 @@ final class RunModelSourceResolutionCoordinator {
                                 preparationOptions,
                                 runtime,
                                 repositoryFallback,
-                                LocalModelIndexMetadataInference::providerFor,
-                                LocalModelIndexMetadataInference::formatFor,
                                 path -> SafetensorCompatibilityPreflightValidator.detect(
                                         preparationProviderId, path),
                                 (reference, selectedProvider) ->

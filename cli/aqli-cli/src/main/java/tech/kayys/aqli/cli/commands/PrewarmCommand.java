@@ -136,34 +136,11 @@ public class PrewarmCommand implements Callable<Integer> {
     }
 
     private static String inferProvider(String pathOrRef) {
-        if (isBlank(pathOrRef)) {
-            return null;
-        }
-        String normalized = pathOrRef.replace('\\', '/').toLowerCase(Locale.ROOT);
-        if (normalized.endsWith(".gguf")) {
-            return "gguf";
-        }
-        if (normalized.endsWith(".safetensors")
-                || normalized.endsWith(".safetensor")
-                || normalized.contains("/safetensors/")) {
-            return "safetensor";
-        }
-        if (normalized.endsWith(".litertlm") || normalized.endsWith(".task") || normalized.endsWith(".tflite")) {
-            return "litert";
-        }
-        return null;
+        return ModelFormatResolver.providerForPathOrReference(pathOrRef);
     }
 
     private static String providerForFormat(String format) {
-        if (isBlank(format)) {
-            return null;
-        }
-        return switch (format.trim().toLowerCase(Locale.ROOT)) {
-            case "gguf" -> "gguf";
-            case "litert", "litertlm", "task", "tflite" -> "litert";
-            case "safetensor", "safetensors", "safe-tensor", "safe-tensors" -> "safetensor";
-            default -> null;
-        };
+        return ModelFormatResolver.providerForFormat(format);
     }
 
     private Integer prewarmSafetensor() {

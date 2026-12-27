@@ -4,7 +4,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
 
 /**
  * Resolves a model reference against the CLI's local model index.
@@ -45,10 +44,7 @@ final class LocalModelIndexInputResolver {
     private LocalModelIndexInputResolver() {
     }
 
-    static Result resolve(
-            Options options,
-            Function<LocalModelIndex.Entry, String> providerInference,
-            Function<LocalModelIndex.Entry, String> formatInference) {
+    static Result resolve(Options options) {
         if (options == null) {
             throw new IllegalArgumentException("local model index options are required");
         }
@@ -97,15 +93,11 @@ final class LocalModelIndexInputResolver {
 
             String localPath = Path.of(entry.path).toAbsolutePath().toString();
             modelId = localPath;
-            if (!options.providerExplicit()) {
-                String inferred = providerInference.apply(entry);
-                if (inferred != null && !inferred.isBlank()) {
-                    providerId = inferred;
-                }
-            }
-            if (format == null || format.isBlank()) {
-                format = formatInference.apply(entry);
-            }
+            LocalModelIndexMetadataInference.Result metadata = LocalModelIndexMetadataInference.resolve(
+                    entry, providerId, format, options.providerExplicit());
+            providerId = metadata.providerId();
+            format = metadata.format();
+
             if (!options.quietOutput() && !options.jsonMode() && !options.ocrJsonOutput()) {
                 messages.add("Resolved local model index entry: " + localPath);
             }

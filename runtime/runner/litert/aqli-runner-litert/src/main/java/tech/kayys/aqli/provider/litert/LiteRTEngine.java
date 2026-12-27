@@ -25,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -448,6 +449,11 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
         return tech.kayys.aljabr.spi.model.HealthStatus.healthy("LiteRT Provider Operating Normally");
     }
 
+    /** Execution selections for loaded sessions, not a claim of per-operation hardware utilization. */
+    public List<LiteRTExecutionStatus> executionStatuses() {
+        return sessionManager == null ? List.of() : sessionManager.executionStatuses();
+    }
+
     @Override
     public void shutdown() {
         if (sessionManager != null) {
@@ -489,6 +495,7 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                 }
 
                 sessionContext = sessionManager.getSession(tenantId, request.getModel(), modelPath, runnerConfig);
+                final LiteRTSessionManager.SessionContext activeSessionContext = sessionContext;
                 InferenceRequest inferenceRequest = InferenceRequest.builder()
                         .requestId(request.getRequestId())
                         .model(request.getModel())
@@ -498,13 +505,14 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                         .streaming(true)
                         .build();
 
-                sessionContext.runner().stream(inferenceRequest, delta -> {
+                activeSessionContext.runner().stream(inferenceRequest, delta -> {
                     if (cancelled.get()) {
                         return;
                     }
-                    Map<String, Object> metadata = Map.of(
-                            "provider", PROVIDER_ID,
-                            "litert_version", "2.0");
+                    Map<String, Object> metadata = new LinkedHashMap<>();
+                    metadata.put("provider", PROVIDER_ID);
+                    metadata.put("litert_version", "2.0");
+                    metadata.putAll(activeSessionContext.executionStatus().asMap());
                     emitter.emit(new StreamingInferenceChunk(
                             request.getRequestId(),
                             chunkIndex.getAndIncrement(),
@@ -530,6 +538,7 @@ public class LiteRTEngine implements LocalInferenceEngine, tech.kayys.aqli.spi.i
                 finalMetadata.put("litert_version", "2.0");
                 finalMetadata.put("duration_ms", Duration.between(started, Instant.now()).toMillis());
                 finalMetadata.put("tokens.output", chunkIndex.get());
+                finalMetadata.putAll(activeSessionContext.executionStatus().asMap());
                 emitter.emit(new StreamingInferenceChunk(
                         request.getRequestId(),
                         chunkIndex.getAndIncrement(),
