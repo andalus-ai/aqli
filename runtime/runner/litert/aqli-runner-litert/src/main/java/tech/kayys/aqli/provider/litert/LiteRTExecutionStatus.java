@@ -1,46 +1,49 @@
 package tech.kayys.aqli.provider.litert;
 
 /**
- * Immutable report of the LiteRT execution path selected for one model runner.
+ * Observable outcome of LiteRT runner initialization.
  *
- * <p>Requested and selected backends are intentionally separate: selection may
- * fall back after initialization fails. This status reports initialized runner
- * selection, not per-operation hardware utilization.</p>
+ * <p>{@code selectedBackend} records the backend passed to the engine whose
+ * initialization succeeded. It must not be interpreted as confirmation that
+ * every operation executed on that hardware: LiteRT-LM does not currently
+ * expose a reliable per-operation provider report through this adapter.</p>
  */
 public record LiteRTExecutionStatus(
-        String executionProvider,
         String requestedBackend,
         String selectedBackend,
+        String executionPath,
+        boolean initialized,
         boolean fallbackApplied,
-        String fallbackReason) {
+        String fallbackReason,
+        boolean actualProviderReported) {
 
     public LiteRTExecutionStatus {
-        executionProvider = normalize(executionProvider, "unknown");
-        requestedBackend = normalize(requestedBackend, "unknown");
-        selectedBackend = normalize(selectedBackend, "unknown");
-        fallbackReason = fallbackReason == null ? "" : fallbackReason;
+        requestedBackend = normalize(requestedBackend);
+        selectedBackend = normalize(selectedBackend);
+        executionPath = executionPath == null || executionPath.isBlank() ? "unknown" : executionPath;
+        fallbackReason = fallbackReason == null || fallbackReason.isBlank() ? null : fallbackReason;
+        if (fallbackApplied && fallbackReason == null) {
+            throw new IllegalArgumentException("Fallback status requires a reason");
+        }
+        if (actualProviderReported) {
+            throw new IllegalArgumentException(
+                    "Actual provider reporting is not supported by the current LiteRT adapter");
+        }
     }
 
-    public boolean backendFallbackApplied() {
-        return fallbackApplied && !requestedBackend.equalsIgnoreCase(selectedBackend);
+    public static LiteRTExecutionStatus notInitialized(String requestedBackend) {
+        return new LiteRTExecutionStatus(requestedBackend, "none", "not-initialized",
+                false, false, null, false);
     }
 
-    /** Stable, JSON-friendly fields shared by inference responses and diagnostics. */
-    public java.util.Map<String, Object> asMap() {
-        return java.util.Map.of(
-                "execution_provider", executionProvider,
-                "requested_backend", requestedBackend,
-                "selected_backend", selectedBackend,
-                "fallback_applied", fallbackApplied,
-                "backend_fallback_applied", backendFallbackApplied(),
-                "fallback_reason", fallbackReason);
+    public static LiteRTExecutionStatus initialized(
+            String selectedBackend, String executionPath, String fallbackReason) {
+        boolean fallback = fallbackReason != null && !fallbackReason.isBlank();
+        return new LiteRTExecutionStatus(
+                selectedBackend, selectedBackend, executionPath, true, fallback, fallbackReason, false);
     }
 
-    private static String normalize(String value, String fallback) {
-        return value == null || value.isBlank() ? fallback : value.trim().toUpperCase(java.util.Locale.ROOT);
-    }
-
-    public static LiteRTExecutionStatus unavailable(String requestedBackend, String reason) {
-        return new LiteRTExecutionStatus("UNAVAILABLE", requestedBackend, "NONE", false, reason);
+    private static String normalize(String backend) {
+        return backend == null || backend.isBlank() ? "unknown" : backend.trim().toUpperCase(java.util.Locale.ROOT);
     }
 }
