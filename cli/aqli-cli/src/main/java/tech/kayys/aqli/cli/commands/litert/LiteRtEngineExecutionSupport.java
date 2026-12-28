@@ -4,6 +4,10 @@ import tech.kayys.aqli.provider.litert.LiteRTRunArguments;
 import tech.kayys.aqli.provider.litert.LiteRTRouteResolver;
 import tech.kayys.aqli.provider.litert.LiteRTDaemonProtocol;
 import tech.kayys.aqli.provider.litert.LiteRTConversationExecutor;
+<<<<<<< HEAD
+=======
+import tech.kayys.aqli.provider.litert.LiteRTPromptNormalizer;
+>>>>>>> a76be94c5c9c0bf2db025bb19a6b57f61b2f34b2
 import tech.kayys.aqli.provider.litert.LiteRTEngineCache;
 import tech.kayys.aqli.provider.litert.LiteRTEngineLease;
 import tech.kayys.aqli.sdk.route.*;
@@ -66,12 +70,17 @@ public final class LiteRtEngineExecutionSupport {
     public static final int DEFAULT_MAX_NUM_TOKENS = 2048;
     public static final int DEFAULT_MAX_NUM_TOKENS_CEILING = 2048;
     public static final int DEFAULT_MAX_NUM_TOKENS_FLOOR = 256;
+<<<<<<< HEAD
     public static final Pattern BARE_QUESTION_PATTERN = Pattern.compile(
             "(?i)^(who|what|where|when|why|how|which|whom|whose|is|are|was|were|do|does|did|can|could|should|would|will|may|might)\\b.*[^.?!]$");
     public static final String SHORT_QUESTION_INSTRUCTION =
             "Answer directly and concisely in one or two sentences. Do not ask a clarification question. "
                     + "If a term is ambiguous, answer the most common meaning first and mention common alternatives briefly.\n"
                     + "Question: ";
+=======
+    public static final Pattern BARE_QUESTION_PATTERN = LiteRTPromptNormalizer.BARE_QUESTION_PATTERN;
+    public static final String SHORT_QUESTION_INSTRUCTION = LiteRTPromptNormalizer.SHORT_QUESTION_INSTRUCTION;
+>>>>>>> a76be94c5c9c0bf2db025bb19a6b57f61b2f34b2
 
     public static void generate(LiteRtRouteResolver.RouteResolution route, LiteRTRunArguments args) throws Exception {
         generate(route, args, System.out, System.err, null, "fast path");
@@ -308,6 +317,7 @@ public final class LiteRtEngineExecutionSupport {
     }
 
     public static String promptForModel(String prompt) {
+<<<<<<< HEAD
         if (prompt == null || !questionNormalizationEnabled()) {
             return prompt;
         }
@@ -316,6 +326,9 @@ public final class LiteRtEngineExecutionSupport {
             return prompt;
         }
         return SHORT_QUESTION_INSTRUCTION + Character.toUpperCase(stripped.charAt(0)) + stripped.substring(1) + "?";
+=======
+        return LiteRTPromptNormalizer.normalize(prompt, questionNormalizationEnabled());
+>>>>>>> a76be94c5c9c0bf2db025bb19a6b57f61b2f34b2
     }
 
     public static boolean questionNormalizationEnabled() {

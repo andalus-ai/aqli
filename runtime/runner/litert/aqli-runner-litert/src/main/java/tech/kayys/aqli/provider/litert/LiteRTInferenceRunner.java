@@ -89,8 +89,15 @@ public class LiteRTInferenceRunner implements AutoCloseable {
     private Path litertLmRuntimeModelPath;
     private boolean preferCompanionSafetensorFallback;
     private String strictLiteRtFailureReason;
+    private LiteRTExecutionStatus executionStatus =
+            LiteRTExecutionStatus.unavailable("unknown", "Runner has not initialized");
 
-    private final Arena arena = Arena.ofConfined();
+    private volatile LiteRTExecutionStatus executionStatus = LiteRTExecutionStatus.notInitialized(
+            useGpu ? "GPU" : "CPU");
+
+    // Session-pool runners are created on one worker and may be reused on another.
+    // A shared arena is required for cross-thread access and deterministic shutdown.
+    private final Arena arena = Arena.ofShared();
 
     private int maxSeqLen = 2048;
 
@@ -101,6 +108,17 @@ public class LiteRTInferenceRunner implements AutoCloseable {
         this.tokenizer = tokenizer;
         this.useGpu = useGpu;
         this.numThreads = numThreads;
+        this.executionStatus = LiteRTExecutionStatus.unavailable(
+                LiteRTLmJvmBridge.backendName(useGpu), "Runner has not initialized");
+    }
+
+    /**
+     * Reports the selected execution path after initialization. Accelerator
+     * utilization is reported as unknown unless the underlying runtime exposes
+     * an authoritative execution-provider result.
+     */
+    public LiteRTExecutionStatus executionStatus() {
+        return executionStatus;
     }
 
     public void initialize() {
@@ -131,6 +149,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                                 ALLOW_NON_LITERT_FALLBACKS_PROPERTY);
                     } else {
                         this.strictLiteRtFailureReason = unsupportedLiteRtRuntimeMessage(runtimeModelPath, null);
+                        this.executionStatus = LiteRTExecutionStatus.unavailable(
+                                LiteRTLmJvmBridge.backendName(useGpu), this.strictLiteRtFailureReason);
                         log.error(this.strictLiteRtFailureReason);
                     }
                     return;
@@ -140,10 +160,21 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 }
                 try {
                     initializeNativeLiteRtLmFallback(runtimeModelPath);
+                    String priorFailure = this.executionStatus.fallbackReason();
+                    this.executionStatus = new LiteRTExecutionStatus(
+                            "NATIVE_LITERTLM_SIGNATURES",
+                            LiteRTLmJvmBridge.backendName(useGpu),
+                            "DELEGATE_SELECTION_UNVERIFIED",
+                            true,
+                            priorFailure.isBlank()
+                                    ? "Official LiteRT-LM JVM path was not selected; native signature path initialized"
+                                    : priorFailure + "; native signature path initialized, delegate utilization is unverified");
                     return;
                 } catch (Exception e) {
                     if (isStrictLiteRtOnlyMode(runtimeModelPath)) {
                         this.strictLiteRtFailureReason = unsupportedLiteRtRuntimeMessage(runtimeModelPath, e);
+                        this.executionStatus = LiteRTExecutionStatus.unavailable(
+                                LiteRTLmJvmBridge.backendName(useGpu), this.strictLiteRtFailureReason);
                         log.error(this.strictLiteRtFailureReason);
                         return;
                     }
@@ -168,6 +199,12 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 log.info("Detected Gemma LiteRT artifact. Initializing Gemma inference engine.");
                 this.gemmaMetalRunner = new LiteRTGemmaMetalRunner(runtimeModelPath, tokenizer());
                 this.gemmaMetalRunner.initialize();
+                this.executionStatus = new LiteRTExecutionStatus(
+                        "GEMMA_JAVA_RUNNER",
+                        LiteRTLmJvmBridge.backendName(useGpu),
+                        "METAL_OR_CPU_UNVERIFIED",
+                        false,
+                        "The Gemma runner may use its Metal native bridge or checked CPU kernels; actual utilization is not exposed");
                 return;
             }
 
@@ -214,7 +251,16 @@ public class LiteRTInferenceRunner implements AutoCloseable {
             log.info("✓ CompiledModel created in {}ms", System.currentTimeMillis() - t0);
 
             boolean fullyAccelerated = bindings.isFullyAccelerated(compiledModel, arena);
-            log.info("Fully accelerated: {}", fullyAccelerated);
+            String requestedBackend = useGpu ? "GPU" : "CPU";
+            String selectedBackend = !useGpu ? "CPU" : fullyAccelerated ? "GPU" : "PARTIAL_OR_CPU";
+            this.executionStatus = new LiteRTExecutionStatus(
+                    "LITERT_COMPILED_MODEL",
+                    requestedBackend,
+                    selectedBackend,
+                    false,
+                    fullyAccelerated || !useGpu ? ""
+                            : "LiteRT reports the compiled model is not fully accelerated; partial GPU use is possible");
+            log.info("Fully accelerated: {}; execution status: {}", fullyAccelerated, executionStatus);
 
             log.info("LiteRT 2.0 InferenceRunner initialized successfully");
 
@@ -229,42 +275,72 @@ public class LiteRTInferenceRunner implements AutoCloseable {
         log.info("Detected LiteRT-LM container. Initializing native LiteRT-LM signature fallback.");
         this.gemmaNativeRunner = new LiteRTGemmaNativeRunner(bindings, runtimeModelPath, tokenizer(), useGpu);
         this.gemmaNativeRunner.initialize();
+        executionStatus = LiteRTExecutionStatus.initialized(
+                useGpu ? "GPU" : "CPU", "native-litertlm-signature", null);
     }
 
     private boolean tryInitializeOfficialJvmBridge(Path runtimeModelPath) {
+        String requestedBackend = LiteRTLmJvmBridge.backendName(useGpu);
         if (!LiteRTLmJvmBridge.enabled()) {
+            this.executionStatus = LiteRTExecutionStatus.unavailable(
+                    requestedBackend, "Official LiteRT-LM JVM bridge is disabled");
             return false;
         }
         if (!LiteRTLmJvmBridge.available()) {
+            this.executionStatus = LiteRTExecutionStatus.unavailable(
+                    requestedBackend, "Official LiteRT-LM JVM runtime is unavailable");
             log.warn("Official LiteRT-LM JVM engine is not on the runtime classpath; "
                     + "falling back to other LiteRT-LM paths. The installed Gradle build should include "
-                    + "com.google.ai.edge.litertlm:litertlm-jvm:0.11.0 from Google Maven.");
+                    + "com.google.ai.edge.litertlm:litertlm-jvm:0.21.0 from Google Maven.");
             return false;
         }
         try {
             this.officialJvmLmBridge = new LiteRTLmJvmBridge(runtimeModelPath, tokenizer, useGpu, numThreads);
             this.officialJvmLmBridge.initialize();
+            executionStatus = LiteRTExecutionStatus.initialized(
+                    useGpu ? "GPU" : "CPU", "official-litertlm-jvm", null);
             return true;
-        } catch (Exception gpuFailure) {
+        } catch (Exception acceleratorFailure) {
             closeOfficialJvmBridge();
-            if (useGpu) {
-                log.warn("Official LiteRT-LM JVM GPU engine failed; retrying official CPU backend: {}",
-                        gpuFailure.getMessage());
+            if (!"CPU".equalsIgnoreCase(requestedBackend)) {
+                log.warn("Official LiteRT-LM JVM {} engine failed; retrying with an explicitly forced CPU backend: {}",
+                        requestedBackend, acceleratorFailure.getMessage());
                 try {
-                    this.officialJvmLmBridge = new LiteRTLmJvmBridge(runtimeModelPath, tokenizer, false, numThreads);
+                    this.officialJvmLmBridge =
+                            new LiteRTLmJvmBridge(runtimeModelPath, tokenizer, useGpu, numThreads, true);
                     this.officialJvmLmBridge.initialize();
+                    executionStatus = LiteRTExecutionStatus.initialized(
+                            "CPU", "official-litertlm-jvm",
+                            "Requested GPU backend failed initialization; CPU retry succeeded: "
+                                    + gpuFailure.getMessage());
                     return true;
                 } catch (Exception cpuFailure) {
                     closeOfficialJvmBridge();
+                    cpuFailure.addSuppressed(acceleratorFailure);
+                    this.executionStatus = LiteRTExecutionStatus.unavailable(
+                            requestedBackend,
+                            "Accelerator initialization and forced CPU retry both failed: "
+                                    + String.valueOf(cpuFailure.getMessage()));
                     log.warn("Official LiteRT-LM JVM CPU retry failed; falling back to other paths: {}",
                             cpuFailure.getMessage());
                     return false;
                 }
             }
-            log.warn("Official LiteRT-LM JVM engine failed; falling back to other paths: {}",
-                    gpuFailure.getMessage());
+            this.executionStatus = LiteRTExecutionStatus.unavailable(
+                    requestedBackend, "CPU initialization failed: " + String.valueOf(acceleratorFailure.getMessage()));
+            log.warn("Official LiteRT-LM JVM CPU engine failed; falling back to other paths: {}",
+                    acceleratorFailure.getMessage());
             return false;
         }
+    }
+
+    /**
+     * Returns the last initialization outcome. The selected backend is the backend
+     * whose engine initialization succeeded; it is not proof of the accelerator
+     * actually used by native kernels, which LiteRT-LM does not expose here.
+     */
+    public LiteRTExecutionStatus executionStatus() {
+        return executionStatus;
     }
 
     private LiteRTTokenizer tokenizer() {

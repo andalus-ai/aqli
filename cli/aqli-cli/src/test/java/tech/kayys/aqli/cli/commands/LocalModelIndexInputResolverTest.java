@@ -11,13 +11,7 @@ class LocalModelIndexInputResolverTest {
     void leavesBlankModelReferenceForNormalRuntimeResolution() {
         LocalModelIndexInputResolver.Result result = LocalModelIndexInputResolver.resolve(
                 new LocalModelIndexInputResolver.Options(
-                        "  ", null, "auto", false, false, false, false),
-                entry -> {
-                    throw new AssertionError("provider inference must not run without an index entry");
-                },
-                entry -> {
-                    throw new AssertionError("format inference must not run without an index entry");
-                });
+                        "  ", null, "auto", false, false, false, false));
 
         assertFalse(result.resolved());
         assertFalse(result.disabled());

@@ -21,6 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+<<<<<<< HEAD
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CountDownLatch;
@@ -28,12 +29,17 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+=======
+>>>>>>> a76be94c5c9c0bf2db025bb19a6b57f61b2f34b2
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+<<<<<<< HEAD
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+=======
+>>>>>>> a76be94c5c9c0bf2db025bb19a6b57f61b2f34b2
 class MediaMetadataSidecarFilesTest {
 
     @TempDir
@@ -410,6 +416,7 @@ class MediaMetadataSidecarFilesTest {
         assertTrue(Files.isDirectory(destinationDirectory));
     }
 
+<<<<<<< HEAD
     @Test
     void sidecarLockRejectsSymbolicLinkLockFile() throws Exception {
         Path sidecar = tempDir.resolve("metadata.json");
@@ -444,6 +451,11 @@ class MediaMetadataSidecarFilesTest {
             assertEquals(1, files.count(), "only the canonical lock file should be created");
         }
     }
+=======
+
+
+
+>>>>>>> a76be94c5c9c0bf2db025bb19a6b57f61b2f34b2
 
     @Test
     void sidecarLockSerializesOperationsAcrossProcesses() throws Exception {
@@ -555,6 +567,7 @@ class MediaMetadataSidecarFilesTest {
         }
     }
 
+<<<<<<< HEAD
     @Test
     void sidecarLockSerializesConcurrentOperationsAndRetainsLockFile() throws Exception {
         Path sidecar = tempDir.resolve("metadata.json");
@@ -630,6 +643,11 @@ class MediaMetadataSidecarFilesTest {
         assertSame(expected, thrown);
         assertEquals("completed", MediaMetadataSidecarFiles.withSidecarLock(sidecar, () -> "completed"));
     }
+=======
+
+
+
+>>>>>>> a76be94c5c9c0bf2db025bb19a6b57f61b2f34b2
 
     @Test
     void writesUtf8ContentBeforeReplacingDestination() throws Exception {
@@ -641,6 +659,7 @@ class MediaMetadataSidecarFilesTest {
         assertEquals(content, Files.readString(sidecar));
     }
 
+<<<<<<< HEAD
 void sidecarLockIsReleasedWhenAtomicReplacementFails() throws Exception {
         Path destinationDirectory = Files.createDirectory(tempDir.resolve("blocked-sidecar.json"));
 
@@ -689,5 +708,14 @@ void sidecarLockResolvesSymbolicLinkParentToCanonicalLockFile() throws Exception
             assertEquals(1, files.count(), "only the canonical lock file should be created");
         }
     }
+=======
+
+
+
+
+
+
+
+>>>>>>> a76be94c5c9c0bf2db025bb19a6b57f61b2f34b2
 
 }

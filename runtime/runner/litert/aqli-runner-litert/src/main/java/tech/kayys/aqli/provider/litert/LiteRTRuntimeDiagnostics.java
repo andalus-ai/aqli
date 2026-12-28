@@ -116,9 +116,10 @@ public final class LiteRTRuntimeDiagnostics {
             Set<String> supportedFormats) {
 
         public boolean hasExecutionRuntime() {
+            // AQLI's supported LiteRT-LM inference paths are JVM and Java/FFM native.
+            // Merely finding a Python package must never make the runtime appear executable.
             return providerAvailable
                     && (officialJvmBridgeAvailable
-                    || officialPythonBridgeAvailable
                     || nativeLibraryPath.isPresent()
                     || legacyInterpreterAvailable);
         }

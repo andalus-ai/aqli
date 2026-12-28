@@ -1,14 +1,37 @@
 package tech.kayys.aqli.cli.commands;
 
 /**
- * Maps local model-index format metadata to the provider and canonical format
- * understood by the CLI's model-resolution flow.
+ * Resolves local model-index format metadata into the effective provider and
+ * canonical format while preserving explicit caller choices.
  *
- * <p>This adapter does not resolve models or choose execution routes.</p>
+ * <p>Source-specific fallback policies remain with the caller.</p>
  */
 final class LocalModelIndexMetadataInference {
 
+    record Result(String providerId, String format) {
+    }
+
     private LocalModelIndexMetadataInference() {
+    }
+
+    static Result resolve(
+            LocalModelIndex.Entry entry,
+            String currentProviderId,
+            String currentFormat,
+            boolean providerExplicit) {
+        String providerId = currentProviderId;
+        String format = currentFormat;
+
+        if (entry != null && !providerExplicit) {
+            String inferredProvider = providerFor(entry);
+            if (inferredProvider != null && !inferredProvider.isBlank()) {
+                providerId = inferredProvider;
+            }
+        }
+        if ((format == null || format.isBlank()) && entry != null) {
+            format = formatFor(entry);
+        }
+        return new Result(providerId, format);
     }
 
     static String providerFor(LocalModelIndex.Entry entry) {
