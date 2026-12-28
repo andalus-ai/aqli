@@ -29,19 +29,21 @@ class TextGenerationContractTest {
 
     @Test
     void requestCopiesToolDefinitionsAndRetainsLegacyConstructor() {
-        ToolDefinition tool = ToolDefinition.builder().name("lookup").build();
-        List<ToolDefinition> tools = new ArrayList<>(List.of(tool));
+        TextGenerationToolDefinition tool = new TextGenerationToolDefinition(
+                "lookup", TextGenerationToolDefinition.Type.FUNCTION, null, null, false, null);
+        List<TextGenerationToolDefinition> tools = new ArrayList<>(List.of(tool));
 
         TextGenerationRequest request = new TextGenerationRequest(
-                "model-a", List.of(Message.user("find this")), null, tools);
+                "model-a", List.of(TextGenerationMessage.user("find this")), null, tools);
         tools.clear();
 
         assertEquals(List.of(tool), request.tools());
         assertThrows(UnsupportedOperationException.class,
-                () -> request.tools().add(ToolDefinition.builder().name("other").build()));
+                () -> request.tools().add(new TextGenerationToolDefinition(
+                        "other", TextGenerationToolDefinition.Type.FUNCTION, null, null, false, null)));
 
         TextGenerationRequest legacy = new TextGenerationRequest(
-                "model-a", List.of(Message.user("hello")), null);
+                "model-a", List.of(TextGenerationMessage.user("hello")), null);
         assertEquals(List.of(), legacy.tools());
     }
 
@@ -121,7 +123,7 @@ class TextGenerationContractTest {
         metadata.put("provider", "cpu");
         var chunk = new TextGenerationChunk(
                 "request-1", 7, "", true, TextGenerationResponse.FinishReason.TOOL_CALLS,
-                TextGenerationChunk.ToolCallEvent.DELTA, "call-1", null, "{\\"city\\":",
+                TextGenerationChunk.ToolCallEvent.DELTA, "call-1", null, "{\"city\":",
                 new TextGenerationChunk.Usage(4, 2, 35), emittedAt, metadata);
         metadata.put("mutated", true);
 
@@ -129,7 +131,7 @@ class TextGenerationContractTest {
         assertEquals(7, chunk.sequence());
         assertEquals(TextGenerationChunk.ToolCallEvent.DELTA, chunk.toolCallEvent());
         assertEquals("call-1", chunk.toolCallId());
-        assertEquals("{\\"city\\":", chunk.toolInputDelta());
+        assertEquals("{\"city\":", chunk.toolInputDelta());
         assertEquals(new TextGenerationChunk.Usage(4, 2, 35), chunk.usage());
         assertEquals(emittedAt, chunk.emittedAt());
         assertEquals(java.util.Map.of("provider", "cpu"), chunk.metadata());

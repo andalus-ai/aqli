@@ -24,8 +24,16 @@ final class FlashAttentionOutputStage {
     AccelTensor project(AttentionInput in, AccelTensor attentionOutput, int seqLen,
             FlashAttentionHeadLayout headLayout, ModelConfig config, FlashAttentionModelPolicy modelPolicy,
             boolean addOneRmsNorm) {
-        AccelTensor projectedInput = reshapeAttentionOutput(in, attentionOutput, seqLen, headLayout);
-        AccelTensor projected = projectOutput(in, projectedInput, config, modelPolicy);
+        AccelTensor projectedInput = attentionOutput.reshape(
+                in.x.size(0), seqLen, (long) headLayout.numQueryHeads() * headLayout.headDim());
+        AccelTensor projected;
+        try {
+            projected = projectOutput(in, projectedInput, config, modelPolicy);
+        } finally {
+            if (!attentionOutput.isClosed()) {
+                attentionOutput.close();
+            }
+        }
         if (in.postAttnNormW == null) {
             return projected;
         }
@@ -38,14 +46,6 @@ final class FlashAttentionOutputStage {
         return normed;
     }
 
-    private AccelTensor reshapeAttentionOutput(AttentionInput in, AccelTensor attentionOutput, int seqLen,
-            FlashAttentionHeadLayout headLayout) {
-        AccelTensor reshaped = attentionOutput.reshape(
-                in.x.size(0), seqLen, (long) headLayout.numQueryHeads() * headLayout.headDim());
-        attentionOutput.close();
-        return reshaped;
-    }
-
     private AccelTensor projectOutput(AttentionInput in, AccelTensor projectedInput, ModelConfig config,
             FlashAttentionModelPolicy modelPolicy) {
         AccelTensor projectionBuffer = projector.attentionOutputBufferView(in, projectedInput);
@@ -54,7 +54,9 @@ final class FlashAttentionOutputStage {
         if (projectionBuffer != null && projectionBuffer != projected && !projectionBuffer.isClosed()) {
             projectionBuffer.close();
         }
-        projectedInput.close();
+        if (!projectedInput.isClosed()) {
+            projectedInput.close();
+        }
         return projected;
     }
 }

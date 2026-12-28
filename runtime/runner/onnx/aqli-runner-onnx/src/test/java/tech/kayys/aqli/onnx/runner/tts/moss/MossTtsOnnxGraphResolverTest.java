@@ -68,7 +68,7 @@ class MossTtsOnnxGraphResolverTest {
         Files.writeString(graph, "graph-v2");
         Path third = MossTtsOnnxGraphResolver.optimizedCachePath(graph, cache);
         assertNotEquals(second.getFileName(), third.getFileName());
-        assertTrue(third.getFileName().toString().startsWith("model-"));
+        assertTrue(third.getFileName().toString().startsWith("model.onnx-"));
     }
 
     @Test

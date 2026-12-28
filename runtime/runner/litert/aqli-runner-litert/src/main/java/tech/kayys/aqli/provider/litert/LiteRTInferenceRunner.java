@@ -89,11 +89,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
     private Path litertLmRuntimeModelPath;
     private boolean preferCompanionSafetensorFallback;
     private String strictLiteRtFailureReason;
-    private LiteRTExecutionStatus executionStatus =
+    private volatile LiteRTExecutionStatus executionStatus =
             LiteRTExecutionStatus.unavailable("unknown", "Runner has not initialized");
-
-    private volatile LiteRTExecutionStatus executionStatus = LiteRTExecutionStatus.notInitialized(
-            useGpu ? "GPU" : "CPU");
 
     // Session-pool runners are created on one worker and may be reused on another.
     // A shared arena is required for cross-thread access and deterministic shutdown.
@@ -312,7 +309,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                     executionStatus = LiteRTExecutionStatus.initialized(
                             "CPU", "official-litertlm-jvm",
                             "Requested GPU backend failed initialization; CPU retry succeeded: "
-                                    + gpuFailure.getMessage());
+                                    + acceleratorFailure.getMessage());
                     return true;
                 } catch (Exception cpuFailure) {
                     closeOfficialJvmBridge();
@@ -332,15 +329,6 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                     acceleratorFailure.getMessage());
             return false;
         }
-    }
-
-    /**
-     * Returns the last initialization outcome. The selected backend is the backend
-     * whose engine initialization succeeded; it is not proof of the accelerator
-     * actually used by native kernels, which LiteRT-LM does not expose here.
-     */
-    public LiteRTExecutionStatus executionStatus() {
-        return executionStatus;
     }
 
     private LiteRTTokenizer tokenizer() {

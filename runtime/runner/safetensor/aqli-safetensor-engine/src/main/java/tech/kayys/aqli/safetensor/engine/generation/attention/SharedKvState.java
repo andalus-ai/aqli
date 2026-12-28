@@ -55,8 +55,8 @@ public class SharedKvState implements AutoCloseable {
             resolvedNumHeads = Math.toIntExact(ownedKey.size(2));
             resolvedHeadDim = Math.toIntExact(ownedKey.size(3));
             resolvedLengthTokens = Math.toIntExact(ownedKey.size(1));
-            long initialBytes = Math.addExact(
-                    ownedKey.dataSegment().byteSize(), ownedValue.dataSegment().byteSize());
+            long initialBytes = Math.multiplyExact(
+                    tensorBytes(ownedKey.size(0), resolvedLengthTokens, resolvedNumHeads, resolvedHeadDim), 2L);
             initialLease = reserveIfPositive(initialBytes);
         } catch (RuntimeException | Error failure) {
             closeIfOpen(ownedKey);

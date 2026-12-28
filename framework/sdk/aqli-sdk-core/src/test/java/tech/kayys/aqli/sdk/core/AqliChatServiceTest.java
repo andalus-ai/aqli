@@ -44,8 +44,12 @@ class AqliChatServiceTest {
                 params);
 
         assertEquals("model-id", request.model());
-        assertEquals(List.of(Message.system("be concise"), Message.user("hello")), request.messages());
-        assertEquals(List.of(tool), request.tools());
+        assertEquals(List.of(
+                tech.kayys.aqli.sdk.capability.text.TextGenerationMessage.system("be concise"),
+                tech.kayys.aqli.sdk.capability.text.TextGenerationMessage.user("hello")), request.messages());
+        assertEquals(List.of(new tech.kayys.aqli.sdk.capability.text.TextGenerationToolDefinition(
+                "lookup", tech.kayys.aqli.sdk.capability.text.TextGenerationToolDefinition.Type.FUNCTION,
+                null, java.util.Map.of(), false, java.util.Map.of())), request.tools());
         assertEquals(0.2, request.parameters().temperature(), 0.0001);
         assertEquals(0.9, request.parameters().topP(), 0.0001);
         assertEquals(40, request.parameters().topK());
@@ -74,10 +78,10 @@ class AqliChatServiceTest {
         var sourceChunk = new tech.kayys.aqli.sdk.capability.text.TextGenerationChunk(
                 "stream-request", 4, "", false, null,
                 tech.kayys.aqli.sdk.capability.text.TextGenerationChunk.ToolCallEvent.DELTA,
-                "call-1", null, "{\\"query\\":",
+                "call-1", null, "{\"query\":",
                 new tech.kayys.aqli.sdk.capability.text.TextGenerationChunk.Usage(5, 2, 18),
                 emittedAt, java.util.Map.of("provider", "cpu"));
-        org.mockito.Mockito.when(sdk.streamText(request))
+        org.mockito.Mockito.when(sdk.streamText(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(io.smallrye.mutiny.Multi.createFrom().item(sourceChunk));
 
         var chunks = service.streamText(sdk, request).collect().asList().await().indefinitely();
@@ -87,7 +91,7 @@ class AqliChatServiceTest {
         assertEquals("stream-request", chunk.requestId());
         assertEquals(4, chunk.index());
         assertEquals("call-1", chunk.toolCallId());
-        assertEquals("{\\"query\\":", chunk.toolInputDelta());
+        assertEquals("{\"query\":", chunk.toolInputDelta());
         assertEquals(new tech.kayys.aqli.spi.inference.StreamingInferenceChunk.ChunkUsage(5, 2, 18),
                 chunk.usage());
         assertEquals(emittedAt, chunk.emittedAt());

@@ -86,7 +86,7 @@ class ConversationSessionManagerLifecycleTest {
                 manager.acquire("conversation", "model-a").orElseThrow();
 
         ConversationSessionManager.ConversationSession updated =
-                manager.recordSnapshot("conversation", "model-a", new int[] {1, 2}, replacement);
+                manager.recordSnapshot("conversation", "model-a", new int[] {1, 2}, replacement, null);
 
         assertSame(original, updated.kvCache());
         assertEquals(0, original.closeCount.get());

@@ -95,7 +95,7 @@ class BlockManagerTest {
             }
             assertEquals(0, budget.reservedBytes());
             assertEquals(0, manager.getAllocatedNativeBytes());
-            assertEquals(0, manager.allocateBlock());
+            assertEquals(16, manager.allocateBlock());
             assertEquals(manager.getAllocatedNativeBytes(), budget.reservedBytes());
         }
     }

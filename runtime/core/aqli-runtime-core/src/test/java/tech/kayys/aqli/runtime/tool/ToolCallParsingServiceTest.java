@@ -5,7 +5,7 @@ import tech.kayys.aljabr.core.tool.ToolCall;
 import tech.kayys.aljabr.core.tool.ToolCallParseDiagnostic;
 import tech.kayys.aljabr.core.tool.ToolCallParseResult;
 import tech.kayys.aljabr.core.tool.ToolCallParserRegistry;
-import tech.kayys.aljabr.core.tool.ToolCallProtocolDescriptor;
+import tech.kayys.aljabr.spi.inference.ToolCallProtocolDescriptor;
 
 import java.util.List;
 import java.util.Map;
@@ -56,7 +56,7 @@ class ToolCallParsingServiceTest {
     void rejectsNullDependenciesAndInputs() {
         assertThrows(NullPointerException.class, () -> new ToolCallParsingService(null));
         var service = new ToolCallParsingService(ToolCallParserRegistry.builder().build());
-        assertThrows(NullPointerException.class, () -> service.parse(null, "output"));
+        assertThrows(NullPointerException.class, () -> service.parse((ToolCallProtocolDescriptor) null, "output"));
         assertThrows(NullPointerException.class, () -> service.parse(PROTOCOL, null));
     }
 }

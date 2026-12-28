@@ -141,12 +141,10 @@ public class LiteRTCpuRunner implements AutoCloseable {
             String requestedBackend = requestedBackend();
             String selectedBackend = !useGpu && !useNpu ? "CPU"
                     : fullyAccelerated ? "ACCELERATOR" : "PARTIAL_OR_CPU";
-            this.executionStatus = new LiteRTExecutionStatus(
-                    "LITERT_COMPILED_MODEL",
-                    requestedBackend,
+            this.executionStatus = LiteRTExecutionStatus.initialized(
                     selectedBackend,
-                    false,
-                    fullyAccelerated || (!useGpu && !useNpu) ? ""
+                    "LITERT_COMPILED_MODEL",
+                    fullyAccelerated || (!useGpu && !useNpu) ? null
                             : "LiteRT reports the compiled model is not fully accelerated; partial accelerator or CPU execution is possible");
 
             // Step 5: Introspect I/O via model signatures

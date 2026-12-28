@@ -25,8 +25,8 @@ class MossTtsOnnxCacheDiagnosticsTest {
                 tempDir.resolve("model"), Optional.empty(), settings(cacheRoot));
 
         assertFalse(snapshot.cacheDirectory().exists());
-        assertFalse(Files.exists(cacheRoot));
-        try (var files = Files.list(tempDir)) {
+        assertFalse(Files.exists(cacheRoot.resolve("moss-tts")));
+        try (var files = Files.list(cacheRoot)) {
             assertTrue(files.anyMatch(path -> path.getFileName().toString().startsWith(".moss-optimized-cache-")
                     && path.getFileName().toString().endsWith(".lock")));
         }
@@ -68,6 +68,7 @@ class MossTtsOnnxCacheDiagnosticsTest {
 
         Path warmGraph = modelDir.resolve("prefill.onnx");
         Path optimized = MossTtsOnnxGraphResolver.optimizedCachePath(warmGraph, cacheRoot);
+        Files.createDirectories(optimized.getParent());
         Files.writeString(optimized, "optimized");
 
         var snapshot = MossTtsOnnxCacheDiagnostics.inspect(

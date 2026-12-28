@@ -6,10 +6,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
-import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorSummary;
-import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
-import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureLegacyMigrationReport;
-import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorTerminalPrinter;
+import tech.kayys.aqli.cli.commands.features.FeatureModels.FeatureDoctorReport;
+import tech.kayys.aqli.cli.commands.features.FeatureModels.FeatureLegacyPruneReport;
+import tech.kayys.aqli.cli.commands.features.FeatureModels.FeatureRepairReport;
+import tech.kayys.aqli.cli.commands.features.FeatureModels.FeatureDoctorSummary;
+import tech.kayys.aqli.cli.commands.features.FeaturePrinter;
+import tech.kayys.aqli.cli.commands.features.FeatureSupport;
 
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -39,8 +41,8 @@ public final class DoctorCommand implements Callable<Integer> {
             FeatureDoctorWorkflow.Result workflow = FeatureDoctorWorkflow.execute(
                     new FeatureDoctorWorkflow.Request(featurePaths, strict, repair, dryRun),
                     FeatureDoctorWorkflow.featuresCommandOperations());
-            FeaturesCommand.FeatureDoctorReport report = workflow.report();
-            FeatureLegacyMigrationReport legacyMigration = workflow.legacyMigration();
+            FeatureDoctorReport report = workflow.report();
+            FeatureLegacyPruneReport legacyMigration = workflow.legacyMigration();
             FeatureRepairReport repairReport = workflow.repairReport();
             FeatureDoctorSummary summary = workflow.summary();
             if (json) {
@@ -54,15 +56,27 @@ public final class DoctorCommand implements Callable<Integer> {
                 }
                 result.put("doctor", report.toMap(strict));
                 result.put("legacy_migration", legacyMigration.toStatusMap());
-                FeaturesCommand.printObjectJson(result);
+                FeatureSupport.printObjectJson(result);
             } else {
                 if (repairReport != null) {
-                    FeatureDoctorTerminalPrinter.printRepair(repairReport.terminalReport(), System.out);
+                    FeaturePrinter.printRepair(repairReport);
                     System.out.println();
                 }
-                FeaturesCommand.printDoctor(report, strict);
-                FeatureDoctorTerminalPrinter.printLegacyMigrationStatus(legacyMigration.terminalReport(), System.out);
-                FeatureDoctorTerminalPrinter.printSummary(summary, System.out);
+                FeaturePrinter.printDoctor(report, strict);
+                FeaturePrinter.printLegacyMigrationStatus(legacyMigration);
+                System.out.printf("%nSummary: %d root(s), %d jar(s), %d ok, %d warning, %d error, %d collision(s), %d ignored legacy path setting(s), %d plugin-ready, %d plugin-not-ready, tokenizer-lock %d ok/%d missing/%d stale%n",
+                        summary.roots(),
+                        summary.jars(),
+                        summary.ok(),
+                        summary.warning(),
+                        summary.error(),
+                        summary.collisions(),
+                        summary.ignoredLegacyPaths(),
+                        summary.pluginInstallReady(),
+                        summary.pluginInstallNotReady(),
+                        summary.tokenizerLockOk(),
+                        summary.tokenizerLockMissing(),
+                        summary.tokenizerLockStale());
             }
             if (repairReport != null && repairReport.hasErrors()) {
                 return 1;
@@ -70,7 +84,7 @@ public final class DoctorCommand implements Callable<Integer> {
             return summary.exitCode();
         } catch (Exception e) {
             if (json) {
-                FeaturesCommand.printErrorJson("doctor", e.getMessage());
+                FeatureSupport.printErrorJson("doctor", e.getMessage());
             } else {
                 System.err.println("Failed to inspect extension paths: " + e.getMessage());
             }

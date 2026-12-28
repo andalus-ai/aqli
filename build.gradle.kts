@@ -19,7 +19,7 @@ plugins {
     id("io.quarkus") version "3.32.2" apply false
 }
 
-extra["aqliVersion"] = "0.1.0-SNAPSHOT"
+extra["aqliVersion"] = providers.gradleProperty("aqliVersion").orElse("0.1.0-SNAPSHOT").get()
 extra["quarkusVersion"] = "3.32.2"
 
 allprojects {

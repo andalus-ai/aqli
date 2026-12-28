@@ -13,7 +13,7 @@ class TtsCliOptionsValidatorGenerationOptionsTest {
                 "wav", "balanced", 128, "stereo", "streaming",
                 120, 30.0, 256, 64, 250.0, -3.0, 100.0, -1.0, 0.0, 6);
 
-        assertTrue(TtsCliOptionsValidator.validateGenerationOptions(options));
+        assertTrue(TtsCliOptionsValidator.validateAudioOptions(options));
     }
 
     @Test
@@ -22,12 +22,12 @@ class TtsCliOptionsValidatorGenerationOptionsTest {
                 "wav", "balanced", 7, "stereo", "streaming",
                 0, 301.0, 2, 0, 10_001.0, -121.0, 5_001.0, 1.0, 100.0, 9);
 
-        assertFalse(TtsCliOptionsValidator.validateGenerationOptions(options));
+        assertFalse(TtsCliOptionsValidator.validateAudioOptions(options));
     }
 
     @Test
     void rejectsUnsupportedAudioFormat() {
-        assertFalse(TtsCliOptionsValidator.validateGenerationOptions(
+        assertFalse(TtsCliOptionsValidator.validateAudioOptions(
                 options("ogg", null, null, null, null,
                         null, null, null, null, null, null, null, null, null, null)));
     }

@@ -38,6 +38,13 @@ public final class RollbackCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        return FeaturesCommand.executeRollback(target, featureDir, pluginDir, backup, dryRun, json);
+        FeaturesCommand.Rollback rollback = new FeaturesCommand.Rollback();
+        rollback.target = target;
+        rollback.featureDir = featureDir;
+        rollback.pluginDir = pluginDir;
+        rollback.backup = backup;
+        rollback.dryRun = dryRun;
+        rollback.json = json;
+        return rollback.call();
     }
 }

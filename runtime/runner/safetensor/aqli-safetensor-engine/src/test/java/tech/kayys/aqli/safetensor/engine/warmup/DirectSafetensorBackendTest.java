@@ -54,14 +54,14 @@ class DirectSafetensorBackendTest {
                 .message(tech.kayys.aljabr.spi.Message.user("Hello"))
                 .build();
         var profile = new tech.kayys.aqli.safetensor.engine.route.DirectSafetensorRunProfile(
-                null, "qwen2", tech.kayys.aljabr.spi.model.ModelRuntimeTraits.EMPTY);
+                null, "chatml", tech.kayys.aljabr.spi.model.ModelRuntimeTraits.EMPTY);
 
         String actual = DirectSafetensorBackend.buildPrompt(request, profile);
         String expected = tech.kayys.aljabr.spi.tokenizer.ChatTemplateFormatter.format(
                 java.util.List.of(
                         tech.kayys.aljabr.spi.Message.system("Primary instruction\n\nRetrieved context"),
                         tech.kayys.aljabr.spi.Message.user("Hello")),
-                "qwen2");
+                "chatml");
 
         assertEquals(expected, actual);
     }

@@ -1,7 +1,6 @@
 package tech.kayys.aqli.cli.commands;
 
-import tech.kayys.aqli.cli.commands.route.GgufCliBackendOptionResolver;
-import tech.kayys.aqli.cli.commands.route.GgufCliEngineOptionResolver;
+import tech.kayys.aqli.cli.commands.engine.EngineSelectionRunOptions;
 
 /**
  * Translates resolved {@code run} command state into the standalone GGUF runner arguments.
@@ -16,17 +15,21 @@ final class GgufStandaloneRunArgumentsFactory {
     }
 
     static String[] toArgs(Request request) {
-        String engine = GgufCliEngineOptionResolver.resolve(
-                request.benchmark(),
+        EngineSelectionRunOptions engineOptions = new EngineSelectionRunOptions(
+                request.engine(),
+                request.backend(),
                 request.javaNative(),
                 request.llamaCpp(),
-                request.engine());
-        String backend = GgufCliBackendOptionResolver.resolve(
-                request.backend(),
-                request.useCpu(),
-                request.platform());
-
-        return GgufStandaloneRunArguments.toArgs(new GgufStandaloneRunArguments.Options(
+                request.benchmark(),
+                false,
+                false,
+                null);
+        return GgufStandaloneRunArguments.build(new GgufStandaloneRunArguments.Request(
+                false,
+                request.noBanner(),
+                request.noInfo(),
+                request.raw(),
+                request.debugPrompt(),
                 request.modelFile(),
                 request.modelPath(),
                 request.modelId(),
@@ -35,13 +38,10 @@ final class GgufStandaloneRunArgumentsFactory {
                 request.temperature(),
                 request.topK(),
                 request.topP(),
-                engine,
-                backend,
-                request.providerId(),
-                request.noBanner(),
-                request.noInfo(),
-                request.raw(),
-                request.debugPrompt()));
+                engineOptions,
+                request.useCpu(),
+                request.platform(),
+                request.providerId()));
     }
 
     record Request(

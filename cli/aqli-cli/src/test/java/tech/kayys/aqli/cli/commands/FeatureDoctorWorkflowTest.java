@@ -11,8 +11,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
-import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
-import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureLegacyMigrationReport;
+import tech.kayys.aqli.cli.commands.features.FeatureModels.FeatureDoctorReport;
+import tech.kayys.aqli.cli.commands.features.FeatureModels.FeatureLegacyPruneReport;
+import tech.kayys.aqli.cli.commands.features.FeatureModels.FeatureRepairReport;
 
 class FeatureDoctorWorkflowTest {
 
@@ -39,13 +40,13 @@ class FeatureDoctorWorkflowTest {
             }
 
             @Override
-            public FeaturesCommand.FeatureDoctorReport inspectRoots(List<Path> roots) {
+            public FeatureDoctorReport inspectRoots(List<Path> roots) {
                 inspections.incrementAndGet();
                 return emptyDoctorReport();
             }
 
             @Override
-            public FeatureLegacyMigrationReport inspectLegacyMigration() {
+            public FeatureLegacyPruneReport inspectLegacyMigration() {
                 calls.incrementAndGet();
                 return emptyLegacyReport();
             }
@@ -77,13 +78,13 @@ class FeatureDoctorWorkflowTest {
             }
 
             @Override
-            public FeaturesCommand.FeatureDoctorReport inspectRoots(List<Path> roots) {
+            public FeatureDoctorReport inspectRoots(List<Path> roots) {
                 inspections.incrementAndGet();
                 return emptyDoctorReport();
             }
 
             @Override
-            public FeatureLegacyMigrationReport inspectLegacyMigration() {
+            public FeatureLegacyPruneReport inspectLegacyMigration() {
                 return emptyLegacyReport();
             }
 
@@ -111,13 +112,13 @@ class FeatureDoctorWorkflowTest {
             }
 
             @Override
-            public FeaturesCommand.FeatureDoctorReport inspectRoots(List<Path> roots) {
+            public FeatureDoctorReport inspectRoots(List<Path> roots) {
                 inspections.incrementAndGet();
                 return emptyDoctorReport();
             }
 
             @Override
-            public FeatureLegacyMigrationReport inspectLegacyMigration() {
+            public FeatureLegacyPruneReport inspectLegacyMigration() {
                 calls.incrementAndGet();
                 return emptyLegacyReport();
             }
@@ -130,12 +131,12 @@ class FeatureDoctorWorkflowTest {
         };
     }
 
-    private static FeaturesCommand.FeatureDoctorReport emptyDoctorReport() {
-        return new FeaturesCommand.FeatureDoctorReport(List.of(), List.of());
+    private static FeatureDoctorReport emptyDoctorReport() {
+        return new FeatureDoctorReport(List.of(), List.of());
     }
 
-    private static FeatureLegacyMigrationReport emptyLegacyReport() {
-        return new FeatureLegacyMigrationReport(
-                "/legacy/features", "/extensions", "", true, "/extensions/aqli-extensions.lock.json", List.of());
+    private static FeatureLegacyPruneReport emptyLegacyReport() {
+        return new FeatureLegacyPruneReport(
+                Path.of("/legacy/features"), Path.of("/extensions"), "", true, List.of());
     }
 }

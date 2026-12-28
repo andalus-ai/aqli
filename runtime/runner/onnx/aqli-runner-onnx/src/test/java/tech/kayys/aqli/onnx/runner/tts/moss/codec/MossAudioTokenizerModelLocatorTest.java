@@ -18,7 +18,8 @@ class MossAudioTokenizerModelLocatorTest {
     void prefersIndexedCodecLocation() throws Exception {
         Path indexed = Files.createDirectories(tempDir.resolve("indexed"));
         Files.writeString(indexed.resolve(MossAudioTokenizerModelLayout.METADATA_FILE_NAME), "{}");
-        Files.writeString(tempDir.resolve("other")
+        Path other = Files.createDirectories(tempDir.resolve("other"));
+        Files.writeString(other
                 .resolve(MossAudioTokenizerModelLayout.METADATA_FILE_NAME), "{}");
 
         assertEquals(indexed.toAbsolutePath().normalize(),

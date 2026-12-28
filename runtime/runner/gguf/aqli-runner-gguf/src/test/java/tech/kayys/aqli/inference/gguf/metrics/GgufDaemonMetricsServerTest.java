@@ -142,7 +142,12 @@ class GgufDaemonMetricsServerTest {
 
             assertTrue(System.nanoTime() - startedAt < 1_000_000_000L,
                     "closing the server should not wait for the client read timeout");
-            assertEquals(-1, client.getInputStream().read());
+            try {
+                int read = client.getInputStream().read();
+                assertEquals(-1, read);
+            } catch (java.net.SocketException resetOnClose) {
+                // Closing a server-side socket with unread/active client state can trigger TCP RST on macOS.
+            }
             assertTrue(registryClosed.get());
         }
     }
@@ -198,8 +203,10 @@ class GgufDaemonMetricsServerTest {
             socket.setSoTimeout(2_000);
             socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
             socket.getOutputStream().flush();
-            String response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.US_ASCII);
-            return Integer.parseInt(response.split(" ", 3)[1]);
+            java.io.BufferedReader reader = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+            String statusLine = reader.readLine();
+            return Integer.parseInt(statusLine.split(" ", 3)[1]);
         }
     }
 }

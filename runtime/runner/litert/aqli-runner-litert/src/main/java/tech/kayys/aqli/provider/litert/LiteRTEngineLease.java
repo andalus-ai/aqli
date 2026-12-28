@@ -122,7 +122,9 @@ public final class LiteRTEngineLease<T extends AutoCloseable> implements AutoClo
         }
 
         synchronized void markCompleted(int completedIterations) {
-            prewarmIterationsCompleted = Math.max(prewarmIterationsCompleted, completedIterations);
+            if (completedIterations > 0) {
+                prewarmIterationsCompleted += completedIterations;
+            }
         }
 
         void close(AutoCloseable engine) {

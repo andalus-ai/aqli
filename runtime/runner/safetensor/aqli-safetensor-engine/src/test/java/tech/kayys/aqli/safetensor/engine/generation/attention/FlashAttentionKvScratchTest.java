@@ -40,7 +40,7 @@ class FlashAttentionKvScratchTest {
     @Test
     void rejectsUnallocatedSession() {
         try (KVCacheManager.KVCacheSession session = new KVCacheManager.KVCacheSession(16, new BlockManager())) {
-            assertThrows(IllegalArgumentException.class,
+            assertThrows(IllegalStateException.class,
                     () -> FlashAttentionKvScratch.projectionScratchPools(session, 8, "test KV scratch"));
         }
     }

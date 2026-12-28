@@ -55,7 +55,7 @@ class ToolCallConversationServiceTest {
         List<Message> continued = observedRequests.get(1).getMessages();
         assertEquals(Message.Role.ASSISTANT, continued.get(1).getRole());
         assertEquals(1, continued.get(1).getToolCalls().size());
-        assertEquals("lookup", continued.get(1).getToolCalls().get(0).getName());
+        assertEquals("lookup", continued.get(1).getToolCalls().get(0).getFunction().getName());
         assertEquals(Message.Role.TOOL, continued.get(2).getRole());
         assertEquals(continued.get(1).getToolCalls().get(0).getId(), continued.get(2).getToolCallId());
         assertEquals("{\"value\":\"seven\"}", continued.get(2).getContent());

@@ -16,18 +16,18 @@ class FeatureManifestDiscoveryTest {
                 "id", "org.example.extension",
                 "name", "Example Extension",
                 "version", "1.2.3");
-        Map<String, Object> capability = Map.of(
-                "id", "text-generation",
-                "kind", "pipeline",
-                "name", "Text Generation",
-                "family", "chat",
-                "class", "org.example.TextPipeline",
-                "_manifest_source", "pipelines",
-                "inputs", List.of("text"),
-                "outputs", List.of("text"),
-                "tags", List.of("chat", "local"),
-                "provider", "example",
-                "formats", List.of("gguf"));
+        Map<String, Object> capability = Map.ofEntries(
+                Map.entry("id", "text-generation"),
+                Map.entry("kind", "pipeline"),
+                Map.entry("name", "Text Generation"),
+                Map.entry("family", "chat"),
+                Map.entry("class", "org.example.TextPipeline"),
+                Map.entry("_manifest_source", "pipelines"),
+                Map.entry("inputs", List.of("text")),
+                Map.entry("outputs", List.of("text")),
+                Map.entry("tags", List.of("chat", "local")),
+                Map.entry("provider", "example"),
+                Map.entry("formats", List.of("gguf")));
 
         List<FeatureManifestDiscovery.DiscoveredFeature> result = FeatureManifestDiscovery.discover(
                 "/extensions/example.jar", "warning", manifest, List.of(capability));

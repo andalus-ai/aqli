@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import tech.kayys.aljabr.spi.inference.ToolCallProtocolDescriptor;
 import tech.kayys.aqli.spi.Message;
 import tech.kayys.aqli.spi.auth.ApiKeyConstants;
 import tech.kayys.aqli.spi.context.RequestContext;
@@ -76,6 +77,9 @@ public final class InferenceRequest {
     @com.fasterxml.jackson.annotation.JsonIgnore
     private final transient MemorySegment nativeContextSegment;
 
+    @Nullable
+    private final ToolCallProtocolDescriptor toolCallProtocol;
+
     @JsonCreator
     public InferenceRequest(
             @JsonProperty("requestId") String requestId,
@@ -98,56 +102,9 @@ public final class InferenceRequest {
             @JsonProperty("promptTokenCount") int promptTokenCount,
             @JsonProperty("metadata") Map<String, Object> metadata,
             @JsonProperty("attachments") List<Attachment> attachments) {
-        this.requestId = Objects.requireNonNull(requestId, "requestId");
-        this.requestContext = new RequestContext() {
-            @Override
-            public String apiKey() {
-                return apiKey;
-            }
-
-            @Override
-            public String getRequestId() {
-                return requestId;
-            }
-
-            @Override
-            public String userId() {
-                return userId;
-            }
-
-            @Override
-            public String sessionId() {
-                return sessionId;
-            }
-
-            @Override
-            public String traceId() {
-                return traceId;
-            }
-        };
-        this.model = Objects.requireNonNull(model, "model");
-        this.messages = Collections.unmodifiableList(new ArrayList<>(
-                Objects.requireNonNull(messages, "messages")));
-        this.tools = tools != null ? Collections.unmodifiableList(new ArrayList<>(tools)) : null;
-        this.toolChoice = toolChoice;
-        this.parameters = parameters != null
-                ? Collections.unmodifiableMap(new HashMap<>(parameters))
-                : Collections.emptyMap();
-        this.streaming = streaming;
-        this.preferredProvider = preferredProvider;
-        this.plugin = plugin;
-        this.timeout = timeout;
-        this.priority = priority;
-        this.cacheBypass = cacheBypass;
-        this.inferenceStage = inferenceStage;
-        this.promptTokenCount = promptTokenCount;
-        this.metadata = metadata != null
-                ? Collections.unmodifiableMap(new HashMap<>(metadata))
-                : Collections.emptyMap();
-        this.attachments = attachments != null
-                ? Collections.unmodifiableList(new ArrayList<>(attachments))
-                : Collections.emptyList();
-        this.nativeContextSegment = null;
+        this(requestId, apiKey, model, messages, parameters, tools, toolChoice, streaming,
+                preferredProvider, plugin, timeout, priority, cacheBypass, userId, sessionId, traceId,
+                inferenceStage, promptTokenCount, metadata, attachments, null, null);
     }
 
     private InferenceRequest(
@@ -171,7 +128,8 @@ public final class InferenceRequest {
             int promptTokenCount,
             Map<String, Object> metadata,
             List<Attachment> attachments,
-            MemorySegment nativeContextSegment) {
+            MemorySegment nativeContextSegment,
+            ToolCallProtocolDescriptor toolCallProtocol) {
         this.requestId = Objects.requireNonNull(requestId, "requestId");
         this.requestContext = new RequestContext() {
             @Override
@@ -213,6 +171,7 @@ public final class InferenceRequest {
         this.timeout = timeout;
         this.priority = priority;
         this.cacheBypass = cacheBypass;
+        this.toolCallProtocol = toolCallProtocol;
         this.inferenceStage = inferenceStage;
         this.promptTokenCount = promptTokenCount;
         this.metadata = metadata != null
@@ -422,7 +381,8 @@ public final class InferenceRequest {
                 .promptTokenCount(promptTokenCount)
                 .metadata(metadata)
                 .attachments(attachments)
-                .nativeContextSegment(nativeContextSegment);
+                .nativeContextSegment(nativeContextSegment)
+                .toolCallProtocol(toolCallProtocol);
 
         if (tools != null) {
             builder.tools(tools);
@@ -461,6 +421,12 @@ public final class InferenceRequest {
         private final Map<String, Object> metadata = new HashMap<>();
         private final List<Attachment> attachments = new ArrayList<>();
         private MemorySegment nativeContextSegment;
+        private ToolCallProtocolDescriptor toolCallProtocol;
+
+        public Builder toolCallProtocol(ToolCallProtocolDescriptor toolCallProtocol) {
+            this.toolCallProtocol = toolCallProtocol;
+            return this;
+        }
 
         public Builder requestId(String requestId) {
             this.requestId = requestId;
@@ -694,8 +660,13 @@ public final class InferenceRequest {
             return new InferenceRequest(
                     requestId, apiKey, model, messages, parameters, tools, toolChoice, streaming,
                     preferredProvider, plugin, timeout, priority, cacheBypass, userId, sessionId, traceId,
-                    inferenceStage, promptTokenCount, metadata, attachments, nativeContextSegment);
+                    inferenceStage, promptTokenCount, metadata, attachments, nativeContextSegment, toolCallProtocol);
         }
+    }
+
+    @Nullable
+    public ToolCallProtocolDescriptor getToolCallProtocol() {
+        return toolCallProtocol;
     }
 
     @Override

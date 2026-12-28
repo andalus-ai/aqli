@@ -72,7 +72,7 @@ class OptimizedCachePrunerTest {
         Path sourceScope = Files.createDirectory(cache.resolve("source-model"));
         Path staleGraph = Files.writeString(sourceScope.resolve("tts-old.optimized.onnx"), "graph");
         Path sidecar = Files.writeString(sourceScope.resolve("weights.data"), "data");
-        var inventory = OptimizedCacheDirectoryScanner.scan(cache, Set.of(), Set.of("tts-"));
+        var inventory = OptimizedCacheDirectoryScanner.scan(cache, Set.of(), Set.of("source-model/tts-"));
 
         var operations = OptimizedCachePruner.prune(inventory, false);
 

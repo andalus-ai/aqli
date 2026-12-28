@@ -10,7 +10,7 @@ class RollbackCommandTest {
     void preservesCommandNameAliasAndOptions() {
         CommandLine commandLine = new CommandLine(new RollbackCommand());
         assertEquals("rollback", commandLine.getCommandName());
-        assertTrue(commandLine.getCommandSpec().aliases().contains("restore"));
+        assertTrue(java.util.Arrays.asList(commandLine.getCommandSpec().aliases()).contains("restore"));
         assertNotNull(commandLine.getCommandSpec().findOption("--dir"));
         assertNotNull(commandLine.getCommandSpec().findOption("--plugin-dir"));
         assertNotNull(commandLine.getCommandSpec().findOption("--backup"));

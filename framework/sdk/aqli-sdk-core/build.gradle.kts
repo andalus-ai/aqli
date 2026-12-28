@@ -21,4 +21,5 @@ dependencies {
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.16.1")
     implementation("jakarta.validation:jakarta.validation-api:3.0.2")
     implementation("jakarta.enterprise:jakarta.enterprise.cdi-api:4.0.1")
+    testImplementation("org.mockito:mockito-core:5.14.2")
 }

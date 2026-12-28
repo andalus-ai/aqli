@@ -3,9 +3,14 @@ package tech.kayys.aqli.cli.commands;
 import java.nio.file.Path;
 import java.util.List;
 
-import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureDoctorSummary;
-import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureRepairReport;
-import tech.kayys.aqli.cli.commands.features.diagnostics.FeatureLegacyMigrationReport;
+import tech.kayys.aqli.cli.commands.features.FeatureInspectionService;
+import tech.kayys.aqli.cli.commands.features.FeatureInstallLockService;
+import tech.kayys.aqli.cli.commands.features.FeatureMigrationService;
+import tech.kayys.aqli.cli.commands.features.FeatureModels.FeatureDoctorReport;
+import tech.kayys.aqli.cli.commands.features.FeatureModels.FeatureLegacyPruneReport;
+import tech.kayys.aqli.cli.commands.features.FeatureModels.FeatureRepairReport;
+import tech.kayys.aqli.cli.commands.features.FeatureSupport;
+import tech.kayys.aqli.cli.commands.features.FeatureModels.FeatureDoctorSummary;
 
 /**
  * Coordinates the extension doctor inspection and optional repair sequence.
@@ -24,8 +29,8 @@ final class FeatureDoctorWorkflow {
         }
 
         List<Path> roots = operations.resolveRoots(request.featurePaths());
-        FeaturesCommand.FeatureDoctorReport report = operations.inspectRoots(roots);
-        FeatureLegacyMigrationReport legacyMigration = operations.inspectLegacyMigration();
+        FeatureDoctorReport report = operations.inspectRoots(roots);
+        FeatureLegacyPruneReport legacyMigration = operations.inspectLegacyMigration();
         FeatureRepairReport repairReport = null;
 
         if (request.repair()) {
@@ -47,22 +52,22 @@ final class FeatureDoctorWorkflow {
         return new Operations() {
             @Override
             public List<Path> resolveRoots(List<String> featurePaths) {
-                return FeaturesCommand.runtimeFeatureRoots(featurePaths);
+                return FeatureSupport.runtimeFeatureRoots(featurePaths);
             }
 
             @Override
-            public FeaturesCommand.FeatureDoctorReport inspectRoots(List<Path> roots) {
-                return FeaturesCommand.inspectFeatureRoots(roots);
+            public FeatureDoctorReport inspectRoots(List<Path> roots) {
+                return FeatureInspectionService.inspectFeatureRoots(roots);
             }
 
             @Override
-            public FeatureLegacyMigrationReport inspectLegacyMigration() {
-                return FeaturesCommand.inspectLegacyMigrationStatus();
+            public FeatureLegacyPruneReport inspectLegacyMigration() {
+                return FeatureMigrationService.inspectLegacyMigrationStatus();
             }
 
             @Override
             public FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun) {
-                return FeaturesCommand.repairInstallLocks(roots, dryRun);
+                return FeatureInstallLockService.repairInstallLocks(roots, dryRun);
             }
         };
     }
@@ -75,8 +80,8 @@ final class FeatureDoctorWorkflow {
 
     record Result(
             List<Path> roots,
-            FeaturesCommand.FeatureDoctorReport report,
-            FeatureLegacyMigrationReport legacyMigration,
+            FeatureDoctorReport report,
+            FeatureLegacyPruneReport legacyMigration,
             FeatureRepairReport repairReport,
             FeatureDoctorSummary summary) {
         Result {
@@ -87,9 +92,9 @@ final class FeatureDoctorWorkflow {
     interface Operations {
         List<Path> resolveRoots(List<String> featurePaths);
 
-        FeaturesCommand.FeatureDoctorReport inspectRoots(List<Path> roots);
+        FeatureDoctorReport inspectRoots(List<Path> roots);
 
-        FeatureLegacyMigrationReport inspectLegacyMigration();
+        FeatureLegacyPruneReport inspectLegacyMigration();
 
         FeatureRepairReport repairInstallLocks(List<Path> roots, boolean dryRun);
     }

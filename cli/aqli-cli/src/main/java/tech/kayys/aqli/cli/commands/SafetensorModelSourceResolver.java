@@ -56,7 +56,7 @@ final class SafetensorModelSourceResolver {
         Optional<LocalModelIndex.Entry> indexed = findSafetensorIndexEntry(modelId);
         if (indexed.isEmpty()
                 || LocalModelIndexResolver.findExactReference(
-                        modelId, "gguf", LocalModelIndexResolver::lookup).isPresent()) {
+                        modelId, "gguf", SafetensorModelSourceResolver::lookupIndex).isPresent()) {
             return null;
         }
 
@@ -75,7 +75,7 @@ final class SafetensorModelSourceResolver {
         if (request == null) {
             return false;
         }
-        if (ModelFormatResolver.isSafetensorsFormat(request.format())) {
+        if ("safetensors".equals(ModelFormatResolver.canonicalFormat(request.format()))) {
             return true;
         }
         if (request.modelDirectory() != null && !request.modelDirectory().isBlank()) {
@@ -102,13 +102,19 @@ final class SafetensorModelSourceResolver {
         }
         return findSafetensorIndexEntry(modelId).isPresent()
                 && LocalModelIndexResolver.findExactReference(
-                        modelId, "gguf", LocalModelIndexResolver::lookup).isEmpty();
+                        modelId, "gguf", SafetensorModelSourceResolver::lookupIndex).isEmpty();
     }
 
     static Optional<LocalModelIndex.Entry> findSafetensorIndexEntry(String modelRef) {
         return LocalModelIndexResolver.findExactFormat(
                 modelRef,
                 "safetensor",
-                LocalModelIndexResolver::lookup);
+                SafetensorModelSourceResolver::lookupIndex);
+    }
+
+    private static Optional<LocalModelIndex.Entry> lookupIndex(String reference, String preferredFormat) {
+        return preferredFormat == null
+                ? LocalModelIndex.find(reference)
+                : LocalModelIndex.find(reference, preferredFormat);
     }
 }

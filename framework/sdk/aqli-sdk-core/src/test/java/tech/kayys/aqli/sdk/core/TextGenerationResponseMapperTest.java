@@ -44,7 +44,7 @@ class TextGenerationResponseMapperTest {
 
     @Test
     void mapsProtocolParsedToolCallsThroughTheTypedResponsePath() {
-        var protocol = tech.kayys.aljabr.core.tool.ToolCallProtocolDescriptor.of("test-protocol");
+        var protocol = tech.kayys.aljabr.spi.inference.ToolCallProtocolDescriptor.of("test-protocol");
         var registry = tech.kayys.aljabr.core.tool.ToolCallParserRegistry.builder()
                 .register(protocol, output -> new tech.kayys.aljabr.core.tool.ToolCallParseResult(
                         java.util.List.of(new tech.kayys.aljabr.core.tool.ToolCall(

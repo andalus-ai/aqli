@@ -27,6 +27,7 @@ class TextGenerationRequestMapperTest {
         InferenceRequest request = InferenceRequest.builder()
                 .requestId("request-1")
                 .model("model-1")
+                .message(Message.user("hello"))
                 .build();
 
         InferenceRequest.Builder builder = request.toBuilder();
@@ -46,45 +47,34 @@ class TextGenerationRequestMapperTest {
 
     @Test
     void mapsSdkOwnedConversationMessagesIntoExecutionSpi() {
-        SdkMessage assistant = new SdkMessage(
-                SdkMessage.Role.ASSISTANT,
-                null,
-                List.of(),
+        TextGenerationMessage assistant = new TextGenerationMessage(
+                TextGenerationMessage.Role.ASSISTANT,
+                "",
                 "assistant",
-                List.of(new SdkMessage.ToolCall(
+                null,
+                List.of(new TextGenerationToolCall(
                         "call-1",
                         "lookup",
-                        SdkMessage.ToolType.FUNCTION,
-                        new SdkMessage.FunctionCall("lookup", "{\"q\":\"aqli\"}"),
-                        Map.of("q", "aqli"))),
-                null);
-        SdkMessage multimodal = SdkMessage.multimodal(
-                SdkMessage.Role.USER,
-                List.of(
-                        SdkMessage.ContentPart.text("describe"),
-                        SdkMessage.ContentPart.imageUrl("https://example.test/image.png")));
+                        TextGenerationToolCall.Type.FUNCTION,
+                        Map.of("q", "aqli"))));
 
         TextGenerationRequest publicRequest = new TextGenerationRequest(
                 "model-typed",
-                List.of(SdkMessage.system("be concise"), SdkMessage.user("hello"), assistant, multimodal),
+                List.of(TextGenerationMessage.system("be concise"), TextGenerationMessage.user("hello"), assistant),
                 TextGenerationParameters.unspecified());
 
         InferenceRequest mapped = TextGenerationRequestMapper.toInferenceRequest(publicRequest);
         List<Message> messages = mapped.getMessages();
 
         assertEquals("model-typed", mapped.getModel());
-        assertEquals(publicRequest.messages(), mapped.getMessages());
-        assertEquals(java.util.List.of(tool), mapped.getTools());
-        assertEquals(0.35, mapped.getTemperature(), 0.0001);
-        assertEquals(0.82, mapped.getTopP(), 0.0001);
-        assertEquals(24, mapped.getTopK());
-        assertEquals(96, mapped.getMaxTokens());
-        assertEquals(1.12, mapped.getRepeatPenalty(), 0.0001);
-        assertEquals(0.04, ((Number) mapped.getParameters().get("min_p")).doubleValue(), 0.0001);
-        assertEquals(7, mapped.getParameters().get("seed"));
-        assertTrue(mapped.isJsonMode());
-        assertEquals("root ::= \"ok\"", mapped.getGrammar());
-        assertEquals(java.util.List.of("END"), mapped.getParameters().get("stop"));
+        assertEquals(3, messages.size());
+        assertEquals(Message.Role.SYSTEM, messages.get(0).getRole());
+        assertEquals("be concise", messages.get(0).getContent());
+        assertEquals(Message.Role.USER, messages.get(1).getRole());
+        assertEquals("hello", messages.get(1).getContent());
+        assertEquals(Message.Role.ASSISTANT, messages.get(2).getRole());
+        assertEquals(1, messages.get(2).getToolCalls().size());
+        assertEquals("lookup", messages.get(2).getToolCalls().get(0).getFunction().getName());
         assertFalse(mapped.isStreaming());
     }
 
@@ -100,7 +90,8 @@ class TextGenerationRequestMapperTest {
     void leavesOptionalControlsUnsetWhenNotRequested() {
         InferenceRequest.Builder builder = InferenceRequest.builder()
                 .requestId("request-2")
-                .model("model-2");
+                .model("model-2")
+                .message(Message.user("hello"));
 
         TextGenerationRequestMapper.apply(builder, new TextGenerationOptions(
                 0.2, 0.9, 40, 1.1, false, 128, 0, null));

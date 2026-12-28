@@ -680,7 +680,7 @@ public class ServerApiTest {
                 .body(containsString("\"type\":\"response.output_text.done\""))
                 .body(containsString("\"type\":\"response.completed\""))
                 .body(containsString("\"output_text\":\"[demo] echo: Stream responses\""))
-                .body(containsString("\"aqli_stream\""))
+                .body(containsString("\"metadata\""))
                 .body(containsString("\"surface\":\"responses\""))
                 .body(containsString("\"include_usage\":true"))
                 .body(containsString("data:[DONE]"));

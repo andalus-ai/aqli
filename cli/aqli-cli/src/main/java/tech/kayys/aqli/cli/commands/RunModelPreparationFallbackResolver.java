@@ -24,38 +24,16 @@ final class RunModelPreparationFallbackResolver {
             Function<RunModelPreparationResolver.ModelReference, LocalModelIndex.Entry> repositoryFallback,
             String modelId,
             String format,
-<<<<<<< HEAD
-            String providerId,
-            Function<LocalModelIndex.Entry, String> providerInference,
-            Function<LocalModelIndex.Entry, String> formatInference) {
-=======
             String providerId) {
->>>>>>> a76be94c5c9c0bf2db025bb19a6b57f61b2f34b2
         LocalModelIndex.Entry entry = findRepositoryFallback(options, repositoryFallback, modelId, format, providerId);
         if (!isUsable(entry)) {
             return new Result(modelId, null, providerId, format, false);
         }
 
         String localPath = Path.of(entry.path).toAbsolutePath().toString();
-<<<<<<< HEAD
-        String resolvedModelId = localPath;
-        String resolvedProviderId = providerId;
-        String resolvedFormat = format;
-        if (!options.providerExplicit()) {
-            String inferred = providerInference.apply(entry);
-            if (inferred != null && !inferred.isBlank()) {
-                resolvedProviderId = inferred;
-            }
-        }
-        if (resolvedFormat == null || resolvedFormat.isBlank()) {
-            resolvedFormat = formatInference.apply(entry);
-        }
-        return new Result(resolvedModelId, localPath, resolvedProviderId, resolvedFormat, true);
-=======
         LocalModelIndexMetadataInference.Result metadata = LocalModelIndexMetadataInference.resolve(
                 entry, providerId, format, options.providerExplicit());
         return new Result(localPath, localPath, metadata.providerId(), metadata.format(), true);
->>>>>>> a76be94c5c9c0bf2db025bb19a6b57f61b2f34b2
     }
 
     private static LocalModelIndex.Entry findRepositoryFallback(

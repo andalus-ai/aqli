@@ -55,6 +55,9 @@ public final class AljabrInferenceDtoAdapter {
             builder.inferenceStage(tech.kayys.aljabr.spi.inference.InferenceStage
                     .valueOf(value.getInferenceStage().name()));
         }
+        if (value.getToolCallProtocol() != null) {
+            builder.toolCallProtocol(value.getToolCallProtocol());
+        }
         return builder.build();
     }
 
@@ -93,6 +96,9 @@ public final class AljabrInferenceDtoAdapter {
         if (value.hasExplicitStage()) {
             builder.inferenceStage(tech.kayys.aqli.spi.inference.InferenceStage
                     .valueOf(value.getInferenceStage().name()));
+        }
+        if (value.getToolCallProtocol() != null) {
+            builder.toolCallProtocol(value.getToolCallProtocol());
         }
         return builder.build();
     }
@@ -157,14 +163,18 @@ public final class AljabrInferenceDtoAdapter {
             tech.kayys.aqli.spi.embedding.EmbeddingRequest value) {
         Objects.requireNonNull(value, "value");
         return new tech.kayys.aljabr.spi.embedding.EmbeddingRequest(
-                value.requestId(), value.model(), value.inputs(), value.parameters());
+                value.requestId(), value.model(), value.inputs(), value.parameters(),
+                tech.kayys.aljabr.spi.embedding.EmbeddingTask.valueOf(value.task().name()),
+                value.outputDimension());
     }
 
     public static tech.kayys.aqli.spi.embedding.EmbeddingRequest fromAljabr(
             tech.kayys.aljabr.spi.embedding.EmbeddingRequest value) {
         Objects.requireNonNull(value, "value");
         return new tech.kayys.aqli.spi.embedding.EmbeddingRequest(
-                value.requestId(), value.model(), value.inputs(), value.parameters());
+                value.requestId(), value.model(), value.inputs(), value.parameters(),
+                tech.kayys.aqli.spi.embedding.EmbeddingTask.valueOf(value.task().name()),
+                value.outputDimension());
     }
 
     public static tech.kayys.aljabr.spi.embedding.EmbeddingResponse toAljabr(
