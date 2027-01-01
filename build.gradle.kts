@@ -20,6 +20,7 @@ plugins {
 }
 
 extra["aqliVersion"] = providers.gradleProperty("aqliVersion").orElse("0.1.0-SNAPSHOT").get()
+extra["aljabrVersion"] = providers.gradleProperty("aljabrVersion").orElse("0.1.0-SNAPSHOT").get()
 extra["quarkusVersion"] = "3.32.2"
 
 allprojects {
@@ -38,6 +39,7 @@ subprojects {
     apply(plugin = "maven-publish")
 
     val quarkusVersion = rootProject.extra["quarkusVersion"] as String
+    val aljabrVersion = rootProject.extra["aljabrVersion"] as String
     val mutinyVersion = "2.5.5"
     val smallryeMutinyVertxVersion = "3.15.1"
     val caffeineVersion = "3.1.8"
@@ -142,46 +144,50 @@ subprojects {
             // Preserve canonical Aljabr coordinates and route legacy Alkhawarizm
             // coordinates to the renamed artifacts during the migration.
             substitute(module("tech.kayys.aljabr:aljabr-tensor"))
-                .using(module("tech.kayys.aljabr:aljabr-tensor:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-tensor:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-spi-model"))
-                .using(module("tech.kayys.aljabr:aljabr-spi-model:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-spi-model:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-tensor"))
-                .using(module("tech.kayys.aljabr:aljabr-tensor:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-tensor:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-gguf-core"))
-                .using(module("tech.kayys.aljabr:aljabr-gguf-core:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-gguf-core:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-safetensor-loader"))
-                .using(module("tech.kayys.aljabr:aljabr-safetensor-loader:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-safetensor-loader:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-safetensor-spi"))
-                .using(module("tech.kayys.aljabr:aljabr-safetensor-spi:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-safetensor-spi:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-safetensor-quantization"))
-                .using(module("tech.kayys.aljabr:aljabr-safetensor-quantization:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-safetensor-quantization:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-backend-metal"))
-                .using(module("tech.kayys.aljabr:aljabr-backend-metal:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-backend-metal:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-model-gemma"))
-                .using(module("tech.kayys.aljabr:aljabr-model-gemma:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-model-gemma:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-model-qwen"))
-                .using(module("tech.kayys.aljabr:aljabr-model-qwen:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-model-qwen:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-safetensor-core"))
-                .using(module("tech.kayys.aljabr:aljabr-safetensor-core:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-safetensor-core:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-error-code"))
-                .using(module("tech.kayys.aljabr:aljabr-error-code:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-error-code:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-spi-inference"))
-                .using(module("tech.kayys.aljabr:aljabr-spi-inference:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-spi-inference:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-core"))
-                .using(module("tech.kayys.aljabr:aljabr-core:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-core:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-spi-tokenizer"))
-                .using(module("tech.kayys.aljabr:aljabr-spi-tokenizer:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-spi-tokenizer:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-model-flux"))
-                .using(module("tech.kayys.aljabr:aljabr-model-flux:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-model-flux:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-safetensor-api"))
-                .using(module("tech.kayys.aljabr:aljabr-safetensor-api:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-safetensor-api:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-spi-plugin"))
-                .using(module("tech.kayys.aljabr:aljabr-spi-plugin:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-spi-plugin:$aljabrVersion"))
             substitute(module("tech.kayys.alkhawarizm:alkhawarizm-gguf-llamacpp"))
-                .using(module("tech.kayys.aljabr:aljabr-gguf-llamacpp:0.1.0-SNAPSHOT"))
+                .using(module("tech.kayys.aljabr:aljabr-gguf-llamacpp:$aljabrVersion"))
 
         }
         resolutionStrategy.eachDependency {
+            if (requested.group == "tech.kayys.aljabr" && aljabrVersion != "0.1.0-SNAPSHOT") {
+                useVersion(aljabrVersion)
+                because("Align Aljabr artifact versions via -PaljabrVersion")
+            }
             if (requested.group == "io.quarkus" && requested.version.isNullOrBlank()) {
                 useVersion(quarkusVersion)
                 because("Align Quarkus dependency versions across the Gradle migration")
