@@ -5,7 +5,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Immutable, transport-neutral report of a LiteRT runner initialization outcome.
+ * Immutable report of a LiteRT runner's selected execution path.
  *
  * <p>The selected backend describes the backend selected during initialization.
  * It is not proof of per-operation accelerator utilization. The LiteRT APIs used
@@ -15,7 +15,7 @@ public record LiteRTExecutionStatus(
         String executionProvider,
         String requestedBackend,
         String selectedBackend,
-        boolean initialized,
+        boolean fallbackApplied,
         String fallbackReason) {
 
     public LiteRTExecutionStatus {
@@ -23,20 +23,14 @@ public record LiteRTExecutionStatus(
         requestedBackend = normalizeIdentifier(requestedBackend, "UNKNOWN");
         selectedBackend = normalizeIdentifier(selectedBackend, "NONE");
         fallbackReason = normalizeReason(fallbackReason);
-        if (!initialized && !"NONE".equals(selectedBackend)) {
-            throw new IllegalArgumentException(
-                    "An uninitialized runner cannot report a selected backend");
+        if (fallbackApplied && fallbackReason == null) {
+            throw new IllegalArgumentException("Fallback status requires a reason");
         }
-    }
-
-    /** True when initialization succeeded through a documented fallback path. */
-    public boolean fallbackApplied() {
-        return initialized && fallbackReason != null;
     }
 
     /** True when a successful fallback selected a different backend. */
     public boolean backendFallbackApplied() {
-        return fallbackApplied() && !requestedBackend.equals(selectedBackend);
+        return fallbackApplied && !requestedBackend.equals(selectedBackend);
     }
 
     /**
@@ -53,8 +47,7 @@ public record LiteRTExecutionStatus(
         metadata.put("execution_provider", executionProvider);
         metadata.put("requested_backend", requestedBackend);
         metadata.put("selected_backend", selectedBackend);
-        metadata.put("initialized", initialized);
-        metadata.put("fallback_applied", fallbackApplied());
+        metadata.put("fallback_applied", fallbackApplied);
         metadata.put("backend_fallback_applied", backendFallbackApplied());
         if (fallbackReason != null) {
             metadata.put("fallback_reason", fallbackReason);
@@ -74,8 +67,9 @@ public record LiteRTExecutionStatus(
 
     public static LiteRTExecutionStatus initialized(
             String selectedBackend, String executionPath, String fallbackReason) {
+        boolean fallback = fallbackReason != null && !fallbackReason.isBlank();
         return new LiteRTExecutionStatus(
-                executionPath, selectedBackend, selectedBackend, true, fallbackReason);
+                executionPath, selectedBackend, selectedBackend, fallback, fallbackReason);
     }
 
     private static String normalizeIdentifier(String value, String fallback) {
