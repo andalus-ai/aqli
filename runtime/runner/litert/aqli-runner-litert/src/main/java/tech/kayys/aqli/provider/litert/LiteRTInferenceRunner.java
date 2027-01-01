@@ -89,11 +89,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
     private Path litertLmRuntimeModelPath;
     private boolean preferCompanionSafetensorFallback;
     private String strictLiteRtFailureReason;
-    private LiteRTExecutionStatus executionStatus =
-            LiteRTExecutionStatus.unavailable("unknown", "Runner has not initialized");
-
-    private volatile LiteRTExecutionStatus executionStatus = LiteRTExecutionStatus.notInitialized(
-            useGpu ? "GPU" : "CPU");
+    private volatile LiteRTExecutionStatus executionStatus =
+            LiteRTExecutionStatus.notInitialized("unknown");
 
     // Session-pool runners are created on one worker and may be reused on another.
     // A shared arena is required for cross-thread access and deterministic shutdown.
@@ -166,7 +163,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                             LiteRTLmJvmBridge.backendName(useGpu),
                             "DELEGATE_SELECTION_UNVERIFIED",
                             true,
-                            priorFailure.isBlank()
+                            priorFailure == null || priorFailure.isBlank()
                                     ? "Official LiteRT-LM JVM path was not selected; native signature path initialized"
                                     : priorFailure + "; native signature path initialized, delegate utilization is unverified");
                     return;
@@ -203,7 +200,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                         "GEMMA_JAVA_RUNNER",
                         LiteRTLmJvmBridge.backendName(useGpu),
                         "METAL_OR_CPU_UNVERIFIED",
-                        false,
+                        true,
                         "The Gemma runner may use its Metal native bridge or checked CPU kernels; actual utilization is not exposed");
                 return;
             }
@@ -257,7 +254,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                     "LITERT_COMPILED_MODEL",
                     requestedBackend,
                     selectedBackend,
-                    false,
+                    true,
                     fullyAccelerated || !useGpu ? ""
                             : "LiteRT reports the compiled model is not fully accelerated; partial GPU use is possible");
             log.info("Fully accelerated: {}; execution status: {}", fullyAccelerated, executionStatus);
@@ -312,7 +309,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                     executionStatus = LiteRTExecutionStatus.initialized(
                             "CPU", "official-litertlm-jvm",
                             "Requested GPU backend failed initialization; CPU retry succeeded: "
-                                    + gpuFailure.getMessage());
+                                    + acceleratorFailure.getMessage());
                     return true;
                 } catch (Exception cpuFailure) {
                     closeOfficialJvmBridge();
