@@ -199,8 +199,8 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 this.executionStatus = new LiteRTExecutionStatus(
                         "GEMMA_JAVA_RUNNER",
                         LiteRTLmJvmBridge.backendName(useGpu),
-                        "METAL_OR_CPU_UNVERIFIED",
-                        true,
+                        LiteRTLmJvmBridge.backendName(useGpu),
+                        false,
                         "The Gemma runner may use its Metal native bridge or checked CPU kernels; actual utilization is not exposed");
                 return;
             }
@@ -254,7 +254,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                     "LITERT_COMPILED_MODEL",
                     requestedBackend,
                     selectedBackend,
-                    true,
+                    false,
                     fullyAccelerated || !useGpu ? ""
                             : "LiteRT reports the compiled model is not fully accelerated; partial GPU use is possible");
             log.info("Fully accelerated: {}; execution status: {}", fullyAccelerated, executionStatus);
