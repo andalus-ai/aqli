@@ -145,7 +145,7 @@ public class LiteRTCpuRunner implements AutoCloseable {
                     "LITERT_COMPILED_MODEL",
                     requestedBackend,
                     selectedBackend,
-                    true,
+                    false,
                     fullyAccelerated || (!useGpu && !useNpu) ? ""
                             : "LiteRT reports the compiled model is not fully accelerated; partial accelerator or CPU execution is possible");
 
