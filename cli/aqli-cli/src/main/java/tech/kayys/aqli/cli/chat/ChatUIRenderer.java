@@ -21,8 +21,13 @@ public class ChatUIRenderer {
     public static String DIM = "\u001B[2m";
 
     static {
-        if (System.getenv("NO_COLOR") != null)
+        if (shouldDisableColor(System.getenv("NO_COLOR"), System.getenv("TERM"))) {
             disableColor();
+        }
+    }
+
+    static boolean shouldDisableColor(String noColorEnv, String termEnv) {
+        return noColorEnv != null || (termEnv != null && "dumb".equalsIgnoreCase(termEnv.trim()));
     }
 
     public static void disableColor() {
@@ -38,12 +43,11 @@ public class ChatUIRenderer {
     public void printBanner() {
         if (jsonMode)
             return;
-        System.out.println(BOLD + YELLOW + "  _____       _  _      _    " + RESET);
-        System.out.println(BOLD + YELLOW + " / ____|     | || |    | |   " + RESET);
-        System.out.println(BOLD + YELLOW + "| |  __  ___ | || | ___| | __" + RESET);
-        System.out.println(BOLD + YELLOW + "| | |_ |/ _ \\| || |/ _ \\ |/ /" + RESET);
-        System.out.println(BOLD + YELLOW + "| |__| | (_) | || |  __/   < " + RESET);
-        System.out.println(BOLD + YELLOW + " \\_____|\\___/|_||_|\\___|_|\\_\\" + RESET);
+        System.out.println(BOLD + YELLOW + "    ___    ____    __    ____" + RESET);
+        System.out.println(BOLD + YELLOW + "   /   |  / __ \\  / /   /  _/" + RESET);
+        System.out.println(BOLD + YELLOW + "  / /| | / / / / / /    / /  " + RESET);
+        System.out.println(BOLD + YELLOW + " / ___ |/ /_/ / / /____/ /   " + RESET);
+        System.out.println(BOLD + YELLOW + "/_/  |_|\\___\\_\\/_____/___/   " + RESET);
         System.out.println();
     }
 
@@ -64,7 +68,7 @@ public class ChatUIRenderer {
         }
         if (isInteractive) {
             System.out.println(
-                    DIM + "Commands: 'exit' to quit, '/reset' to clear history, '/retry' to rerun the last request."
+                    DIM + "Commands: '/help', '/reset', '/retry', '/stats', '/info', 'exit' to quit."
                             + RESET);
         }
         System.out.println(DIM + "-".repeat(50) + RESET);
@@ -79,6 +83,12 @@ public class ChatUIRenderer {
             System.out.print(BOLD + GREEN + "Assistant: " + RESET);
             System.out.flush();
         }
+    }
+
+    public void printMetricsSnapshot(tech.kayys.aqli.cli.metrics.CliMetricsSnapshot snapshot, boolean quiet) {
+        if (jsonMode || quiet || snapshot == null)
+            return;
+        System.out.println(DIM + "[" + snapshot.toCompactSummary() + "]" + RESET);
     }
 
     public void printStats(int tokens, double duration, double tps, boolean quiet) {
