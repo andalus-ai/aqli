@@ -22,6 +22,17 @@ public interface AqliClient extends AutoCloseable {
     ModelInfo modelInfo();
     boolean supports(Feature feature);
 
+    /** Returns {@code true} if this client supports every listed feature. */
+    default boolean supportsAll(Feature... features) {
+        java.util.Objects.requireNonNull(features, "features");
+        for (Feature feature : features) {
+            if (!supports(java.util.Objects.requireNonNull(feature, "feature"))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     @Override
     void close();
 
@@ -36,6 +47,11 @@ public interface AqliClient extends AutoCloseable {
                         "No AqliClientProvider is available. Add an AQLI SDK implementation, "
                         + "such as the local or remote SDK adapter."))
                 .createBuilder();
+    }
+
+    /** Returns {@code true} if at least one {@link AqliClientProvider} is on the classpath. */
+    static boolean isProviderAvailable() {
+        return java.util.ServiceLoader.load(AqliClientProvider.class).findFirst().isPresent();
     }
 
     enum Feature {
@@ -55,17 +71,93 @@ public interface AqliClient extends AutoCloseable {
             float temperature,
             float topP,
             List<String> stopTokens) {
+        public static final int DEFAULT_MAX_TOKENS = 512;
+        public static final float DEFAULT_TEMPERATURE = 0.7f;
+        public static final float DEFAULT_TOP_P = 0.9f;
+
         public GenerationRequest {
             java.util.Objects.requireNonNull(prompt, "prompt");
-            stopTokens = stopTokens == null ? List.of() : List.copyOf(stopTokens);
+            if (maxTokens <= 0) {
+                throw new IllegalArgumentException("maxTokens must be positive, got " + maxTokens);
+            }
+            if (!Float.isFinite(temperature) || temperature < 0.0f) {
+                throw new IllegalArgumentException("temperature must be finite and >= 0, got " + temperature);
+            }
+            if (!Float.isFinite(topP) || topP <= 0.0f || topP > 1.0f) {
+                throw new IllegalArgumentException("topP must be finite and in (0, 1], got " + topP);
+            }
+            if (stopTokens == null) {
+                stopTokens = List.of();
+            } else {
+                for (String stopToken : stopTokens) {
+                    java.util.Objects.requireNonNull(stopToken, "stopToken must not be null");
+                }
+                stopTokens = List.copyOf(stopTokens);
+            }
         }
 
         public static GenerationRequest of(String prompt) {
-            return new GenerationRequest(prompt, 512, 0.7f, 0.9f, List.of());
+            return new GenerationRequest(prompt, DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE, DEFAULT_TOP_P, List.of());
+        }
+
+        public static GenerationRequest of(String prompt, int maxTokens) {
+            return new GenerationRequest(prompt, maxTokens, DEFAULT_TEMPERATURE, DEFAULT_TOP_P, List.of());
+        }
+
+        public static GenerationRequestBuilder builder(String prompt) {
+            return new GenerationRequestBuilder(prompt);
+        }
+    }
+
+    final class GenerationRequestBuilder {
+        private final String prompt;
+        private int maxTokens = GenerationRequest.DEFAULT_MAX_TOKENS;
+        private float temperature = GenerationRequest.DEFAULT_TEMPERATURE;
+        private float topP = GenerationRequest.DEFAULT_TOP_P;
+        private final java.util.ArrayList<String> stopTokens = new java.util.ArrayList<>();
+
+        private GenerationRequestBuilder(String prompt) {
+            this.prompt = java.util.Objects.requireNonNull(prompt, "prompt");
+        }
+
+        public GenerationRequestBuilder maxTokens(int maxTokens) {
+            this.maxTokens = maxTokens;
+            return this;
+        }
+
+        public GenerationRequestBuilder temperature(float temperature) {
+            this.temperature = temperature;
+            return this;
+        }
+
+        public GenerationRequestBuilder topP(float topP) {
+            this.topP = topP;
+            return this;
+        }
+
+        public GenerationRequestBuilder stopToken(String stopToken) {
+            this.stopTokens.add(java.util.Objects.requireNonNull(stopToken, "stopToken"));
+            return this;
+        }
+
+        public GenerationRequestBuilder stopTokens(List<String> stopTokens) {
+            java.util.Objects.requireNonNull(stopTokens, "stopTokens");
+            for (String stopToken : stopTokens) {
+                this.stopTokens.add(java.util.Objects.requireNonNull(stopToken, "stopToken"));
+            }
+            return this;
+        }
+
+        public GenerationRequest build() {
+            return new GenerationRequest(prompt, maxTokens, temperature, topP, stopTokens);
         }
     }
 
     record GenerationResult(String text, int tokenCount, int promptTokens, long durationMs) {
+        public int totalTokens() {
+            return promptTokens + tokenCount;
+        }
+
         public float tokensPerSecond() {
             return durationMs > 0 ? tokenCount * 1000f / durationMs : 0f;
         }

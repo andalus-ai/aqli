@@ -148,4 +148,14 @@ public final class AqliSdkBuilder {
         providers.sort(Comparator.comparingInt(AqliSdkProvider::priority).reversed());
         return providers.get(0).create(effectiveConfig);
     }
+
+    /**
+     * Lists discovered {@link AqliSdkProvider} names ordered by descending priority.
+     */
+    public static List<String> availableProviders() {
+        List<AqliSdkProvider> providers = new ArrayList<>();
+        ServiceLoader.load(AqliSdkProvider.class).forEach(providers::add);
+        providers.sort(Comparator.comparingInt(AqliSdkProvider::priority).reversed());
+        return providers.stream().map(AqliSdkProvider::name).toList();
+    }
 }
