@@ -380,14 +380,14 @@ stop_existing_fast_daemons() {
     stop_daemon_via_cli "__daemon-stop"
     stop_daemon_from_port_file \
         "${HOME}/.aqli/run/gguf-fast-daemon.port" \
-        "tech.kayys.aqli.cli.commands.GgufFastRun" \
+        "tech.kayys.aqli.cli.commands.GgufStandaloneRunner" \
         "GGUF"
     stop_daemon_from_port_file \
         "${HOME}/.aqli/run/litert-fast-daemon.port" \
         "tech.kayys.aqli.cli.commands.LiteRtLmStandaloneRunner" \
         "LiteRT"
     stop_daemons_by_process_scan \
-        "tech.kayys.aqli.cli.commands.GgufFastRun" \
+        "tech.kayys.aqli.cli.commands.GgufStandaloneRunner" \
         "GGUF"
     stop_daemons_by_process_scan \
         "tech.kayys.aqli.cli.commands.LiteRtLmStandaloneRunner" \
@@ -2184,9 +2184,9 @@ aqli_stop_fast_daemons_for_safetensor() {
     aqli_bootout_fast_daemon_launchctl_jobs
     AQLI_GGUF_FAST_RUN=true AQLI_LITERT_FAST_RUN=false "\$0" __gguf-daemon-stop >/dev/null 2>&1 || true
     AQLI_GGUF_FAST_RUN=false AQLI_LITERT_FAST_RUN=true "\$0" __daemon-stop >/dev/null 2>&1 || true
-    aqli_stop_daemon_from_port_file "\$HOME/.aqli/run/gguf-fast-daemon.port" "tech.kayys.aqli.cli.commands.GgufFastRun"
+    aqli_stop_daemon_from_port_file "\$HOME/.aqli/run/gguf-fast-daemon.port" "tech.kayys.aqli.cli.commands.GgufStandaloneRunner"
     aqli_stop_daemon_from_port_file "\$HOME/.aqli/run/litert-fast-daemon.port" "tech.kayys.aqli.cli.commands.LiteRtLmStandaloneRunner"
-    aqli_stop_daemons_by_process_scan "tech.kayys.aqli.cli.commands.GgufFastRun"
+    aqli_stop_daemons_by_process_scan "tech.kayys.aqli.cli.commands.GgufStandaloneRunner"
     aqli_stop_daemons_by_process_scan "tech.kayys.aqli.cli.commands.LiteRtLmStandaloneRunner"
     aqli_bootout_fast_daemon_launchctl_jobs
     rm -f "\$HOME/.aqli/run/gguf-fast-daemon.port" "\$HOME/.aqli/run/litert-fast-daemon.port"
@@ -2385,7 +2385,7 @@ if [ "\${AQLI_GGUF_FAST_RUN:-true}" != "false" ] && aqli_gguf_fast_command "\${1
         -Daqli.gguf.fast_run.debug="\${AQLI_GGUF_FAST_RUN_DEBUG:-false}" \\
         -Daqli.gguf.fast_run.hard_exit_after_run="\${AQLI_GGUF_FAST_HARD_EXIT_AFTER_RUN}" \\
         -Djava.library.path="\$HOME/.aqli/libs:\$HOME/.aqli/libs/llama:\$HOME/.aqli/libs/onnxruntime:\$HOME/.aqli/libs/libtorch" \\
-        -cp "$JAR_PATH" tech.kayys.aqli.cli.commands.GgufFastRun "\$@"
+        -cp "$JAR_PATH" tech.kayys.aqli.cli.commands.GgufStandaloneRunner "\$@"
     FAST_STATUS=\$?
     if [ "\$FAST_STATUS" -eq 0 ]; then
         exit 0

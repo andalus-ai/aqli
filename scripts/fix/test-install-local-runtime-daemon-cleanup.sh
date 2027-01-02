@@ -35,11 +35,11 @@ printf '12346\n999999\ntest-key\n' > "$HOME/.aqli/run/litert-fast-daemon.port"
 
 if ps -p $$ -o command= >/dev/null 2>&1; then
     bash -c 'trap "printf terminated > \"$FAKE_DAEMON_TERM_MARKER\"; exit 0" TERM; while :; do sleep 1; done' \
-        "tech.kayys.aqli.cli.commands.GgufFastRun" "__daemon" &
+        "tech.kayys.aqli.cli.commands.GgufStandaloneRunner" "__daemon" &
     FAKE_DAEMON_PID="$!"
     for _ in 1 2 3 4 5 6 7 8 9 10; do
         if ps -p "$FAKE_DAEMON_PID" -o command= 2>/dev/null \
-            | grep -q 'tech.kayys.aqli.cli.commands.GgufFastRun.* __daemon'; then
+            | grep -q 'tech.kayys.aqli.cli.commands.GgufStandaloneRunner.* __daemon'; then
             break
         fi
         sleep 0.1
