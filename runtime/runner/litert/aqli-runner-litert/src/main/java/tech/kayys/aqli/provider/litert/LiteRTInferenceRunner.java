@@ -90,7 +90,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
     private boolean preferCompanionSafetensorFallback;
     private String strictLiteRtFailureReason;
     private volatile LiteRTExecutionStatus executionStatus =
-            LiteRTExecutionStatus.unavailable("unknown", "Runner has not initialized");
+            LiteRTExecutionStatus.notInitialized("unknown");
 
     // Session-pool runners are created on one worker and may be reused on another.
     // A shared arena is required for cross-thread access and deterministic shutdown.
@@ -163,7 +163,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                             LiteRTLmJvmBridge.backendName(useGpu),
                             "DELEGATE_SELECTION_UNVERIFIED",
                             true,
-                            priorFailure.isBlank()
+                            priorFailure == null || priorFailure.isBlank()
                                     ? "Official LiteRT-LM JVM path was not selected; native signature path initialized"
                                     : priorFailure + "; native signature path initialized, delegate utilization is unverified");
                     return;
@@ -199,7 +199,7 @@ public class LiteRTInferenceRunner implements AutoCloseable {
                 this.executionStatus = new LiteRTExecutionStatus(
                         "GEMMA_JAVA_RUNNER",
                         LiteRTLmJvmBridge.backendName(useGpu),
-                        "METAL_OR_CPU_UNVERIFIED",
+                        LiteRTLmJvmBridge.backendName(useGpu),
                         false,
                         "The Gemma runner may use its Metal native bridge or checked CPU kernels; actual utilization is not exposed");
                 return;

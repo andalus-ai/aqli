@@ -1,89 +1,85 @@
 package tech.kayys.aqli.provider.litert;
 
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
 /**
- * Observable outcome of LiteRT runner initialization.
+ * Immutable report of a LiteRT runner's selected execution path.
  *
- * <p>{@code selectedBackend} records the backend passed to the engine whose
- * initialization succeeded. It must not be interpreted as confirmation that
- * every operation executed on that hardware: LiteRT-LM does not currently
- * expose a reliable per-operation provider report through this adapter.</p>
+ * <p>The selected backend describes the backend selected during initialization.
+ * It is not proof of per-operation accelerator utilization. The LiteRT APIs used
+ * by this adapter do not consistently expose authoritative provider information.</p>
  */
 public record LiteRTExecutionStatus(
+        String executionProvider,
         String requestedBackend,
         String selectedBackend,
-        String executionPath,
-        boolean initialized,
         boolean fallbackApplied,
-        String fallbackReason,
-        boolean actualProviderReported) {
+        String fallbackReason) {
 
     public LiteRTExecutionStatus {
-        requestedBackend = normalize(requestedBackend);
-        selectedBackend = normalize(selectedBackend);
-        executionPath = executionPath == null || executionPath.isBlank() ? "UNKNOWN"
-                : executionPath.trim().toUpperCase(java.util.Locale.ROOT);
-        fallbackReason = fallbackReason == null || fallbackReason.isBlank() ? null : fallbackReason;
+        executionProvider = normalizeIdentifier(executionProvider, "UNKNOWN");
+        requestedBackend = normalizeIdentifier(requestedBackend, "UNKNOWN");
+        selectedBackend = normalizeIdentifier(selectedBackend, "NONE");
+        fallbackReason = normalizeReason(fallbackReason);
         if (fallbackApplied && fallbackReason == null) {
             throw new IllegalArgumentException("Fallback status requires a reason");
         }
-        if (actualProviderReported) {
-            throw new IllegalArgumentException(
-                    "Actual provider reporting is not supported by the current LiteRT adapter");
-        }
     }
 
-    public LiteRTExecutionStatus(
-            String executionPath,
-            String requestedBackend,
-            String selectedBackend,
-            boolean fallbackApplied,
-            String fallbackReason) {
-        this(requestedBackend, selectedBackend, executionPath, true, fallbackApplied,
-                fallbackApplied && (fallbackReason == null || fallbackReason.isBlank())
-                        ? "Fallback applied" : fallbackReason,
-                false);
-    }
-
-    public static LiteRTExecutionStatus notInitialized(String requestedBackend) {
-        return new LiteRTExecutionStatus(requestedBackend, "none", "not-initialized",
-                false, false, null, false);
-    }
-
-    public String executionProvider() {
-        return executionPath;
-    }
-
+    /** True when a successful fallback selected a different backend. */
     public boolean backendFallbackApplied() {
-        return fallbackApplied;
+        return fallbackApplied && !requestedBackend.equals(selectedBackend);
+    }
+
+    /**
+     * The current adapter cannot prove which hardware provider executed every
+     * operation. Keep this explicit rather than inferring it from selection.
+     */
+    public boolean actualProviderReported() {
+        return false;
+    }
+
+    /** Stable metadata representation shared by responses, diagnostics and plugins. */
+    public Map<String, Object> asMap() {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("execution_provider", executionProvider);
+        metadata.put("requested_backend", requestedBackend);
+        metadata.put("selected_backend", selectedBackend);
+        metadata.put("fallback_applied", fallbackApplied);
+        metadata.put("backend_fallback_applied", backendFallbackApplied());
+        if (fallbackReason != null) {
+            metadata.put("fallback_reason", fallbackReason);
+        }
+        metadata.put("actual_provider_reported", actualProviderReported());
+        return Map.copyOf(metadata);
     }
 
     public static LiteRTExecutionStatus unavailable(String requestedBackend, String reason) {
         return new LiteRTExecutionStatus(
-                requestedBackend, "none", "UNAVAILABLE", false, false, reason, false);
+                "UNAVAILABLE", requestedBackend, "NONE", false, reason);
+    }
+
+    public static LiteRTExecutionStatus notInitialized(String requestedBackend) {
+        return unavailable(requestedBackend, "Runner has not initialized");
     }
 
     public static LiteRTExecutionStatus initialized(
             String selectedBackend, String executionPath, String fallbackReason) {
         boolean fallback = fallbackReason != null && !fallbackReason.isBlank();
         return new LiteRTExecutionStatus(
-                selectedBackend, selectedBackend, executionPath, true, fallback, fallbackReason, false);
+                executionPath, selectedBackend, selectedBackend, fallback, fallbackReason);
     }
 
-    public java.util.Map<String, Object> asMap() {
-        java.util.Map<String, Object> map = new java.util.LinkedHashMap<>();
-        map.put("execution_provider", executionPath);
-        map.put("requested_backend", requestedBackend);
-        map.put("selected_backend", selectedBackend);
-        map.put("fallback_applied", fallbackApplied);
-        map.put("backend_fallback_applied", fallbackApplied);
-        if (fallbackReason != null) {
-            map.put("fallback_reason", fallbackReason);
+    private static String normalizeIdentifier(String value, String fallback) {
+        if (value == null || value.isBlank()) {
+            return fallback;
         }
-        map.put("actual_provider_reported", actualProviderReported);
-        return java.util.Collections.unmodifiableMap(map);
+        return value.trim().toUpperCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
     }
 
-    private static String normalize(String backend) {
-        return backend == null || backend.isBlank() ? "unknown" : backend.trim().toUpperCase(java.util.Locale.ROOT);
+    private static String normalizeReason(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 }

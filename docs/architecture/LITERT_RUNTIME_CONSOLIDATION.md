@@ -48,6 +48,26 @@ Do not remove this module until downstream consumers and published API compatibi
 - Inference responses and streaming chunks carry `execution_provider`, `requested_backend`, `selected_backend`, `fallback_applied`, `backend_fallback_applied`, and `fallback_reason` metadata. The plugin health/metadata views include the current pooled-session status snapshot.
 - `selected_backend=ACCELERATOR` on the generic CompiledModel path means LiteRT reports full model acceleration; it does not identify a specific accelerator or prove that every operation ran on it. Partial acceleration is reported as `PARTIAL_OR_CPU`.
 
+### Canonical execution-status semantics
+
+`LiteRTExecutionStatus` is the single immutable status contract shared by the runner,
+session manager, inference response metadata, and plugin diagnostics.
+
+- `executionProvider` identifies the initialized execution path (for example,
+  `OFFICIAL_LITERTLM_JVM` or `LITERT_COMPILED_MODEL`).
+- `requestedBackend` and `selectedBackend` describe backend selection separately.
+- `fallbackApplied` is true only when initialization succeeded through a fallback
+  path. An unavailable runner may carry a failure reason while keeping
+  `fallbackApplied=false`.
+- `backendFallbackApplied` is true only when a successful fallback selected a
+  different backend from the requested backend.
+- `actualProviderReported` remains false until the underlying runtime provides
+  authoritative per-operation hardware-provider evidence.
+
+Do not encode an unverified execution path as a selected hardware backend. A
+successful initialization is not, by itself, proof of GPU, Metal, NPU, or CPU
+kernel utilization.
+
 ## Execution paths
 
 - `.litertlm` LLM artifacts: prefer Google's official LiteRT-LM JVM runtime when present and successfully initialized.
