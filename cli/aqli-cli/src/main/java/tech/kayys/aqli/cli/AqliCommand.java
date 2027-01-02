@@ -12,6 +12,7 @@ import tech.kayys.aqli.cli.commands.BenchmarkCommand;
 import tech.kayys.aqli.cli.commands.ChatCommand;
 import tech.kayys.aqli.cli.commands.PrepareCommand;
 import tech.kayys.aqli.cli.commands.DeleteCommand;
+import tech.kayys.aqli.cli.commands.DoctorCommand;
 import tech.kayys.aqli.cli.commands.ExtensionsCommand;
 import tech.kayys.aqli.cli.commands.FeaturesCommand;
 import tech.kayys.aqli.cli.commands.InfoCommand;
@@ -53,6 +54,7 @@ import picocli.CommandLine.Option;
         ListCommand.class,
         ShowCommand.class,
         DeleteCommand.class,
+        DoctorCommand.class,
         ExtensionsCommand.class,
         FeaturesCommand.class,
         InfoCommand.class,

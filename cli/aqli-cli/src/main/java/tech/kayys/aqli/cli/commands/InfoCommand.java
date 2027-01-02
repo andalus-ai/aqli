@@ -6,30 +6,38 @@ import jakarta.enterprise.context.Dependent;
 import jakarta.inject.Inject;
 import picocli.CommandLine.Command;
 import tech.kayys.aqli.cli.util.CLIUtils;
-import tech.kayys.aljabr.spi.model.ModelInfo;
+import tech.kayys.aqli.sdk.AqliSdkBuilder;
 import tech.kayys.aqli.sdk.core.AqliSdk;
 import tech.kayys.aqli.sdk.model.SystemInfo;
+import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 import io.quarkus.arc.Unremovable;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Comparator;
 
 /**
  * Display system information and available adapters/providers using AqliSdk.
- * Usage: aqli info
+ * Usage: aqli info [--json] [modelRef]
  */
 @Dependent
 @Unremovable
-@Command(name = "info", description = "Display system info and available adapters")
+@Command(name = "info", mixinStandardHelpOptions = true, description = "Display system info and available adapters")
 public class InfoCommand implements Runnable {
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     @Inject
     AqliSdk sdk;
 
     @Parameters(index = "0", description = "Optional model reference (ID, short ID, or name) to inspect", arity = "0..1")
     String modelRef;
+
+    @Option(names = { "--json" }, description = "Print system or model info as JSON")
+    boolean json;
 
     @Override
     public void run() {
@@ -41,8 +49,13 @@ public class InfoCommand implements Runnable {
 
             // Default behavior: system info
             SystemInfo systemInfo = createSystemInfo();
+            List<String> providers = discoverProviders();
+            if (json) {
+                printSystemInfoJson(systemInfo, providers);
+                return;
+            }
             printSystemInfo(systemInfo);
-            printProviders();
+            printProviders(providers);
             printLocalModels();
 
         } catch (Exception e) {
@@ -57,6 +70,36 @@ public class InfoCommand implements Runnable {
             return;
         }
         LocalModelIndex.Entry e = entryOpt.get();
+        if (json) {
+            try {
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("name", e.name);
+                out.put("id", e.id);
+                out.put("shortId", e.shortId);
+                out.put("architecture", e.architecture);
+                out.put("format", e.format);
+                out.put("sizeBytes", e.sizeBytes);
+                out.put("updatedAt", e.updatedAt);
+                out.put("runnable", e.runnable);
+                out.put("path", e.path);
+                if (e.quantStrategy != null) {
+                    Map<String, Object> quant = new LinkedHashMap<>();
+                    quant.put("strategy", e.quantStrategy);
+                    quant.put("bits", e.quantBits);
+                    if (e.quantGroupSize > 0) {
+                        quant.put("groupSize", e.quantGroupSize);
+                    }
+                    if (e.quantSourceModel != null) {
+                        quant.put("sourceModel", e.quantSourceModel);
+                    }
+                    out.put("quantization", quant);
+                }
+                System.out.println(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(out));
+            } catch (Exception ex) {
+                System.err.println("Failed to serialize model info: " + ex.getMessage());
+            }
+            return;
+        }
 
         System.out.println("\n┌──────────────────────── Model Information ─────────────────────────┐");
         System.out.printf("│ %-18s │ %-36s │%n", "Name", truncate(e.name, 36));
@@ -173,21 +216,56 @@ public class InfoCommand implements Runnable {
         return "N/A";
     }
 
-    private void printProviders() {
+    private List<String> discoverProviders() {
         try {
-            java.util.List<Object> providers = java.util.List.of();
+            return AqliSdkBuilder.availableProviders();
+        } catch (Exception ignored) {
+            return List.of();
+        }
+    }
 
+    private void printSystemInfoJson(SystemInfo systemInfo, List<String> providers) throws Exception {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("cliVersion", systemInfo.getCliVersion());
+        out.put("javaVersion", systemInfo.getJavaVersion());
+        out.put("osName", systemInfo.getOsName());
+        out.put("osVersion", systemInfo.getOsVersion());
+        out.put("osArch", systemInfo.getOsArch());
+        out.put("availableProcessors", systemInfo.getAvailableProcessors());
+        out.put("totalMemoryBytes", systemInfo.getTotalMemory());
+        out.put("freeMemoryBytes", systemInfo.getFreeMemory());
+        out.put("maxMemoryBytes", systemInfo.getMaxMemory());
+        out.put("sdkProviders", providers);
+        List<Map<String, Object>> models = LocalModelIndex.refreshFromDisk().stream()
+                .sorted(Comparator.comparing((LocalModelIndex.Entry e) -> LocalModelIndex.parseInstant(e.updatedAt))
+                        .reversed())
+                .map(e -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", e.id);
+                    m.put("name", modelDisplay(e));
+                    m.put("format", e.format);
+                    m.put("source", e.source != null ? e.source : "local");
+                    m.put("runnable", e.runnable);
+                    m.put("path", e.path);
+                    return m;
+                })
+                .toList();
+        out.put("localModels", models);
+        System.out.println(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(out));
+    }
+
+    private void printProviders(List<String> providers) {
+        try {
             if (providers.isEmpty()) {
-                System.out.println("\nNo providers available.");
+                System.out.println("\nNo SDK providers discovered on classpath.");
                 return;
             }
 
-            System.out.println("\n┌──────────────────────── Available Providers ───────────────────────┐");
-            System.out.printf("│ %-12s │ %-18s │ %-14s │ %-12s │%n", "ID", "NAME", "DEFAULT MODEL", "FEATURES");
-            System.out.println("├────────────────────────────────────────────────────────────────────┤");
-
-            
-            System.out.printf("│ Total: %-52d │%n", providers.size());
+            System.out.println("\n┌──────────────────────── Available SDK Providers ───────────────────┐");
+            for (String provider : providers) {
+                System.out.printf("│ - %-64s │%n", truncate(provider, 64));
+            }
+            System.out.printf("│ Total: %-59d │%n", providers.size());
             System.out.println("└────────────────────────────────────────────────────────────────────┘");
 
         } catch (Exception e) {
