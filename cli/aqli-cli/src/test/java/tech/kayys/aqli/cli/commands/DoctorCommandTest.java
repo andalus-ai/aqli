@@ -17,7 +17,7 @@ class DoctorCommandTest {
         CommandLine doctor = extensions.getSubcommands().get("doctor");
 
         assertTrue(doctor != null);
-        assertEquals(DoctorCommand.class, doctor.getCommand().getClass());
+        assertEquals(FeaturesCommand.Doctor.class, doctor.getCommand().getClass());
         assertTrue(doctor.getCommandSpec().optionsMap().containsKey("--repair"));
         assertTrue(doctor.getCommandSpec().optionsMap().containsKey("--dry-run"));
     }
