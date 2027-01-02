@@ -90,17 +90,22 @@ public class AqliCommand implements Runnable {
         System.setProperty("quarkus.log.category.\"tech.kayys.aljabr\".level", "WARN");
         System.setProperty("quarkus.log.category.\"io.quarkus.config\".level", "ERROR");
         System.setProperty("quarkus.log.category.\"io.quarkus.runtime.logging.LoggingSetupRecorder\".level", "ERROR");
-        try {
-            java.util.logging.Logger rootLogger = java.util.logging.LogManager.getLogManager().getLogger("");
-            if (rootLogger != null) {
-                rootLogger.setLevel(java.util.logging.Level.WARNING);
-                for (java.util.logging.Handler h : rootLogger.getHandlers()) {
-                    h.setLevel(java.util.logging.Level.WARNING);
+        System.setProperty("quarkus.log.category.\"io.quarkus.grpc.runtime.GrpcServerRecorder\".level", "ERROR");
+        // Only touch java.util.logging.LogManager after Quarkus has installed JBoss LogManager;
+        // accessing it earlier emits "ERROR: The LogManager accessed before ...".
+        if (System.getProperty("java.util.logging.manager") != null) {
+            try {
+                java.util.logging.Logger rootLogger = java.util.logging.LogManager.getLogManager().getLogger("");
+                if (rootLogger != null) {
+                    rootLogger.setLevel(java.util.logging.Level.WARNING);
+                    for (java.util.logging.Handler h : rootLogger.getHandlers()) {
+                        h.setLevel(java.util.logging.Level.WARNING);
+                    }
                 }
+                java.util.logging.Logger.getLogger("io.opentelemetry").setLevel(java.util.logging.Level.WARNING);
+                java.util.logging.Logger.getLogger("tech.kayys.aljabr").setLevel(java.util.logging.Level.WARNING);
+            } catch (Throwable ignored) {
             }
-            java.util.logging.Logger.getLogger("io.opentelemetry").setLevel(java.util.logging.Level.WARNING);
-            java.util.logging.Logger.getLogger("tech.kayys.aljabr").setLevel(java.util.logging.Level.WARNING);
-        } catch (Throwable ignored) {
         }
     }
 

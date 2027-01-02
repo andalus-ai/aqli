@@ -2,6 +2,7 @@ package tech.kayys.aqli.cli.chat;
 
 import jakarta.enterprise.context.Dependent;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -43,11 +44,46 @@ public class ChatUIRenderer {
     public void printBanner() {
         if (jsonMode)
             return;
-        System.out.println(BOLD + YELLOW + "    ___    ____    __    ____" + RESET);
-        System.out.println(BOLD + YELLOW + "   /   |  / __ \\  / /   /  _/" + RESET);
-        System.out.println(BOLD + YELLOW + "  / /| | / / / / / /    / /  " + RESET);
-        System.out.println(BOLD + YELLOW + " / ___ |/ /_/ / / /____/ /   " + RESET);
-        System.out.println(BOLD + YELLOW + "/_/  |_|\\___\\_\\/_____/___/   " + RESET);
+        // System.out.println(BOLD + YELLOW + " ___ ____ __ ____" + RESET);
+        // System.out.println(BOLD + YELLOW + " / | / __ \\ / / / _/" + RESET);
+        // System.out.println(BOLD + YELLOW + " / /| | / / / / / / / / " + RESET);
+        // System.out.println(BOLD + YELLOW + " / ___ |/ /_/ / / /____/ / " + RESET);
+        // System.out.println(BOLD + YELLOW + "/_/ |_|\\___\\_\\/_____/___/ " + RESET);
+        // System.out.println();
+
+        System.out.println(
+                "[0;37m    [0;97m▄[0;97;47m▀▀▀▀▀▀▀[0;97m▄[0;37m              [0;97m▄▄[0;97;47m▀▀▀▀▀▄▄[0;90;47m▀[0;37m▄[0;90m▄[0;37m    [0;97m█[0;97;47m▀[0;97m▀▀▀▀█[0;90m▄[0;37m         [0;97m▄▄▄▄▄▄▄▄[0;37m▄▄[0;90m▄[0m "
+                        + RESET);
+        System.out.println(
+                "[0;37m   [0;97m█[0;97;47m [0;37m▀  [0;96m▄▄■[0;37m [0;97m█[0;97;47m [0;90m▄[0;37m          [0;97m▄[0;97;47m▀[0;37m▀   [0;96m■[0;37m [0;96m▄▄[0;37m [0;97m▀[0;97;47m▄[0;37m█[0;90;47m▀[0;90m▄[0;37m  [0;97m█[0;37m█    [0;97m█[0;37m█[0;90m█[0;37m        [0;97m█[0;37m█▀▀▀▀▀[0;97m█[0;37m██[0;90m█[0m "
+                        + RESET);
+        System.out.println(
+                "[0;37m   [0;97m█[0;97;47m [0;37m [0;96m▄▀[0;37m     [0;97m█[0;37m█[0;90;47m█[0;37m        [0;97m█[0;37m█         [0;96m▀▄[0;37m [0;97m█[0;37m█[0;90;47m▀[0;90m▄[0;37m [0;97m█[0;37m█   [0;96m■[0;97m█[0;37m██[0;90m▄[0;37m       [0;97m█[0;37m█ [0;96m▄■[0;37m  [0;97m█[0;37m██[0;90m█[0m "
+                        + RESET);
+        System.out.println(
+                "[0;37m  [0;97m▐[0;97;47m▌[0;37m▌[0;96m▐[0;37m  [0;97m▄[0;37m     [0;97m█[0;37m█[0;90;47m█[0;37m      [0;97m▐[0;97;47m▌[0;37m▌    [0;97m▄[0;97;47m▀[0;97m▄[0;37m▄   [0;96m▌[0;97m▐[0;97;47m▌[0;37m█[0;90;47m▐[0;90m▌[0;97m█[0;37m█ [0;96m▄▀[0;37m [0;97m█[0;37m██[0;90m█[0;37m       [0;97m█[0;97;47m [0;96m▐[0;37m    [0;97m█[0;37m██[0;90m█[0m "
+                        + RESET);
+        System.out.println(
+                "[0;37m  [0;97m▐[0;97;47m▌[0;37m▌[0;96m│[0;37m [0;97m▐[0;97;47m▌[0;97m█[0;37m     [0;97m█[0;37m█[0;90;47m█[0;37m     [0;97m█[0;37m█  [0;34m░[0;37m [0;97m█[0;37m██[0;90m█[0;97m█[0;37m     [0;97m█[0;37m██[0;90m█[0;97m█[0;37m█ [0;96m▌[0;37m [0;34m░[0;97m█[0;37m██[0;90m█[0;37m       [0;97m█[0;37m█  [0;94m▄▄[0;37m [0;97m█[0;37m██[0;90m█[0m "
+                        + RESET);
+        System.out.println(
+                "[0;37m  [0;97m█[0;97;47m [0;37m [0;94m▄[0;37m [0;97m█[0;97;47m [0;97m▐▌[0;94m▄[0;37m  [0;94m▄[0;37m [0;97m█[0;37m█[0;90;47m█[0;37m    [0;97m█[0;37m█ [0;34m░▒[0;37m [0;97m█[0;37m██[0;90m█[0;97m█[0;37m [0;34m░▓▒░[0;97m█[0;37m██[0;90m█[0;97m█[0;37m█[0;34m░░[0;94;44m░░[0;97m█[0;37m██[0;90m█[0;37m       [0;97m█[0;37m█ [0;94m▓[0;94;44m▓▒[0;37m [0;97m█[0;37m██[0;90m█[0m "
+                        + RESET);
+        System.out.println(
+                "[0;37m  [0;97m█[0;97;47m [0;94m▐[0;94;44m▒[0;97m▐[0;97;47m▌▄[0;97m▄[0;97;47m▀[0;37m▄[0;94m▀▄[0;94;44m▒[0;94m▄[0;37m [0;97m█[0;37m█[0;90;47m█[0;37m   [0;97m█[0;37m█[0;34m▒▓█[0;94m▄[0;97m█[0;37m█[0;97m█[0;97;47m▀▀[0;97m▄[0;94;44m░▒░[0;34m▓[0;97m█[0;97;47m [0;37m█[0;90m█[0;97m█[0;37m█[0;34m▒[0;94;44m▒[0;94m██[0;97m▐[0;97;47m▌[0;37m█[0;90m█[0;37m       [0;97m█[0;37m█ [0;94;44m▒░[0;34m█[0;37m [0;97m█[0;37m██[0;90m█[0m "
+                        + RESET);
+        System.out.println(
+                "[0;37m [0;97m▐[0;97;47m▌[0;37m▌[0;94;44m▒░[0;34m▄[0;97m▀[0;37m█▀▀[0;34m▄[0;94;44m░▒░▒░[0;37m [0;97m█[0;37m█[0;90;47m█[0;37m  [0;97m▐[0;97;47m▌[0;37m▌[0;94;44m░▒▓▒[0;97m▀█[0;37m▌ [0;34m█[0;94;44m░[0;94m▓[0;94;44m▒[0;97m▐[0;97;47m▌[0;37m█[0;90;47m▐[0;90m▌[0;97m█[0;37m█[0;34m▓[0;94m░[0;94;44m▒▓▒[0;97m▀[0;97;47m▄▄[0;97m▀▀[0;97;47m▄[0;37m█[0;90;47m▀[0;90m▄[0;37m [0;97m█[0;37m█ [0;34m██▒[0;37m [0;97m█[0;37m██[0;90m█[0m "
+                        + RESET);
+        System.out.println(
+                "[0;97m▄[0;97;47m▀[0;37m█ [0;34m▒░▒█[0;37m [0;34m▀▀[0;97m▄▄[0;97;47m▀[0;37m▄[0;34m▀█▒[0;37m [0;97m▀[0;97;47m▄[0;90;47m▀[0;90m▄[0;37m [0;97m█[0;37m█[0;34m█[0;94;44m▓▒░[0;34m▄▄[0;97m▀[0;34m▓[0;94;44m░▒░░[0;34m█[0;97;47m▀▄[0;90m█[0;37m [0;97m▐[0;97;47m▌[0;37m▌[0;34m▓[0;94m░▒[0;94;44m▒░░[0;34m██▒[0;97m▀[0;97;47m▄[0;37m█[0;90;47m▀[0;90m▄[0;97m█[0;37m█ [0;34m░░░[0;37m [0;97m█[0;37m██[0;90m█[0m "
+                        + RESET);
+        System.out.println(
+                "[0;97m█[0;97;47m [0;37m [0;34m░░[0;37m [0;97m▄▄[0;97;47m▀▀▀[0;37m█[0;90;47m▄[0;97;47m▀[0;97m▄[0;37m [0;34m▒░[0;97m▄[0;97;47m▀ [0;90;47m▄[0;90m▀[0;37m  [0;97m▀[0;97;47m▄[0;37m▄[0;34m█▓▒░[0;37m [0;34m▒░[0;37m▄[0;97m▄[0;37m▄[0;34m▓[0;37m▄[0;97;47m▄[0;97m▀[0;37m  [0;97m▀[0;97;47m▄[0;37m▄[0;34m▓█[0;94;44m░[0;34m██▓▒░[0;37m [0;97m█[0;97;47m  [0;90m█[0;97m█[0;97;47m [0;37m [0;34m░░░[0;37m [0;97m█[0;37m██[0;90m█[0m "
+                        + RESET);
+        System.out.println(
+                "[0;97m█[0;97;47m▄[0;97m▄▄▄[0;97;47m▀[0;37m█[0;90;47m▄▄[0;90m▀▀▀[0;37m   [0;97m▀▄[0;97;47m▀ [0;90;47m▄[0;90m▀[0;37m      [0;97m▀▀[0;97;47m▄[0;97m▄▄▄▄█[0;97;47m▀▀[0;97m█[0;97;47m▄[0;97m▀[0;37m      [0;97m▀▀[0;97;47m▄[0;97m▄▄▄▄▄[0;97;47m▀▀[0;90;47m▄[0;37m▀[0;90m▀[0;37m [0;97m█[0;97;47m▄[0;97m▄▄▄▄▄█[0;37m██[0;90m█[0m"
+                        + RESET);
         System.out.println();
     }
 
@@ -100,11 +136,13 @@ public class ChatUIRenderer {
             return;
         if (!quiet) {
             if (ttftMs != null) {
-                System.out.printf(DIM + "\n[Stream updates: %d, Duration: %.2fs, Speed: %.2f t/s, TTFT: %.2f ms]"
+                System.out.printf(Locale.ROOT,
+                        DIM + "\n[Stream updates: %d, Duration: %.2fs, Speed: %.2f t/s, TTFT: %.2f ms]"
                                 + RESET + "%n",
                         tokens, duration, tps, ttftMs);
             } else {
-                System.out.printf(DIM + "\n[Stream updates: %d, Duration: %.2fs, Speed: %.2f t/s]" + RESET + "%n",
+                System.out.printf(Locale.ROOT,
+                        DIM + "\n[Stream updates: %d, Duration: %.2fs, Speed: %.2f t/s]" + RESET + "%n",
                         tokens, duration, tps);
             }
         }
@@ -129,28 +167,33 @@ public class ChatUIRenderer {
         Integer decodeTokens = metaInt(metadata, "tokens.decode");
 
         if (loadMs != null)
-            System.out.printf(DIM + "  load time      = %9.2f ms" + RESET + "%n", loadMs);
+            System.out.printf(Locale.ROOT, DIM + "  load time      = %9.2f ms" + RESET + "%n", loadMs);
         if (prefillTps != null && inputTokens != null) {
             if (prefillMsPerToken != null) {
-                System.out.printf(DIM + "  prompt eval    = %9.2f t/s (%d tokens, %.2f ms/tok)" + RESET + "%n",
+                System.out.printf(Locale.ROOT,
+                        DIM + "  prompt eval    = %9.2f t/s (%d tokens, %.2f ms/tok)" + RESET + "%n",
                         prefillTps, inputTokens, prefillMsPerToken);
             } else {
-                System.out.printf(DIM + "  prompt eval    = %9.2f t/s (%d tokens)" + RESET + "%n", prefillTps, inputTokens);
+                System.out.printf(Locale.ROOT, DIM + "  prompt eval    = %9.2f t/s (%d tokens)" + RESET + "%n",
+                        prefillTps, inputTokens);
             }
         }
         if (genTps != null && outputTokens != null) {
-            System.out.printf(DIM + "  generation     = %9.2f t/s (%d tokens)" + RESET + "%n", genTps, outputTokens);
+            System.out.printf(Locale.ROOT, DIM + "  generation     = %9.2f t/s (%d tokens)" + RESET + "%n", genTps,
+                    outputTokens);
         }
         if (decodeTps != null && decodeTokens != null) {
-            System.out.printf(DIM + "  decode         = %9.2f t/s (%d steps)" + RESET + "%n", decodeTps, decodeTokens);
+            System.out.printf(Locale.ROOT, DIM + "  decode         = %9.2f t/s (%d steps)" + RESET + "%n", decodeTps,
+                    decodeTokens);
         }
         if (ttftMs != null)
-            System.out.printf(DIM + "  latency (ttft) = %9.2f ms" + RESET + "%n", ttftMs);
+            System.out.printf(Locale.ROOT, DIM + "  latency (ttft) = %9.2f ms" + RESET + "%n", ttftMs);
         if (engineTtftMs != null && ttftMs != null && Math.abs(ttftMs - engineTtftMs) > 0.5d) {
-            System.out.printf(DIM + "  engine ttft    = %9.2f ms (model-ready)" + RESET + "%n", engineTtftMs);
+            System.out.printf(Locale.ROOT, DIM + "  engine ttft    = %9.2f ms (model-ready)" + RESET + "%n",
+                    engineTtftMs);
         }
         if (tpotMs != null)
-            System.out.printf(DIM + "  token latency  = %9.2f ms/token" + RESET + "%n", tpotMs);
+            System.out.printf(Locale.ROOT, DIM + "  token latency  = %9.2f ms/token" + RESET + "%n", tpotMs);
         if (Boolean.getBoolean("aqli.profile") || hasProfileBreakdown(metadata)) {
             printProfileBreakdown(metadata);
         } else {
@@ -403,12 +446,12 @@ public class ChatUIRenderer {
     }
 
     private static String formatHostLoad(Integer processors,
-                                         Double loadStart,
-                                         Double loadEnd,
-                                         Double cpuLoad,
-                                         Double processCpuLoad,
-                                         Double memoryFree,
-                                         String pressure) {
+            Double loadStart,
+            Double loadEnd,
+            Double cpuLoad,
+            Double processCpuLoad,
+            Double memoryFree,
+            String pressure) {
         StringBuilder sb = new StringBuilder();
         if (loadStart != null || loadEnd != null) {
             sb.append(String.format(java.util.Locale.ROOT, "%.2f -> %.2f xCPU",

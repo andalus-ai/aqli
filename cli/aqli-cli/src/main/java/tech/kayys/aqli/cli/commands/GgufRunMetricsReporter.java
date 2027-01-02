@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -48,14 +49,14 @@ final class GgufRunMetricsReporter {
         double generationSpeed = generateSeconds > 0.0d && outputTokens > 0 ? outputTokens / generateSeconds : 0.0d;
         double tokenLatencyMs = outputTokens > 0 ? generateMs / outputTokens : 0.0d;
 
-        out.printf("%n[%s, Duration: %.2fs, Speed: %.2f t/s (generate call)]%n", label, durationSeconds,
+        out.printf(Locale.ROOT, "%n[%s, Duration: %.2fs, Speed: %.2f t/s (generate call)]%n", label, durationSeconds,
                 generationSpeed);
         out.println("Performance Metrics:");
-        out.printf("  open time      = %9.2f ms%n", openOrGenerateMillis(openNanos));
-        out.printf("  generate call  = %9.2f ms%n", generateMs);
-        out.printf("  end-to-end rate= %9.2f t/s (%d output tokens / generate-call time)%n",
+        out.printf(Locale.ROOT, "  open time      = %9.2f ms%n", openOrGenerateMillis(openNanos));
+        out.printf(Locale.ROOT, "  generate call  = %9.2f ms%n", generateMs);
+        out.printf(Locale.ROOT, "  end-to-end rate= %9.2f t/s (%d output tokens / generate-call time)%n",
                 generationSpeed, Math.max(0, outputTokens));
-        out.printf("  token latency  = %9.2f ms/token (end-to-end)%n", tokenLatencyMs);
+        out.printf(Locale.ROOT, "  token latency  = %9.2f ms/token (end-to-end)%n", tokenLatencyMs);
         printNativeMetrics(out, nativeMetrics);
         out.println();
 
@@ -137,43 +138,52 @@ final class GgufRunMetricsReporter {
         if (backend != null && !backend.isBlank()) {
             out.printf("  native backend = %s%s%n", backend, nativeRuntimeShape(metrics));
         }
-        out.printf("  native load    = %9.2f ms, context init = %.2f ms%n",
-                nativeMillis(metrics, "modelLoad"),
-                nativeMillis(metrics, "contextInit"));
-        out.printf("  native tokenize= %9.2f ms (%s)%n",
-                nativeMillis(metrics, "tokenize"),
-                metrics.getOrDefault("tokenizeCache", "unknown"));
+        double modelLoadMs = nativeMillis(metrics, "modelLoad");
+        double contextInitMs = nativeMillis(metrics, "contextInit");
+        if (modelLoadMs > 0.0d || contextInitMs > 0.0d) {
+            out.printf(Locale.ROOT, "  native load    = %9.2f ms, context init = %.2f ms%n",
+                    modelLoadMs, contextInitMs);
+        }
+        double tokenizeMs = nativeMillis(metrics, "tokenize");
+        String tokenizeCache = metrics.getOrDefault("tokenizeCache", "unknown");
+        if (tokenizeMs > 0.0d || !"unknown".equalsIgnoreCase(tokenizeCache)) {
+            out.printf(Locale.ROOT, "  native tokenize= %9.2f ms (%s)%n",
+                    tokenizeMs, tokenizeCache);
+        }
         double prefillMs = nativeMillis(metrics, "prefill");
         int promptTokens = parseCount(metrics.get("promptTokens"));
         double prefillSpeed = tokenRatePerSecond(promptTokens, prefillMs);
-        out.printf("  prompt prefill = %9.2f ms (%d tokens @ %.2f t/s)%n",
+        out.printf(Locale.ROOT, "  prompt prefill = %9.2f ms (%d tokens @ %.2f t/s)%n",
                 prefillMs, promptTokens, prefillSpeed);
         double decodeMs = nativeMillis(metrics, "decode");
         int decodedTokens = parseCount(metrics.get("decodedTokens"));
         double decodeSpeed = tokenRatePerSecond(decodedTokens, decodeMs);
         double decodeLatencyMs = decodedTokens > 0 ? decodeMs / decodedTokens : 0.0d;
-        out.printf("  generation     = %9.2f ms (%s sampled, %d decoded @ %.2f t/s)%n",
+        out.printf(Locale.ROOT, "  generation     = %9.2f ms (%s sampled, %d decoded @ %.2f t/s)%n",
                 decodeMs,
                 metrics.getOrDefault("generatedTokens", "0"),
                 decodedTokens, decodeSpeed);
-        out.printf("  decode latency = %9.2f ms/decoded token%n", decodeLatencyMs);
+        out.printf(Locale.ROOT, "  decode latency = %9.2f ms/decoded token%n", decodeLatencyMs);
         String sampler = metrics.get("sampler");
         if (sampler != null && !sampler.isBlank()) {
-            out.printf("  native sampler = %s, %.2f ms%n",
+            out.printf(Locale.ROOT, "  native sampler = %s, %.2f ms%n",
                     sampler,
                     nativeMillis(metrics, "samplerMs"));
         }
         String warmSession = metrics.get("warmSession");
         if (warmSession != null && !warmSession.isBlank()) {
             String reuseKind = metrics.getOrDefault("sessionReuse", "").trim();
-            out.printf("  native session = %s%s%n",
+            out.printf(Locale.ROOT, "  native session = %s%s%n",
                     Boolean.parseBoolean(warmSession) ? "warm" : "cold",
                     reuseKind.isBlank() ? "" : " (" + reuseKind + ")");
         }
-        out.printf("  native cache   = %s, %.2f ms%s%n",
-                metrics.getOrDefault("promptCache", "unknown"),
-                nativeMillis(metrics, "promptCacheMs"),
-                nativePromptCacheFlags(metrics));
+        String promptCache = metrics.getOrDefault("promptCache", "unknown");
+        double promptCacheMs = nativeMillis(metrics, "promptCacheMs");
+        String cacheFlags = nativePromptCacheFlags(metrics);
+        if (promptCacheMs > 0.0d || !"unknown".equalsIgnoreCase(promptCache) || !cacheFlags.isEmpty()) {
+            out.printf(Locale.ROOT, "  native cache   = %s, %.2f ms%s%n",
+                    promptCache, promptCacheMs, cacheFlags);
+        }
         printNativeOutputMetrics(out, metrics);
     }
 
