@@ -1,0 +1,4 @@
+tech.kayys.aqli.cli.commands.image.ImageGenerationRunCapabilityProvider
+tech.kayys.aqli.cli.commands.image.ImageMetadataRunCapabilityProvider
+tech.kayys.aqli.cli.commands.image.VisionInputRunCapabilityProvider
+tech.kayys.aqli.cli.commands.ocr.OcrOutputRunCapabilityProvider

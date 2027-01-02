@@ -1,0 +1,6 @@
+tech.kayys.aqli.cli.commands.text.TextRunCapabilityProvider
+tech.kayys.aqli.cli.commands.retrieval.RetrievalContextRunCapabilityProvider
+tech.kayys.aqli.cli.commands.tools.ToolInvocationRunCapabilityProvider
+tech.kayys.aqli.cli.commands.session.ConversationSessionRunCapabilityProvider
+tech.kayys.aqli.cli.commands.conversation.SystemPromptRunCapabilityProvider
+tech.kayys.aqli.cli.commands.generation.GenerationSeedRunCapabilityProvider

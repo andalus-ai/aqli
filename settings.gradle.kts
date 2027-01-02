@@ -187,6 +187,16 @@ includeOptionalProject("spi:aqli-spi-runtime", "framework/spi/aqli-spi-runtime")
 includeOptionalProject("api:aqli-api", "framework/api/aqli-api", "ui/aqli-api")
 // CLI extension SPI is kept separate from SDK and transport-neutral capability APIs.
 includeOptionalProject("cli:aqli-cli-spi", "cli/aqli-cli-spi")
+includeOptionalProject("cli:aqli-cli-audio", "cli/aqli-cli-audio")
+includeOptionalProject("cli:aqli-cli-features", "cli/aqli-cli-features")
+includeOptionalProject("cli:aqli-cli-gguf", "cli/aqli-cli-gguf")
+includeOptionalProject("cli:aqli-cli-image", "cli/aqli-cli-image")
+includeOptionalProject("cli:aqli-cli-litert", "cli/aqli-cli-litert")
+includeOptionalProject("cli:aqli-cli-media", "cli/aqli-cli-media")
+includeOptionalProject("cli:aqli-cli-model", "cli/aqli-cli-model")
+includeOptionalProject("cli:aqli-cli-onnx", "cli/aqli-cli-onnx")
+includeOptionalProject("cli:aqli-cli-safetensor", "cli/aqli-cli-safetensor")
+includeOptionalProject("cli:aqli-cli-text", "cli/aqli-cli-text")
 includeOptionalProject("cli:aqli-cli", "cli/aqli-cli")
 
 // Optional backends
