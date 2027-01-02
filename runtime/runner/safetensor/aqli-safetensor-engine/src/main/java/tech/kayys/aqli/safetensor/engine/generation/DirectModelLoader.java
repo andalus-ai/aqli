@@ -102,22 +102,31 @@ final class DirectModelLoader {
 
     private WeightLoadResult loadWeights(Path modelPath, InferenceQuantizer.QuantStrategy quantStrategy,
             ModelConfig config, ModelRuntimeTraits runtimeTraits) {
+        boolean debug = Boolean.getBoolean("aqli.debug");
         LOG.debugf("DirectInferenceEngine: opening weights from [%s]", modelPath);
-        System.err.printf("[Aqli] Phase 1/4: Opening safetensor shards from %s...%n", modelPath.getFileName());
+        if (debug) {
+            System.err.printf(java.util.Locale.ROOT, "[Aqli] Phase 1/4: Opening safetensor shards from %s...%n", modelPath.getFileName());
+        }
         long t0 = System.currentTimeMillis();
 
         Map<String, AccelTensor> weights;
         SafetensorShardSession session = safetensorLoader.get().open(modelPath);
         AutoCloseable modelSession = session;
         try {
-            System.err.printf("[Aqli] Phase 2/4: Bridging tensors (%.1fs)...%n", (System.currentTimeMillis() - t0) / 1000.0);
+            if (debug) {
+                System.err.printf(java.util.Locale.ROOT, "[Aqli] Phase 2/4: Bridging tensors (%.1fs)...%n", (System.currentTimeMillis() - t0) / 1000.0);
+            }
             weights = weightBridge.get().bridgeAll(session);
-            System.err.printf("[Aqli] Phase 2/4: Bridged %d tensors (%.1fs)%n", weights.size(), (System.currentTimeMillis() - t0) / 1000.0);
+            if (debug) {
+                System.err.printf(java.util.Locale.ROOT, "[Aqli] Phase 2/4: Bridged %d tensors (%.1fs)%n", weights.size(), (System.currentTimeMillis() - t0) / 1000.0);
+            }
 
             String quantCacheState = "off";
             Path quantCachePath = null;
             if (quantStrategy == InferenceQuantizer.QuantStrategy.NONE) {
-                System.err.printf("[Aqli] Phase 3/4: Applying Metal F16 weight cache (%.1fs)...%n", (System.currentTimeMillis() - t0) / 1000.0);
+                if (debug) {
+                    System.err.printf(java.util.Locale.ROOT, "[Aqli] Phase 3/4: Applying Metal F16 weight cache (%.1fs)...%n", (System.currentTimeMillis() - t0) / 1000.0);
+                }
                 MetalF16WeightCache.CacheResult cacheResult = new MetalF16WeightCache(safetensorLoader.get(), weightBridge.get())
                         .maybeUse(modelPath, weights, config, runtimeTraits);
                 weights = cacheResult.weights();
@@ -133,7 +142,9 @@ final class DirectModelLoader {
                     };
                 }
             } else {
-                System.err.printf("[Aqli] Phase 3/4: Quantizing weights with strategy=%s (%.1fs)...%n", quantStrategy, (System.currentTimeMillis() - t0) / 1000.0);
+                if (debug) {
+                    System.err.printf(java.util.Locale.ROOT, "[Aqli] Phase 3/4: Quantizing weights with strategy=%s (%.1fs)...%n", quantStrategy, (System.currentTimeMillis() - t0) / 1000.0);
+                }
                 InferenceQuantizer.Result quantizationResult = quantizationEngine.get()
                         .quantizeWeightsForInferenceDetailed(modelPath, weights, quantStrategy);
                 weights = quantizationResult.weights();
@@ -141,9 +152,13 @@ final class DirectModelLoader {
                 quantCachePath = quantizationResult.cachePath();
             }
 
-            System.err.printf("[Aqli] Phase 4/4: Expanding weight aliases (%.1fs)...%n", (System.currentTimeMillis() - t0) / 1000.0);
+            if (debug) {
+                System.err.printf(java.util.Locale.ROOT, "[Aqli] Phase 4/4: Expanding weight aliases (%.1fs)...%n", (System.currentTimeMillis() - t0) / 1000.0);
+            }
             WeightAliasExpander.applyCommonAliases(weights);
-            System.err.printf("[Aqli] Model ready: %d weights total (%.1fs)%n", weights.size(), (System.currentTimeMillis() - t0) / 1000.0);
+            if (debug) {
+                System.err.printf(java.util.Locale.ROOT, "[Aqli] Model ready: %d weights total (%.1fs)%n", weights.size(), (System.currentTimeMillis() - t0) / 1000.0);
+            }
             LOG.infof("DirectInferenceEngine: bridged %d tensors (Accelerate/FFM backend, strategy=%s)",
                     weights.size(), quantStrategy);
             return new WeightLoadResult(weights, quantCacheState, quantCachePath, modelSession);

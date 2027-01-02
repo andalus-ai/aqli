@@ -87,6 +87,16 @@ public class ChatUIRenderer {
         System.out.println();
     }
 
+    /** Prints the canonical AQLI ASCII banner to the given stream. */
+    public static void printBanner(java.io.PrintStream out) {
+        out.println(BOLD + YELLOW + "    ___    ____    __    ____" + RESET);
+        out.println(BOLD + YELLOW + "   /   |  / __ \\  / /   /  _/" + RESET);
+        out.println(BOLD + YELLOW + "  / /| | / / / / / /    / /  " + RESET);
+        out.println(BOLD + YELLOW + " / ___ |/ /_/ / / /____/ /   " + RESET);
+        out.println(BOLD + YELLOW + "/_/  |_|\\___\\_\\/_____/___/   " + RESET);
+        out.println();
+    }
+
     public void printModelInfo(String modelId, String providerId, String format, String outputFile,
             boolean isInteractive) {
         if (jsonMode)

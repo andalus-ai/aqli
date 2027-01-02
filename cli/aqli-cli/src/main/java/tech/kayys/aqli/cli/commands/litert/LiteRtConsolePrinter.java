@@ -182,13 +182,7 @@ public final class LiteRtConsolePrinter {
     }
 
     public static void printBanner(PrintStream out) {
-        out.println("  _____       _  _      _    ");
-        out.println(" / ____|     | || |    | |   ");
-        out.println("| |  __  ___ | || | ___| | __");
-        out.println("| | |_ |/ _ \\| || |/ _ \\ |/ /");
-        out.println("| |__| | (_) | || |  __/   < ");
-        out.println(" \\_____|\\___/|_||_|\\___|_|\\_\\");
-        out.println();
+        tech.kayys.aqli.cli.chat.ChatUIRenderer.printBanner(out);
     }
 
     public static boolean shouldPrintResolvedModelPath(Path modelPath, LiteRTRunArguments args) {
