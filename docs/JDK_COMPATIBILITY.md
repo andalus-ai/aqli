@@ -50,6 +50,6 @@ See the [Gradle compatibility matrix](https://docs.gradle.org/current/userguide/
 
 ## Repository-specific notes
 
-- The root build's Java toolchain and CI baseline are JDK 25. The standalone prototype at `stubs/yaff-ffm-adapter` still declares JDK 21 independently; it is not evidence of a supported JDK 21 AQLI build. Keep that stub isolated until its owning integration is deliberately migrated or retired.
+- The root build's Java toolchain and CI baseline are JDK 25. The retired standalone JDK 21 prototype at `stubs/yaff-ffm-adapter` has been removed.
 - Do not infer a published bytecode/API compatibility level from the toolchain declaration alone. If a lower Java release is promised, set and verify the compiler `--release` option for the relevant artifacts.
 - The current Gradle compatibility matrix lists support for running Gradle through JDK 27 and toolchains through JDK 27; JDK 28 is not listed as supported. Re-check the official matrix at upgrade time: https://docs.gradle.org/current/userguide/compatibility.html.
